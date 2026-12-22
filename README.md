@@ -23,16 +23,19 @@ Optional settings
 ```bash
 ./install.sh --minimal-motion
 ./install.sh --effect --minimal-motion
+./install.sh --radius large --accent lavender
 ```
 
 - `--minimal-motion` sets KDE's global animation duration to 0.75×.
 - `--effect` writes the saved KWin rounding settings. Install a compatible [KDE Rounded Corners](https://github.com/matinlotfali/KDE-Rounded-Corners) effect first and enable it in Desktop Effects.
+- `--radius` accepts `small`, `medium` (default), or `large`.
+- `--accent` accepts `system` (default), `lavender`, `blue`, or `neutral`.
 
 The installer adapts colors to the current KDE palette and backs up existing files. Run it again after changing color schemes.
 
 ## Restore
 
-Select your previous Plasma Style and disable Rounded Corners in System Settings. Backups are saved alongside the original files.
+Run `./uninstall.sh` to restore the saved Plasma style and managed settings. The removed theme is retained in the installer state directory. A new session may be needed for KWin settings to take effect.
 
 ## Notes
 

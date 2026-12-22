@@ -28,6 +28,10 @@ def hex_color(rgb):
 
 window = color("Colors:Window", "BackgroundNormal", (34, 38, 39))
 accent = color("Colors:Selection", "BackgroundNormal", (196, 167, 231))
+accent = {
+    "system": accent, "lavender": (196, 167, 231),
+    "blue": (100, 160, 235), "neutral": (150, 150, 150),
+}[sys.argv[3]]
 muted = tuple(round(x * .84 + y * .16) for x, y in zip(window, accent))
 ET.register_namespace("", "http://www.w3.org/2000/svg")
 for name in ("plasmoidheading", "tabbar"):
@@ -41,4 +45,14 @@ for name in ("plasmoidheading", "tabbar"):
                 element.set("fill", hex_color(muted))
             elif element.get("fill") == "#c4a7e7":
                 element.set("fill", hex_color(accent))
+    path.write_bytes(gzip.compress(ET.tostring(root, encoding="utf-8", xml_declaration=True)))
+
+# Scale the SVG's natural size while retaining its coordinate system.
+scale = {"small": .75, "medium": 1, "large": 1.25}[sys.argv[2]]
+for path in [*theme.glob("**/dialogs/background.svgz"),
+             theme / "widgets/plasmoidheading.svgz"]:
+    root = ET.fromstring(gzip.decompress(path.read_bytes()))
+    _, _, width, height = map(float, root.attrib["viewBox"].split())
+    root.set("width", str(width * scale))
+    root.set("height", str(height * scale))
     path.write_bytes(gzip.compress(ET.tostring(root, encoding="utf-8", xml_declaration=True)))

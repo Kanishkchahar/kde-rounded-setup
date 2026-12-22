@@ -1,21 +1,23 @@
 #!/usr/bin/env bash
 set -euo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-for arg in "$@"; do
-  case "$arg" in
-    --effect|--minimal-motion) ;;
-    --help) echo "Usage: ./install.sh [--effect] [--minimal-motion]"; exit 0 ;;
-    *) echo "Unknown option: $arg" >&2; exit 2 ;;
-  esac
-done
 EFFECT=0
 MOTION=0
-for arg in "$@"; do
-  case "$arg" in
+RADIUS=medium
+ACCENT=system
+while (( $# )); do
+  case "$1" in
     --effect) EFFECT=1 ;;
     --minimal-motion) MOTION=1 ;;
+    --radius) RADIUS="${2:?Missing radius preset}"; shift ;;
+    --accent) ACCENT="${2:?Missing accent preset}"; shift ;;
+    --help) echo "Usage: ./install.sh [--radius small|medium|large] [--accent system|lavender|blue|neutral] [--effect] [--minimal-motion]"; exit 0 ;;
+    *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
+  shift
 done
+case "$RADIUS" in small|medium|large) ;; *) echo "Invalid radius" >&2; exit 2 ;; esac
+case "$ACCENT" in system|lavender|blue|neutral) ;; *) echo "Invalid accent" >&2; exit 2 ;; esac
 for cmd in plasmashell plasma-apply-desktoptheme python3 kreadconfig6; do
   command -v "$cmd" >/dev/null || { echo "Missing dependency: $cmd" >&2; exit 1; }
 done
@@ -28,6 +30,7 @@ if (( EFFECT || MOTION )); then
   command -v kwriteconfig6 >/dev/null || { echo "Missing kwriteconfig6" >&2; exit 1; }
   command -v kreadconfig6 >/dev/null
 fi
+python3 "$ROOT/scripts/state.py" save
 DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
 CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"
 STAMP="$(date +%Y%m%d-%H%M%S)"
@@ -42,7 +45,7 @@ fi
 STAGING="$(mktemp -d)"
 trap 'python3 -c "import shutil,sys; shutil.rmtree(sys.argv[1], ignore_errors=True)" "$STAGING"' EXIT
 cp -a "$ROOT/plasma/Default-Rounded-Popups" "$STAGING/theme"
-python3 "$ROOT/scripts/adapt-colors.py" "$STAGING/theme"
+python3 "$ROOT/scripts/adapt-colors.py" "$STAGING/theme" "$RADIUS" "$ACCENT"
 if [[ -e "$DEST" ]]; then
   mv "$DEST" "$STAGING/previous"
 fi
@@ -64,6 +67,9 @@ for group in cfg.sections():
         subprocess.run(["kwriteconfig6", "--file", sys.argv[2], "--group", group, "--key", key, value], check=True)
 subprocess.run(["kwriteconfig6", "--file", sys.argv[2], "--group", "Plugins", "--key", "shapecornersEnabled", "true"], check=True)
 PYCODE
+  case "$RADIUS" in small) SIZE=12 ;; medium) SIZE=16 ;; large) SIZE=20 ;; esac
+  kwriteconfig6 --file "$CONFIG/kwinrc" --group Round-Corners --key Size "$SIZE"
+  kwriteconfig6 --file "$CONFIG/kwinrc" --group Round-Corners --key InactiveCornerRadius "$SIZE"
   echo "Effect settings saved. Install the matching KWin effect and enable it in Desktop Effects."
 fi
 if (( MOTION )); then
