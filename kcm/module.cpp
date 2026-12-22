@@ -132,6 +132,20 @@ public:
             Q_EMIT profilesChanged();
         }
     }
+    Q_INVOKABLE void deleteProfile(const QString &name)
+    {
+        if (name.trimmed().isEmpty()) return;
+        auto all = profiles();
+        if (!all.remove(name.trimmed())) return;
+        const QString path = stateFile(QStringLiteral("profiles.json"));
+        QDir().mkpath(QFileInfo(path).absolutePath());
+        QSaveFile file(path);
+        if (file.open(QIODevice::WriteOnly)) {
+            file.write(QJsonDocument::fromVariant(all).toJson());
+            file.commit();
+            Q_EMIT profilesChanged();
+        }
+    }
     Q_INVOKABLE void restore()
     {
         if (!busy()) start(QStringLiteral("/uninstall.sh"), {});

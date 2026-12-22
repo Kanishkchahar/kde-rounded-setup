@@ -47,9 +47,21 @@ if (( CHECK )); then
   for cmd in plasmashell plasma-apply-desktoptheme python3 kreadconfig6 kwriteconfig6; do
     if command -v "$cmd" >/dev/null; then echo "Found: $cmd"; else echo "Missing: $cmd"; missing=1; fi
   done
-  for cmd in cmake c++ systemctl; do
+  for cmd in cmake c++ systemctl qdbus6; do
     if command -v "$cmd" >/dev/null; then echo "Optional: $cmd available"; else echo "Optional: $cmd missing"; fi
   done
+  if command -v qdbus6 >/dev/null; then
+    if [[ "$(qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.isEffectSupported shapecorners 2>/dev/null)" == "true" ]]; then
+      echo "Optional: ShapeCorners KWin effect supported"
+    else
+      echo "Optional: ShapeCorners KWin effect unavailable or unsupported"
+    fi
+  fi
+  if python3 -c "import PySide6" >/dev/null 2>&1; then
+    echo "Optional: PySide6 available"
+  else
+    echo "Optional: PySide6 missing (only needed for ./settings.py and preview rendering)"
+  fi
   if (( WITH_KCM || BUILD_EFFECT )); then
     for cmd in cmake c++; do
       if ! command -v "$cmd" >/dev/null; then
@@ -97,14 +109,26 @@ fi
 python3 "$ROOT/scripts/state.py" save
 DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
 CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/kde-rounded-setup"
+BACKUPS="$STATE/backups"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 DEST="$DATA/plasma/desktoptheme/Default-Rounded-Popups"
-mkdir -p "$DATA/plasma/desktoptheme" "$CONFIG"
+mkdir -p "$DATA/plasma/desktoptheme" "$CONFIG" "$BACKUPS"
+prune_backups() {
+  local pattern="$1"
+  local keep=3
+  mapfile -t matches < <(ls -1dt $pattern 2>/dev/null || true)
+  if (( ${#matches[@]} > keep )); then
+    rm -rf -- "${matches[@]:keep}"
+  fi
+}
 if [[ -e "$DEST" ]]; then
-  cp -a "$DEST" "$DEST.backup-$STAMP"
+  cp -a "$DEST" "$BACKUPS/Default-Rounded-Popups.$STAMP"
+  prune_backups "$BACKUPS/Default-Rounded-Popups.*"
 fi
 if [[ -f "$CONFIG/kwinrc" ]]; then
-  cp -a "$CONFIG/kwinrc" "$CONFIG/kwinrc.rounded-backup-$STAMP"
+  cp -a "$CONFIG/kwinrc" "$BACKUPS/kwinrc.$STAMP"
+  prune_backups "$BACKUPS/kwinrc.*"
 fi
 STAGING="$(mktemp -d)"
 trap 'python3 -c "import shutil,sys; shutil.rmtree(sys.argv[1], ignore_errors=True)" "$STAGING"' EXIT
@@ -117,7 +141,7 @@ if [[ -e "$DEST" ]]; then
   mv "$DEST" "$STAGING/previous"
 fi
 if ! cp -a "$STAGING/theme" "$DEST"; then
-  echo "Copy failed. Restore the theme from $DEST.backup-$STAMP" >&2
+  echo "Copy failed. Restore the theme from $BACKUPS/Default-Rounded-Popups.$STAMP" >&2
   if [[ -e "$STAGING/previous" ]]; then mv "$STAGING/previous" "$DEST"; fi
   exit 1
 fi
@@ -148,7 +172,8 @@ PYCODE
 fi
 if (( MOTION )); then
   if [[ -f "$CONFIG/kdeglobals" ]]; then
-    cp -a "$CONFIG/kdeglobals" "$CONFIG/kdeglobals.rounded-backup-$STAMP"
+    cp -a "$CONFIG/kdeglobals" "$BACKUPS/kdeglobals.$STAMP"
+    prune_backups "$BACKUPS/kdeglobals.*"
   fi
   FACTOR=0.75
   if (( MOTION == 2 )); then FACTOR=1.0; fi

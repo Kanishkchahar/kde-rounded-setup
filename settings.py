@@ -73,8 +73,11 @@ class Settings(QMainWindow):
         save.clicked.connect(self.save_profile)
         load = QPushButton("Load profile")
         load.clicked.connect(self.load_profile)
+        delete = QPushButton("Delete profile")
+        delete.clicked.connect(self.delete_profile)
         row.addWidget(save)
         row.addWidget(load)
+        row.addWidget(delete)
         layout.addLayout(row)
         self.motion = QCheckBox("Subtle motion")
         self.effect = QCheckBox("Write KWin rounding settings")
@@ -112,8 +115,7 @@ class Settings(QMainWindow):
         restore.clicked.connect(self.restore)
         layout.addWidget(restore)
         self.radius.currentTextChanged.connect(self.update_preview)
-        self.radius.activated.connect(lambda index: self.advanced.update(
-            activeRadius={"small": 12, "medium": 18, "large": 20}[self.radius.currentText()]))
+        self.radius.activated.connect(lambda index: self.sync_radius_preset())
         self.accent.currentTextChanged.connect(self.update_preview)
         self.update_preview()
         self.health()
@@ -234,13 +236,36 @@ class Settings(QMainWindow):
                                       widget.currentIndex() if kind == "role" else widget.value())
             self.effect.setChecked(True)
 
+    def sync_radius_preset(self):
+        px = {"small": 12, "medium": 18, "large": 20}[self.radius.currentText()]
+        self.advanced.update(activeRadius=px, inactiveRadius=px)
+
     def save_profile(self):
         name, ok = QInputDialog.getText(self, "Save profile", "Profile name")
         if ok and name.strip():
-            self.profiles[name.strip()] = self.values()
+            key = name.strip()
+            if key in self.profiles and QMessageBox.question(
+                self, "Overwrite profile", f"Overwrite existing profile '{key}'?"
+            ) != QMessageBox.Yes:
+                return
+            self.profiles[key] = self.values()
             STATE.mkdir(parents=True, exist_ok=True)
             PROFILES.write_text(json.dumps(self.profiles, indent=2))
             self.refresh_profiles()
+            self.profile.setCurrentText(key)
+
+    def delete_profile(self):
+        key = self.profile.currentText()
+        if not key or key not in self.profiles:
+            return
+        if QMessageBox.question(
+            self, "Delete profile", f"Delete profile '{key}'?"
+        ) != QMessageBox.Yes:
+            return
+        del self.profiles[key]
+        STATE.mkdir(parents=True, exist_ok=True)
+        PROFILES.write_text(json.dumps(self.profiles, indent=2))
+        self.refresh_profiles()
 
     def load_profile(self):
         values = self.profiles.get(self.profile.currentText())

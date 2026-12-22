@@ -76,7 +76,11 @@ KCM.SimpleKCM {
             id: radiusBox
             model: ["small", "medium", "large"]
             currentIndex: 1
-            onActivated: activeRadius.value = [12, 18, 20][currentIndex]
+            onActivated: {
+                const px = [12, 18, 20][currentIndex]
+                activeRadius.value = px
+                inactiveRadius.value = px
+            }
         }
         Controls.Label { text: i18n("Accent") }
         Controls.ComboBox {
@@ -101,10 +105,18 @@ KCM.SimpleKCM {
                 Controls.SpinBox { id: inactiveRadius; from: 0; to: 100; editable: true }
                 Controls.Label { text: i18n("Window transition (ms)") }
                 Controls.SpinBox { id: duration; from: 0; to: 2000; stepSize: 25; editable: true }
-                Controls.Label { text: i18n("Active outline (hundredths of a pixel)") }
-                Controls.SpinBox { id: outline; from: 0; to: 2000; stepSize: 25; editable: true }
-                Controls.Label { text: i18n("Inactive outline (hundredths of a pixel)") }
-                Controls.SpinBox { id: inactiveOutline; from: 0; to: 2000; stepSize: 25; editable: true }
+                Controls.Label { text: i18n("Active outline (px)") }
+                Controls.SpinBox {
+                    id: outline; from: 0; to: 2000; stepSize: 25; editable: true
+                    textFromValue: function(v) { return (v / 100).toFixed(2) }
+                    valueFromText: function(t) { return Math.round(Number(t) * 100) }
+                }
+                Controls.Label { text: i18n("Inactive outline (px)") }
+                Controls.SpinBox {
+                    id: inactiveOutline; from: 0; to: 2000; stepSize: 25; editable: true
+                    textFromValue: function(v) { return (v / 100).toFixed(2) }
+                    valueFromText: function(t) { return Math.round(Number(t) * 100) }
+                }
                 Controls.CheckBox { id: nativeShadows; text: i18n("Use native decoration shadows") }
                 Controls.Label { text: i18n("Active shadow size"); enabled: !nativeShadows.checked }
                 Controls.SpinBox { id: shadow; from: 0; to: 200; editable: true; enabled: !nativeShadows.checked }
@@ -190,6 +202,11 @@ KCM.SimpleKCM {
                 }
             }
             Controls.Button { text: i18n("Save profile"); onClicked: saveDialog.open() }
+            Controls.Button {
+                text: i18n("Delete")
+                enabled: profiles.currentIndex >= 0
+                onClicked: kcm.deleteProfile(profiles.currentText)
+            }
         }
         RowLayout {
             Controls.Button {

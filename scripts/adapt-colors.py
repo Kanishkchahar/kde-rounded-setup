@@ -32,7 +32,6 @@ accent = {
     "system": accent, "lavender": (196, 167, 231),
     "blue": (100, 160, 235), "neutral": (150, 150, 150),
 }[sys.argv[3]]
-muted = tuple(round(x * .84 + y * .16) for x, y in zip(window, accent))
 ET.register_namespace("", "http://www.w3.org/2000/svg")
 # KDE's SVG color roles follow the active Plasma style at render time.
 # Explicit presets override only the tab highlight color.
