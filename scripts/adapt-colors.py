@@ -34,10 +34,14 @@ accent = {
 }[sys.argv[3]]
 muted = tuple(round(x * .84 + y * .16) for x, y in zip(window, accent))
 ET.register_namespace("", "http://www.w3.org/2000/svg")
-for name in ("plasmoidheading", "tabbar"):
+for name in ("plasmoidheading", "tabbar", "viewitem"):
     path = theme / "widgets" / f"{name}.svgz"
     root = ET.fromstring(gzip.decompress(path.read_bytes()))
     for element in root.iter():
+        if name == "viewitem":
+            for attribute in ("fill", "stroke"):
+                if element.get(attribute) == "#c4a7e7":
+                    element.set(attribute, hex_color(accent))
         if name == "plasmoidheading" and (element.get("id") or "").startswith("header-"):
             element.set("fill", hex_color(window))
         if name == "tabbar":
