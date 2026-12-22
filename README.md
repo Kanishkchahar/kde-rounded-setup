@@ -4,15 +4,21 @@ Rounded KDE Plasma popups and application windows with adaptive colors and a por
 
 ## Previews
 
-| Plasma notification | Power and battery |
-| --- | --- |
-| ![Plasma notification](screenshots/plasma-notification.png) | ![Power and battery](screenshots/power-battery.png) |
+<p align="center">
+  <img src="screenshots/power-battery.png" width="320" alt="Rounded Power and Battery popup">
+</p>
 
-| Application corner | Browser corner |
-| --- | --- |
-| ![Application window](screenshots/window-corner.png) | ![Browser window](screenshots/browser-corner.png) |
+<p align="center">
+  <img src="screenshots/plasma-notification.png" width="300" alt="Rounded notification header">
+</p>
 
-Previews isolate the relevant popup or titlebar corner with transparent surroundings. Notification and window previews show detail crops.
+<p align="center">
+  <img src="screenshots/window-corner.png" width="150" alt="Rounded application titlebar corner">
+  &nbsp;&nbsp;
+  <img src="screenshots/browser-corner.png" width="150" alt="Rounded browser titlebar corner">
+</p>
+
+*Popup and titlebar details, isolated on transparent backgrounds.*
 
 ## Compatibility
 
