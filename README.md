@@ -22,11 +22,9 @@ Optional settings
 
 ```bash
 ./install.sh --minimal-motion
-./install.sh --glass
 ./install.sh --effect --minimal-motion
 ```
 
-- `--glass` enables KWin blur for the translucent popup style. Blur availability depends on the compositor.
 - `--minimal-motion` sets KDE's global animation duration to 0.75×.
 - `--effect` writes the saved KWin rounding settings. Install a compatible [KDE Rounded Corners](https://github.com/matinlotfali/KDE-Rounded-Corners) effect first and enable it in Desktop Effects.
 
