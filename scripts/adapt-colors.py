@@ -40,8 +40,8 @@ for name in ("plasmoidheading", "tabbar", "viewitem"):
     for element in root.iter():
         if name == "viewitem":
             for attribute in ("fill", "stroke"):
-                if element.get(attribute) == "#c4a7e7":
-                    element.set(attribute, hex_color(accent))
+                if element.get(attribute) == "#40384a":
+                    element.set(attribute, hex_color(muted))
         if name == "plasmoidheading" and (element.get("id") or "").startswith("header-"):
             element.set("fill", hex_color(window))
         if name == "tabbar":
