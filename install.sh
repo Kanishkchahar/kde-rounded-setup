@@ -3,17 +3,19 @@ set -euo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 for arg in "$@"; do
   case "$arg" in
-    --effect|--minimal-motion) ;;
-    --help) echo "Usage: ./install.sh [--effect] [--minimal-motion]"; exit 0 ;;
+    --effect|--minimal-motion|--glass) ;;
+    --help) echo "Usage: ./install.sh [--effect] [--minimal-motion] [--glass]"; exit 0 ;;
     *) echo "Unknown option: $arg" >&2; exit 2 ;;
   esac
 done
 EFFECT=0
 MOTION=0
+GLASS=0
 for arg in "$@"; do
   case "$arg" in
     --effect) EFFECT=1 ;;
     --minimal-motion) MOTION=1 ;;
+    --glass) GLASS=1 ;;
   esac
 done
 for cmd in plasmashell plasma-apply-desktoptheme python3 kreadconfig6; do
@@ -24,7 +26,7 @@ if [[ ! "$VERSION" =~ ([0-9]+)\.([0-9]+) ]] || (( BASH_REMATCH[1] < 6 )); then
   echo "This theme requires Plasma 6 or newer. Detected: $VERSION" >&2
   exit 1
 fi
-if (( EFFECT || MOTION )); then
+if (( EFFECT || MOTION || GLASS )); then
   command -v kwriteconfig6 >/dev/null || { echo "Missing kwriteconfig6" >&2; exit 1; }
   command -v kreadconfig6 >/dev/null
 fi
@@ -72,4 +74,15 @@ if (( MOTION )); then
   fi
   kwriteconfig6 --file "$CONFIG/kdeglobals" --group KDE --key AnimationDurationFactor 0.75
   echo "Minimal animation speed saved. Some applications may require a new session."
+fi
+if (( GLASS )); then
+  if [[ -f "$CONFIG/kwinrc" ]]; then
+    cp -a "$CONFIG/kwinrc" "$CONFIG/kwinrc.glass-backup-$STAMP"
+  fi
+  kwriteconfig6 --file "$CONFIG/kwinrc" --group Plugins --key blurEnabled true
+  if command -v qdbus6 >/dev/null && qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect blur 2>/dev/null | grep -q true; then
+    echo "KWin blur enabled."
+  else
+    echo "Blur saved. Enable Blur in Desktop Effects if it is not active."
+  fi
 fi
