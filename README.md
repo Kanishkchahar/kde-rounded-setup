@@ -12,6 +12,10 @@
 
 Personal rounded Plasma popups and KWin application-window settings.
 
+## Power and battery
+
+![Power and battery popup and tray highlight](screenshots/power-battery.png)
+
 ## Compatibility
 
 The popup style targets **Plasma 6** on Linux. The installer uses KDE commands and XDG paths without requiring a particular distribution. Plasma 5 and other desktop environments are unsupported.
