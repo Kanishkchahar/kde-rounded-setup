@@ -34,17 +34,15 @@ accent = {
 }[sys.argv[3]]
 muted = tuple(round(x * .84 + y * .16) for x, y in zip(window, accent))
 ET.register_namespace("", "http://www.w3.org/2000/svg")
-for name in ("plasmoidheading", "tabbar"):
-    path = theme / "widgets" / f"{name}.svgz"
+# KDE's SVG color roles follow the active Plasma style at render time.
+# Explicit presets override only the tab highlight color.
+if sys.argv[3] != "system":
+    path = theme / "widgets/tabbar.svgz"
     root = ET.fromstring(gzip.decompress(path.read_bytes()))
     for element in root.iter():
-        if name == "plasmoidheading" and (element.get("id") or "").startswith("header-"):
-            element.set("fill", hex_color(window))
-        if name == "tabbar":
-            if element.get("fill") == "#40384a":
-                element.set("fill", hex_color(muted))
-            elif element.get("fill") == "#c4a7e7":
-                element.set("fill", hex_color(accent))
+        if element.get("class") == "ColorScheme-Highlight":
+            element.attrib.pop("class")
+            element.set("fill", hex_color(accent))
     path.write_bytes(gzip.compress(ET.tostring(root, encoding="utf-8", xml_declaration=True)))
 
 # Scale the SVG's natural size while retaining its coordinate system.
