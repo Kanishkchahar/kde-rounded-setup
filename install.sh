@@ -5,19 +5,52 @@ EFFECT=0
 MOTION=0
 RADIUS=medium
 ACCENT=system
+WITH_KCM=0
+BUILD_EFFECT=0
+SYNC_COLORS=0
+CHECK=0
+usage() {
+  cat <<'EOF'
+Usage: ./install.sh [options]
+  --radius small|medium|large            Popup corner size
+  --accent system|lavender|blue|neutral   Popup accent
+  --minimal-motion                       Set KDE animation speed to 0.75x
+  --effect                               Write KWin rounding settings
+  --with-kcm                             Build and install the System Settings module
+  --build-effect                         Build the bundled KWin effect (does not install it)
+  --sync-colors                          Enable the optional KDE color watcher
+  --check                                Report dependencies without changing settings
+  --help                                 Show this help
+EOF
+}
 while (( $# )); do
   case "$1" in
     --effect) EFFECT=1 ;;
     --minimal-motion) MOTION=1 ;;
+    --with-kcm) WITH_KCM=1 ;;
+    --build-effect) BUILD_EFFECT=1 ;;
+    --sync-colors) SYNC_COLORS=1 ;;
+    --check) CHECK=1 ;;
     --radius) RADIUS="${2:?Missing radius preset}"; shift ;;
     --accent) ACCENT="${2:?Missing accent preset}"; shift ;;
-    --help) echo "Usage: ./install.sh [--radius small|medium|large] [--accent system|lavender|blue|neutral] [--effect] [--minimal-motion]"; exit 0 ;;
+    --help|-h) usage; exit 0 ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
   shift
 done
 case "$RADIUS" in small|medium|large) ;; *) echo "Invalid radius" >&2; exit 2 ;; esac
 case "$ACCENT" in system|lavender|blue|neutral) ;; *) echo "Invalid accent" >&2; exit 2 ;; esac
+if (( CHECK )); then
+  missing=0
+  for cmd in plasmashell plasma-apply-desktoptheme python3 kreadconfig6 kwriteconfig6; do
+    if command -v "$cmd" >/dev/null; then echo "Found: $cmd"; else echo "Missing: $cmd"; missing=1; fi
+  done
+  for cmd in cmake c++ systemctl; do
+    if command -v "$cmd" >/dev/null; then echo "Optional: $cmd available"; else echo "Optional: $cmd missing"; fi
+  done
+  echo "Building also requires matching Qt, KDE Frameworks, ECM and KWin development packages."
+  exit "$missing"
+fi
 for cmd in plasmashell plasma-apply-desktoptheme python3 kreadconfig6; do
   command -v "$cmd" >/dev/null || { echo "Missing dependency: $cmd" >&2; exit 1; }
 done
@@ -29,6 +62,16 @@ fi
 if (( EFFECT || MOTION )); then
   command -v kwriteconfig6 >/dev/null || { echo "Missing kwriteconfig6" >&2; exit 1; }
   command -v kreadconfig6 >/dev/null
+fi
+if (( SYNC_COLORS )); then
+  command -v systemctl >/dev/null || { echo "Missing systemctl" >&2; exit 1; }
+fi
+# Build optional components before changing the active desktop theme.
+if (( BUILD_EFFECT )); then
+  "$ROOT/build-effect.sh"
+fi
+if (( WITH_KCM )); then
+  "$ROOT/install-kcm.sh"
 fi
 python3 "$ROOT/scripts/state.py" save
 DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
@@ -88,4 +131,11 @@ if (( MOTION )); then
   fi
   kwriteconfig6 --file "$CONFIG/kdeglobals" --group KDE --key AnimationDurationFactor 0.75
   echo "Minimal animation speed saved. Some applications may require a new session."
+fi
+if (( SYNC_COLORS )); then
+  python3 "$ROOT/scripts/sync-service.py" enable
+fi
+echo "Rounded Plasma theme installed."
+if (( BUILD_EFFECT )); then
+  echo 'Install the built effect with: sudo cmake --install "${XDG_CACHE_HOME:-$HOME/.cache}/kde-rounded-setup/kwin-effect-build"'
 fi
