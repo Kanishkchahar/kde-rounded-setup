@@ -2,10 +2,84 @@
 #include "kwineffects_interface.h"
 #include "ui_KCM.h"
 
+#ifdef ROUNDED_SETUP_ROOT
+#include <QCheckBox>
+#include <QComboBox>
+#include <QDir>
+#include <QFile>
+#include <QFormLayout>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLabel>
+#include <QProcess>
+#include <QPushButton>
+#include <QVBoxLayout>
+#endif
+
 ShapeCorners::KCM::KCM(QObject *parent, const KPluginMetaData &args) : KCModule(parent, args), ui(new Ui::Form)
 {
     // Set up the UI
     ui->setupUi(KCModule::widget());
+#ifdef ROUNDED_SETUP_ROOT
+    // Setup controls live beside the upstream effect controls. Applying this
+    // tab changes the Plasma theme independently of the KCM's Apply button.
+    auto *setup = new QWidget(ui->tabWidget);
+    auto *layout = new QVBoxLayout(setup);
+    auto *form = new QFormLayout;
+    auto *radius = new QComboBox(setup);
+    radius->addItems({QStringLiteral("small"), QStringLiteral("medium"), QStringLiteral("large")});
+    radius->setCurrentIndex(1);
+    auto *accent = new QComboBox(setup);
+    accent->addItems({QStringLiteral("system"), QStringLiteral("lavender"), QStringLiteral("blue"), QStringLiteral("neutral")});
+    const QString stateDir = qEnvironmentVariable("XDG_STATE_HOME", QDir::homePath() + QStringLiteral("/.local/state"));
+    QFile preset(stateDir + QStringLiteral("/kde-rounded-setup/preset.json"));
+    if (preset.open(QIODevice::ReadOnly)) {
+        const auto values = QJsonDocument::fromJson(preset.readAll()).object();
+        const int r = radius->findText(values.value(QStringLiteral("radius")).toString());
+        const int a = accent->findText(values.value(QStringLiteral("accent")).toString());
+        if (r >= 0) radius->setCurrentIndex(r);
+        if (a >= 0) accent->setCurrentIndex(a);
+    }
+    form->addRow(i18n("Popup corner size"), radius);
+    form->addRow(i18n("Accent"), accent);
+    layout->addLayout(form);
+    auto *motion = new QCheckBox(i18n("Subtle desktop motion"), setup);
+    auto *sync = new QCheckBox(i18n("Automatically sync KDE colors"), setup);
+    layout->addWidget(motion);
+    layout->addWidget(sync);
+    auto *applySetup = new QPushButton(i18n("Apply popup setup"), setup);
+    auto *status = new QLabel(setup);
+    status->setWordWrap(true);
+    layout->addWidget(applySetup);
+    layout->addWidget(status);
+    layout->addStretch();
+    auto *setupProcess = new QProcess(setup);
+    connect(applySetup, &QPushButton::clicked, setup, [=] {
+        QStringList args{QStringLiteral("--radius"), radius->currentText(), QStringLiteral("--accent"), accent->currentText()};
+        if (motion->isChecked()) args << QStringLiteral("--minimal-motion");
+        setupProcess->setProperty("sync", sync->isChecked());
+        setupProcess->setProperty("phase", 0);
+        applySetup->setEnabled(false);
+        status->setText(i18n("Applying popup setup…"));
+        setupProcess->start(QStringLiteral(ROUNDED_SETUP_ROOT "/install.sh"), args);
+    });
+    connect(setupProcess, &QProcess::finished, setup, [=](int code, QProcess::ExitStatus exitStatus) {
+        if (code == 0 && exitStatus == QProcess::NormalExit && setupProcess->property("phase").toInt() == 0) {
+            setupProcess->setProperty("phase", 1);
+            setupProcess->start(QStringLiteral("python3"), {QStringLiteral(ROUNDED_SETUP_ROOT "/scripts/sync-service.py"),
+                setupProcess->property("sync").toBool() ? QStringLiteral("enable") : QStringLiteral("disable")});
+            return;
+        }
+        applySetup->setEnabled(true);
+        status->setText(code == 0 && exitStatus == QProcess::NormalExit ? i18n("Popup setup applied.")
+            : QString::fromUtf8(setupProcess->readAllStandardError()).trimmed());
+    });
+    connect(setupProcess, &QProcess::errorOccurred, setup, [=](QProcess::ProcessError) {
+        applySetup->setEnabled(true);
+        status->setText(setupProcess->errorString());
+    });
+    ui->tabWidget->addTab(setup, i18n("Rounded Setup"));
+#endif
     ui->currentWindowList->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
     addConfig(&config, KCModule::widget());
 

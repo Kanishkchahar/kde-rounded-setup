@@ -17,7 +17,8 @@ while (( $# )); do
 done
 command -v cmake >/dev/null || { echo "Missing cmake" >&2; exit 1; }
 cmake -S "$ROOT/vendor/KDE-Rounded-Corners" -B "$BUILD" \
-  -DCMAKE_INSTALL_PREFIX="$PREFIX" -DKWIN_X11="$X11" -DBUILD_SHARED_LIBS=ON
+  -DCMAKE_INSTALL_PREFIX="$PREFIX" -DKWIN_X11="$X11" -DBUILD_SHARED_LIBS=ON \
+  -DROUNDED_SETUP_ROOT="$ROOT"
 cmake --build "$BUILD" --parallel
 if (( INSTALL )); then
   cmake --install "$BUILD"

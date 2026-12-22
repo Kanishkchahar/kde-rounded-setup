@@ -43,6 +43,8 @@ QT_PLUGIN_PATH="$HOME/.local/lib/qt6/plugins" kcmshell6 kcm_kde_rounded_setup
 
 Run `./settings.py` for a graphical preview, corner and accent controls, saved profiles, compatibility status, and restoration. The settings window requires **PySide6**.
 
+Both settings interfaces include window-effect controls for inactive corners, squircle shape, transition duration, outlines, shadows, and tiled, maximized, and fullscreen windows. Enable **Write KWin rounding settings** to apply them. The KWin effect must be installed and supported for window changes to appear.
+
 Enable **Automatically sync KDE colors** in Settings to watch `kdeglobals` with a systemd user service. Keep the repository in its installed location while syncing is enabled. Disable syncing in Settings or run `./uninstall.sh` to stop the watcher.
 
 Per-app corner radii depend on the KWin effect. The supplied ShapeCorners settings use a global radius and do not provide per-app presets.
@@ -63,6 +65,8 @@ Optional settings
 ## Bundled KWin effect
 
 The [KDE Rounded Corners](https://github.com/matinlotfali/KDE-Rounded-Corners) source is included under `vendor/KDE-Rounded-Corners`, with its GPL license and upstream commit recorded in `UPSTREAM.txt`.
+
+The bundled build adds a **Rounded Setup** tab to the effect’s settings. It applies Plasma popup size, accent, motion, and color-sync options independently of the effect’s Apply button. Keep the repository in place after building because the tab invokes its scripts.
 
 ```bash
 ./build-effect.sh

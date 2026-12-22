@@ -26,6 +26,13 @@ public:
                 Q_EMIT busyChanged();
                 return;
             }
+            if (code == 0 && status == QProcess::NormalExit && effectPending) {
+                effectPending = false;
+                process.start(QStringLiteral("python3"), {QStringLiteral(SETUP_ROOT) + QStringLiteral("/scripts/effect-controls.py"),
+                    QStringLiteral("apply"), QString::fromUtf8(QJsonDocument::fromVariant(effectValues).toJson(QJsonDocument::Compact))});
+                Q_EMIT busyChanged();
+                return;
+            }
             if (code == 0 && status == QProcess::NormalExit && syncPending) {
                 syncPending = false;
                 process.start(QStringLiteral("python3"), {QStringLiteral(SETUP_ROOT) + QStringLiteral("/scripts/sync-service.py"),
@@ -34,6 +41,7 @@ public:
                 return;
             }
             syncPending = false;
+            effectPending = false;
             setMessage(code == 0 && status == QProcess::NormalExit
                 ? QStringLiteral("Settings applied.")
                 : QString::fromUtf8(process.readAllStandardError()).trimmed());
@@ -55,7 +63,22 @@ public:
         if (!file.open(QIODevice::ReadOnly)) return {};
         return QJsonDocument::fromJson(file.readAll()).object().toVariantMap();
     }
-    Q_INVOKABLE void apply(const QString &radius, const QString &accent, bool motion, bool effect, bool sync)
+    Q_INVOKABLE QVariantMap effectSettings() const
+    {
+        QProcess reader;
+        reader.start(QStringLiteral("python3"), {QStringLiteral(SETUP_ROOT) + QStringLiteral("/scripts/effect-controls.py"), QStringLiteral("read")});
+        if (!reader.waitForFinished(5000)) return {};
+        return QJsonDocument::fromJson(reader.readAllStandardOutput()).object().toVariantMap();
+    }
+    Q_INVOKABLE bool effectEnabled() const
+    {
+        QProcess reader;
+        reader.start(QStringLiteral("kreadconfig6"), {QStringLiteral("--file"), QStringLiteral("kwinrc"),
+            QStringLiteral("--group"), QStringLiteral("Plugins"), QStringLiteral("--key"),
+            QStringLiteral("shapecornersEnabled"), QStringLiteral("--default"), QStringLiteral("false")});
+        return reader.waitForFinished(3000) && reader.readAllStandardOutput().trimmed() == "true";
+    }
+    Q_INVOKABLE void apply(const QString &radius, const QString &accent, bool motion, bool effect, bool sync, const QVariantMap &advanced)
     {
         if (busy()) return;
         QStringList args{QStringLiteral("--radius"), radius, QStringLiteral("--accent"), accent};
@@ -63,6 +86,8 @@ public:
         if (effect) args << QStringLiteral("--effect");
         syncPending = true;
         syncEnabled = sync;
+        effectPending = effect;
+        effectValues = advanced;
         start(QStringLiteral("/install.sh"), args);
     }
     Q_INVOKABLE QVariantMap profiles() const
@@ -123,6 +148,8 @@ private:
     QProcess process;
     QString m_message;
     bool syncPending = false;
+    bool effectPending = false;
+    QVariantMap effectValues;
     bool syncEnabled = false;
     bool checking = false;
 };

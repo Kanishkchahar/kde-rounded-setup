@@ -9,7 +9,7 @@ import sys
 from PySide6.QtCore import Qt, QProcess, QRectF
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFormLayout,
-    QHBoxLayout, QInputDialog, QLabel, QMainWindow, QMessageBox, QPushButton,
+    QDialog, QDoubleSpinBox, QHBoxLayout, QInputDialog, QLabel, QMainWindow, QMessageBox, QPushButton, QSpinBox,
     QVBoxLayout, QWidget)
 
 ROOT = Path(__file__).resolve().parent
@@ -78,9 +78,19 @@ class Settings(QMainWindow):
         layout.addLayout(row)
         self.motion = QCheckBox("Subtle motion")
         self.effect = QCheckBox("Write KWin rounding settings")
+        try:
+            enabled = subprocess.run(["kreadconfig6", "--file", "kwinrc", "--group", "Plugins",
+                "--key", "shapecornersEnabled", "--default", "false"], capture_output=True, text=True)
+            self.effect.setChecked(enabled.stdout.strip() == "true")
+        except FileNotFoundError:
+            pass
         self.sync = QCheckBox("Automatically sync KDE colors")
         for item in (self.motion, self.effect, self.sync):
             layout.addWidget(item)
+        self.advanced = self.read_advanced()
+        advanced_button = QPushButton("Window effect controls…")
+        advanced_button.clicked.connect(self.edit_advanced)
+        layout.addWidget(advanced_button)
         self.status = QLabel()
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
@@ -103,7 +113,60 @@ class Settings(QMainWindow):
     def values(self):
         return dict(radius=self.radius.currentText(), accent=self.accent.currentText(),
                     motion=self.motion.isChecked(), effect=self.effect.isChecked(),
-                    sync=self.sync.isChecked())
+                    sync=self.sync.isChecked(), advanced=self.advanced.copy())
+
+    def read_advanced(self):
+        result = subprocess.run([sys.executable, str(ROOT / "scripts/effect-controls.py"), "read"],
+                                capture_output=True, text=True)
+        return json.loads(result.stdout) if result.returncode == 0 else {}
+
+    def edit_advanced(self):
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Window effect")
+        form = QFormLayout(dialog)
+        widgets = {}
+        specs = [
+            ("squircle", "Use squircle corners", None),
+            ("squircleness", "Squircle strength", 1),
+            ("inactiveRadius", "Inactive radius (px)", 100),
+            ("duration", "Window transition (ms)", 2000),
+            ("outline", "Active outline (px)", 20),
+            ("inactiveOutline", "Inactive outline (px)", 20),
+            ("nativeShadows", "Use native decoration shadows", None),
+            ("shadow", "Active shadow size", 200),
+            ("inactiveShadow", "Inactive shadow size", 200),
+            ("skipTiled", "Skip tiled windows", None),
+            ("skipMaximized", "Skip maximized windows", None),
+            ("skipFullscreen", "Skip fullscreen windows", None)]
+        for key, label, maximum in specs:
+            value = self.advanced.get(key, False if maximum is None else 0)
+            if maximum is None:
+                widget = QCheckBox()
+                widget.setChecked(bool(value))
+            elif key in ("squircleness", "outline", "inactiveOutline"):
+                widget = QDoubleSpinBox()
+                widget.setDecimals(2)
+                widget.setSingleStep(0.05)
+                widget.setRange(0, maximum)
+                widget.setValue(value)
+            else:
+                widget = QSpinBox()
+                widget.setRange(0, maximum)
+                widget.setValue(value)
+            widgets[key] = widget
+            form.addRow(label, widget)
+        buttons = QHBoxLayout()
+        accept = QPushButton("Save controls")
+        accept.clicked.connect(dialog.accept)
+        cancel = QPushButton("Cancel")
+        cancel.clicked.connect(dialog.reject)
+        buttons.addWidget(accept)
+        buttons.addWidget(cancel)
+        form.addRow(buttons)
+        if dialog.exec() == QDialog.Accepted:
+            self.advanced = {key: (widget.isChecked() if isinstance(widget, QCheckBox)
+                                   else widget.value()) for key, widget in widgets.items()}
+            self.effect.setChecked(True)
 
     def save_profile(self):
         name, ok = QInputDialog.getText(self, "Save profile", "Profile name")
@@ -120,6 +183,7 @@ class Settings(QMainWindow):
             self.accent.setCurrentText(values["accent"])
             for key in ("motion", "effect", "sync"):
                 getattr(self, key).setChecked(values[key])
+            self.advanced = values.get("advanced", self.advanced)
 
     def update_preview(self):
         self.preview.radius = {"small": 12, "medium": 18, "large": 20}[self.radius.currentText()]
@@ -164,6 +228,9 @@ class Settings(QMainWindow):
             self.status.setText(bytes(self.process.readAllStandardError()).decode(errors="replace") or "Install failed.")
             return
         try:
+            if self.effect.isChecked():
+                subprocess.run([sys.executable, str(ROOT / "scripts/effect-controls.py"),
+                                "apply", json.dumps(self.advanced)], check=True, capture_output=True)
             subprocess.run([sys.executable, str(ROOT / "scripts/sync-service.py"),
                             "enable" if sync else "disable"], check=True, capture_output=True)
             self.status.setText("Settings applied.")

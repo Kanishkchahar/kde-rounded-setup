@@ -1,3 +1,5 @@
 Source: https://github.com/matinlotfali/KDE-Rounded-Corners
 Commit: 02985352491c5d2a87d0ea6925d335e4be953e69
 License: GPL-3.0-only (see LICENSE)
+Local changes: optional Rounded Setup tab in the effect KCM, enabled when
+build-effect.sh supplies ROUNDED_SETUP_ROOT.
