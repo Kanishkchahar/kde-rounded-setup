@@ -15,6 +15,7 @@ Usage: ./install.sh [options]
   --radius small|medium|large            Popup corner size
   --accent system|lavender|blue|neutral   Popup accent
   --minimal-motion                       Set KDE animation speed to 0.75x
+  --normal-motion                        Set KDE animation speed to 1.0x
   --effect                               Write KWin rounding settings
   --with-kcm                             Build and install the System Settings module
   --build-effect                         Build the bundled KWin effect (does not install it)
@@ -27,6 +28,7 @@ while (( $# )); do
   case "$1" in
     --effect) EFFECT=1 ;;
     --minimal-motion) MOTION=1 ;;
+    --normal-motion) MOTION=2 ;;
     --with-kcm) WITH_KCM=1 ;;
     --build-effect) BUILD_EFFECT=1 ;;
     --sync-colors) SYNC_COLORS=1 ;;
@@ -48,6 +50,20 @@ if (( CHECK )); then
   for cmd in cmake c++ systemctl; do
     if command -v "$cmd" >/dev/null; then echo "Optional: $cmd available"; else echo "Optional: $cmd missing"; fi
   done
+  if (( WITH_KCM || BUILD_EFFECT )); then
+    for cmd in cmake c++; do
+      if ! command -v "$cmd" >/dev/null; then
+        echo "Required for selected build: $cmd" >&2
+        missing=1
+      fi
+    done
+  fi
+  if (( SYNC_COLORS )); then
+    if ! command -v systemctl >/dev/null; then
+      echo "Required for color sync: systemctl" >&2
+      missing=1
+    fi
+  fi
   echo "Building also requires matching Qt, KDE Frameworks, ECM and KWin development packages."
   exit "$missing"
 fi
@@ -65,6 +81,11 @@ if (( EFFECT || MOTION )); then
 fi
 if (( SYNC_COLORS )); then
   command -v systemctl >/dev/null || { echo "Missing systemctl" >&2; exit 1; }
+fi
+if (( WITH_KCM || BUILD_EFFECT )); then
+  for cmd in cmake c++; do
+    command -v "$cmd" >/dev/null || { echo "Missing build dependency: $cmd" >&2; exit 1; }
+  done
 fi
 # Build optional components before changing the active desktop theme.
 if (( BUILD_EFFECT )); then
@@ -129,8 +150,10 @@ if (( MOTION )); then
   if [[ -f "$CONFIG/kdeglobals" ]]; then
     cp -a "$CONFIG/kdeglobals" "$CONFIG/kdeglobals.rounded-backup-$STAMP"
   fi
-  kwriteconfig6 --file "$CONFIG/kdeglobals" --group KDE --key AnimationDurationFactor 0.75
-  echo "Minimal animation speed saved. Some applications may require a new session."
+  FACTOR=0.75
+  if (( MOTION == 2 )); then FACTOR=1.0; fi
+  kwriteconfig6 --file "$CONFIG/kdeglobals" --group KDE --key AnimationDurationFactor "$FACTOR"
+  echo "Animation speed saved. Some applications may require a new session."
 fi
 if (( SYNC_COLORS )); then
   python3 "$ROOT/scripts/sync-service.py" enable

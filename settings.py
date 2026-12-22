@@ -79,12 +79,23 @@ class Settings(QMainWindow):
         self.motion = QCheckBox("Subtle motion")
         self.effect = QCheckBox("Write KWin rounding settings")
         try:
+            motion = subprocess.run(["kreadconfig6", "--file", "kdeglobals", "--group", "KDE",
+                "--key", "AnimationDurationFactor", "--default", "1"], capture_output=True, text=True)
+            self.motion.setChecked(motion.stdout.strip() == "0.75")
             enabled = subprocess.run(["kreadconfig6", "--file", "kwinrc", "--group", "Plugins",
                 "--key", "shapecornersEnabled", "--default", "false"], capture_output=True, text=True)
             self.effect.setChecked(enabled.stdout.strip() == "true")
         except FileNotFoundError:
             pass
         self.sync = QCheckBox("Automatically sync KDE colors")
+        config = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
+        self.sync.setChecked((config / "systemd/user/default.target.wants/kde-rounded-colors.path").exists())
+        self.initial_motion = self.motion.isChecked()
+        preset = STATE / "preset.json"
+        if preset.exists():
+            saved = json.loads(preset.read_text())
+            self.radius.setCurrentText(saved.get("radius", "medium"))
+            self.accent.setCurrentText(saved.get("accent", "system"))
         for item in (self.motion, self.effect, self.sync):
             layout.addWidget(item)
         self.advanced = self.read_advanced()
@@ -213,26 +224,33 @@ class Settings(QMainWindow):
         args = ["--radius", v["radius"], "--accent", v["accent"]]
         if v["motion"]:
             args.append("--minimal-motion")
-        if v["effect"]:
-            args.append("--effect")
+        elif self.initial_motion:
+            args.append("--normal-motion")
         self.process = QProcess(self)
-        self.process.finished.connect(lambda code, status: self.finished(code, v["sync"]))
+        self.process.finished.connect(lambda code, status: self.finished(code, v))
         self.process.errorOccurred.connect(lambda error: self.status.setText(self.process.errorString()))
         self.apply.setEnabled(False)
         self.status.setText("Applying settings…")
         self.process.start(str(ROOT / "install.sh"), args)
 
-    def finished(self, code, sync):
+    def finished(self, code, values):
         self.apply.setEnabled(True)
         if code:
             self.status.setText(bytes(self.process.readAllStandardError()).decode(errors="replace") or "Install failed.")
             return
         try:
-            if self.effect.isChecked():
+            self.initial_motion = values["motion"]
+            if values["effect"]:
+                advanced = values["advanced"].copy()
+                advanced["activeRadius"] = {"small": 12, "medium": 18, "large": 20}[values["radius"]]
                 subprocess.run([sys.executable, str(ROOT / "scripts/effect-controls.py"),
-                                "apply", json.dumps(self.advanced)], check=True, capture_output=True)
+                                "apply", json.dumps(advanced)], check=True, capture_output=True)
+        except subprocess.CalledProcessError as error:
+            self.status.setText("Window effect settings failed: " + error.stderr.decode(errors="replace"))
+            return
+        try:
             subprocess.run([sys.executable, str(ROOT / "scripts/sync-service.py"),
-                            "enable" if sync else "disable"], check=True, capture_output=True)
+                            "enable" if values["sync"] else "disable"], check=True, capture_output=True)
             self.status.setText("Settings applied.")
         except subprocess.CalledProcessError:
             self.status.setText("Settings applied. Color sync service could not be changed.")

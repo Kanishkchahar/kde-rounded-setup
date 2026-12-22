@@ -78,16 +78,26 @@ public:
             QStringLiteral("shapecornersEnabled"), QStringLiteral("--default"), QStringLiteral("false")});
         return reader.waitForFinished(3000) && reader.readAllStandardOutput().trimmed() == "true";
     }
+    Q_INVOKABLE bool subtleMotion() const
+    {
+        QProcess reader;
+        reader.start(QStringLiteral("kreadconfig6"), {QStringLiteral("--file"), QStringLiteral("kdeglobals"),
+            QStringLiteral("--group"), QStringLiteral("KDE"), QStringLiteral("--key"),
+            QStringLiteral("AnimationDurationFactor"), QStringLiteral("--default"), QStringLiteral("1")});
+        return reader.waitForFinished(3000) && reader.readAllStandardOutput().trimmed().toDouble() == 0.75;
+    }
     Q_INVOKABLE void apply(const QString &radius, const QString &accent, bool motion, bool effect, bool sync, const QVariantMap &advanced)
     {
         if (busy()) return;
         QStringList args{QStringLiteral("--radius"), radius, QStringLiteral("--accent"), accent};
         if (motion) args << QStringLiteral("--minimal-motion");
-        if (effect) args << QStringLiteral("--effect");
+        else if (subtleMotion()) args << QStringLiteral("--normal-motion");
+
         syncPending = true;
         syncEnabled = sync;
         effectPending = effect;
         effectValues = advanced;
+        effectValues.insert(QStringLiteral("activeRadius"), radius == QStringLiteral("small") ? 12 : radius == QStringLiteral("large") ? 20 : 18);
         start(QStringLiteral("/install.sh"), args);
     }
     Q_INVOKABLE QVariantMap profiles() const

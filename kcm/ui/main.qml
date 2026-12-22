@@ -163,6 +163,7 @@ KCM.SimpleKCM {
         if (saved.radius) radiusBox.currentIndex = Math.max(0, radiusBox.model.indexOf(saved.radius))
         if (saved.accent) accentBox.currentIndex = Math.max(0, accentBox.model.indexOf(saved.accent))
         sync.checked = kcm.syncActive()
+        motion.checked = kcm.subtleMotion()
         effect.checked = kcm.effectEnabled()
         page.loadAdvanced(kcm.effectSettings())
     }

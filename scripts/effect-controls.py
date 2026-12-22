@@ -11,6 +11,7 @@ config = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
 state = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "kde-rounded-setup/settings.json"
 # UI names, KConfig keys, and upstream defaults.
 FIELDS = {
+    "activeRadius": ("Size", 18),
     "inactiveRadius": ("InactiveCornerRadius", 20),
     "squircle": ("UseSquircleShape", True),
     "squircleness": ("Squircleness", 0.55),
@@ -71,13 +72,17 @@ elif sys.argv[1] == "apply":
                 sys.exit("Invalid boolean: " + name)
             value = str(value).lower()
         else:
-            limits = {"inactiveRadius": 100, "squircleness": 1, "duration": 2000,
+            limits = {"activeRadius": 100, "inactiveRadius": 100, "squircleness": 1, "duration": 2000,
                       "outline": 20, "inactiveOutline": 20, "shadow": 200, "inactiveShadow": 200}
             if not isinstance(value, (float, int)) or not 0 <= value <= limits[name]:
                 sys.exit("Invalid value: " + name)
         subprocess.run(["kwriteconfig6", "--file", str(config / "kwinrc"),
                         "--group", "Round-Corners", "--key", key, str(value)], check=True)
+    subprocess.run(["kwriteconfig6", "--file", str(config / "kwinrc"),
+                    "--group", "Plugins", "--key", "shapecornersEnabled", "true"], check=True)
     if shutil.which("qdbus6"):
+        subprocess.run(["qdbus6", "org.kde.KWin", "/Effects",
+                        "org.kde.kwin.Effects.loadEffect", "kwin4_effect_shapecorners"], capture_output=True)
         subprocess.run(["qdbus6", "org.kde.KWin", "/Effects",
                         "org.kde.kwin.Effects.reconfigureEffect", "kwin4_effect_shapecorners"],
                        capture_output=True)

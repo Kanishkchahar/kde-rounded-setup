@@ -7,6 +7,7 @@
 #include <QComboBox>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QFormLayout>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -45,6 +46,15 @@ ShapeCorners::KCM::KCM(QObject *parent, const KPluginMetaData &args) : KCModule(
     layout->addLayout(form);
     auto *motion = new QCheckBox(i18n("Subtle desktop motion"), setup);
     auto *sync = new QCheckBox(i18n("Automatically sync KDE colors"), setup);
+    const QString configDir = qEnvironmentVariable("XDG_CONFIG_HOME", QDir::homePath() + QStringLiteral("/.config"));
+    sync->setChecked(QFileInfo::exists(configDir + QStringLiteral("/systemd/user/default.target.wants/kde-rounded-colors.path")));
+    QProcess animationReader;
+    animationReader.start(QStringLiteral("kreadconfig6"), {QStringLiteral("--file"), QStringLiteral("kdeglobals"),
+        QStringLiteral("--group"), QStringLiteral("KDE"), QStringLiteral("--key"),
+        QStringLiteral("AnimationDurationFactor"), QStringLiteral("--default"), QStringLiteral("1")});
+    if (animationReader.waitForFinished(2000))
+        motion->setChecked(animationReader.readAllStandardOutput().trimmed().toDouble() == 0.75);
+    const bool initialMotion = motion->isChecked();
     layout->addWidget(motion);
     layout->addWidget(sync);
     auto *applySetup = new QPushButton(i18n("Apply popup setup"), setup);
@@ -57,6 +67,7 @@ ShapeCorners::KCM::KCM(QObject *parent, const KPluginMetaData &args) : KCModule(
     connect(applySetup, &QPushButton::clicked, setup, [=] {
         QStringList args{QStringLiteral("--radius"), radius->currentText(), QStringLiteral("--accent"), accent->currentText()};
         if (motion->isChecked()) args << QStringLiteral("--minimal-motion");
+        else if (initialMotion) args << QStringLiteral("--normal-motion");
         setupProcess->setProperty("sync", sync->isChecked());
         setupProcess->setProperty("phase", 0);
         applySetup->setEnabled(false);
