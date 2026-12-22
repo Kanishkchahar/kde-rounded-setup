@@ -1,0 +1,11 @@
+name: Validate theme assets
+on: [push, pull_request]
+jobs:
+  assets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate SVG frames
+        run: python3 scripts/check-theme.py --assets-only
+      - name: Check shell syntax
+        run: for file in install.sh uninstall.sh install-kcm.sh; do bash -n "$file" || exit 1; done

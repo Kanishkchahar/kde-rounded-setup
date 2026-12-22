@@ -19,6 +19,13 @@ public:
         : KQuickConfigModule(parent, data)
     {
         connect(&process, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
+            if (checking) {
+                checking = false;
+                setMessage(QString::fromUtf8(code == 0 ? process.readAllStandardOutput()
+                                                       : process.readAllStandardError()).trimmed());
+                Q_EMIT busyChanged();
+                return;
+            }
             if (code == 0 && status == QProcess::NormalExit && syncPending) {
                 syncPending = false;
                 process.start(QStringLiteral("python3"), {QStringLiteral(SETUP_ROOT) + QStringLiteral("/scripts/sync-service.py"),
@@ -87,6 +94,15 @@ public:
     {
         if (!busy()) start(QStringLiteral("/uninstall.sh"), {});
     }
+    Q_INVOKABLE void check()
+    {
+        if (busy()) return;
+        checking = true;
+        setMessage(QStringLiteral("Checking theme…"));
+        process.start(QStringLiteral("python3"),
+            {QStringLiteral(SETUP_ROOT) + QStringLiteral("/scripts/check-theme.py")});
+        Q_EMIT busyChanged();
+    }
 Q_SIGNALS:
     void messageChanged();
     void busyChanged();
@@ -108,6 +124,7 @@ private:
     QString m_message;
     bool syncPending = false;
     bool syncEnabled = false;
+    bool checking = false;
 };
 
 K_PLUGIN_CLASS_WITH_JSON(RoundedModule, "kcm_kde_rounded_setup.json")

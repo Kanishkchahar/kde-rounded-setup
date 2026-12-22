@@ -59,6 +59,15 @@ The installer adapts colors to the current KDE palette and backs up existing fil
 
 Run `./uninstall.sh` to restore the saved Plasma style and managed settings. The removed theme is retained in the installer state directory. A new session may be needed for KWin settings to take effect.
 
+## Check and preview
+
+```bash
+python3 scripts/check-theme.py
+python3 scripts/check-theme.py --preview /tmp/rounded-preview.png
+```
+
+The first command checks Plasma compatibility and SVG frame assets. The preview additionally requires PySide6 and KDE KSvg. It renders frame geometry offscreen; live compositor colors and effects may differ. Installation validates the staged assets before activation and restores the previous theme copy if activation fails.
+
 ## Notes
 
 The popup theme affects shared Plasma headers and tabs. Window rounding depends on the installed KWin effect and compositor. Plasma 5 is unsupported.

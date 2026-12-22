@@ -82,6 +82,11 @@ KCM.SimpleKCM {
                 enabled: !kcm.busy
                 onClicked: confirm.open()
             }
+            Controls.Button {
+                text: i18n("Check compatibility")
+                enabled: !kcm.busy
+                onClicked: kcm.check()
+            }
         }
         Controls.Label { text: kcm.message; wrapMode: Text.WordWrap; Layout.fillWidth: true }
     }

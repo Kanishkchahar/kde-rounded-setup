@@ -46,6 +46,9 @@ STAGING="$(mktemp -d)"
 trap 'python3 -c "import shutil,sys; shutil.rmtree(sys.argv[1], ignore_errors=True)" "$STAGING"' EXIT
 cp -a "$ROOT/plasma/Default-Rounded-Popups" "$STAGING/theme"
 python3 "$ROOT/scripts/adapt-colors.py" "$STAGING/theme" "$RADIUS" "$ACCENT"
+python3 "$ROOT/scripts/check-theme.py" --theme "$STAGING/theme" --assets-only
+PREVIOUS_STYLE="$(plasma-apply-desktoptheme --list-themes | sed -n 's/^[[:space:]]*\*[[:space:]]*\([^[:space:]]*\) (current theme for this Plasma session).*/\1/p')"
+PREVIOUS_STYLE="${PREVIOUS_STYLE:-default}"
 if [[ -e "$DEST" ]]; then
   mv "$DEST" "$STAGING/previous"
 fi
@@ -54,7 +57,13 @@ if ! cp -a "$STAGING/theme" "$DEST"; then
   if [[ -e "$STAGING/previous" ]]; then mv "$STAGING/previous" "$DEST"; fi
   exit 1
 fi
-plasma-apply-desktoptheme Default-Rounded-Popups
+if ! plasma-apply-desktoptheme Default-Rounded-Popups; then
+  echo "Theme activation failed. Restoring the previous copy." >&2
+  python3 -c 'import shutil,sys; shutil.rmtree(sys.argv[1], ignore_errors=True)' "$DEST"
+  if [[ -e "$STAGING/previous" ]]; then mv "$STAGING/previous" "$DEST"; fi
+  plasma-apply-desktoptheme "$PREVIOUS_STYLE" || true
+  exit 1
+fi
 python3 "$ROOT/scripts/sync.py" record "$RADIUS" "$ACCENT"
 if (( EFFECT )); then
   command -v kwriteconfig6 >/dev/null
