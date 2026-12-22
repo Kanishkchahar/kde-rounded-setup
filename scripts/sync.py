@@ -1,0 +1,39 @@
+"""Refresh palette-derived theme assets when KDE colors change."""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+root = Path(__file__).resolve().parent.parent
+config = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
+data = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share"))
+state = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "kde-rounded-setup"
+preset = state / "preset.json"
+dest = data / "plasma/desktoptheme/Default-Rounded-Popups"
+
+if sys.argv[1] == "record":
+    state.mkdir(parents=True, exist_ok=True)
+    preset.write_text(json.dumps({"radius": sys.argv[2], "accent": sys.argv[3]}))
+elif sys.argv[1] == "refresh":
+    if not preset.exists() or not dest.exists():
+        sys.exit(0)
+    current = subprocess.check_output(["plasma-apply-desktoptheme", "--list-themes"], text=True)
+    if not any("Default-Rounded-Popups" in line and "current theme" in line for line in current.splitlines()):
+        sys.exit(0)
+    settings = json.loads(preset.read_text())
+    with tempfile.TemporaryDirectory() as temp:
+        theme = Path(temp) / "theme"
+        shutil.copytree(root / "plasma/Default-Rounded-Popups", theme)
+        subprocess.run([sys.executable, str(root / "scripts/adapt-colors.py"), str(theme),
+                        settings["radius"], settings["accent"]], check=True)
+        for path in [*theme.glob("**/dialogs/background.svgz"),
+                     theme / "widgets/plasmoidheading.svgz", theme / "widgets/tabbar.svgz"]:
+            target = dest / path.relative_to(theme)
+            temporary = target.with_suffix(".new")
+            shutil.copy2(path, temporary)
+            temporary.replace(target)
+else:
+    sys.exit("Use record or refresh.")

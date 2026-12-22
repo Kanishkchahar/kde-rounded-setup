@@ -55,6 +55,7 @@ if ! cp -a "$STAGING/theme" "$DEST"; then
   exit 1
 fi
 plasma-apply-desktoptheme Default-Rounded-Popups
+python3 "$ROOT/scripts/sync.py" record "$RADIUS" "$ACCENT"
 if (( EFFECT )); then
   command -v kwriteconfig6 >/dev/null
   python3 - "$ROOT/kwin-effect.ini" "$CONFIG/kwinrc" <<'PYCODE'

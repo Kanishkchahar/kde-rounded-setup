@@ -18,6 +18,14 @@ cd kde-rounded-setup
 ./install.sh
 ```
 
+## Settings
+
+Run `./settings.py` for a graphical preview, corner and accent controls, saved profiles, compatibility status, and restoration. The settings window requires **PySide6**.
+
+Enable **Automatically sync KDE colors** in Settings to watch `kdeglobals` with a systemd user service. Keep the repository in its installed location while syncing is enabled. Disable syncing in Settings or run `./uninstall.sh` to stop the watcher.
+
+Per-app corner radii depend on the KWin effect. The supplied ShapeCorners settings use a global radius and do not provide per-app presets.
+
 Optional settings
 
 ```bash
