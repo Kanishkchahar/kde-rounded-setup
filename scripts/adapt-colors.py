@@ -46,7 +46,7 @@ if sys.argv[3] != "system":
     path.write_bytes(gzip.compress(ET.tostring(root, encoding="utf-8", xml_declaration=True)))
 
 # Scale the SVG's natural size while retaining its coordinate system.
-scale = {"small": .75, "medium": 1, "large": 1.25}[sys.argv[2]]
+scale = {"small": .75, "medium": 1.125, "large": 1.25}[sys.argv[2]]
 for path in [*theme.glob("**/dialogs/background.svgz"),
              theme / "widgets/plasmoidheading.svgz"]:
     root = ET.fromstring(gzip.decompress(path.read_bytes()))

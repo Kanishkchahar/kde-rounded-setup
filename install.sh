@@ -77,7 +77,7 @@ for group in cfg.sections():
         subprocess.run(["kwriteconfig6", "--file", sys.argv[2], "--group", group, "--key", key, value], check=True)
 subprocess.run(["kwriteconfig6", "--file", sys.argv[2], "--group", "Plugins", "--key", "shapecornersEnabled", "true"], check=True)
 PYCODE
-  case "$RADIUS" in small) SIZE=12 ;; medium) SIZE=16 ;; large) SIZE=20 ;; esac
+  case "$RADIUS" in small) SIZE=12 ;; medium) SIZE=18 ;; large) SIZE=20 ;; esac
   kwriteconfig6 --file "$CONFIG/kwinrc" --group Round-Corners --key Size "$SIZE"
   kwriteconfig6 --file "$CONFIG/kwinrc" --group Round-Corners --key InactiveCornerRadius "$SIZE"
   echo "Effect settings saved. Install the matching KWin effect and enable it in Desktop Effects."
