@@ -1,6 +1,6 @@
 # KDE Rounded Setup
 
-Rounded Plasma popups and application windows with adaptive colors and subtle motion.
+Native-looking rounded Plasma popups and application windows, with KDE color roles and optional subtle motion.
 
 ![Plasma 6](https://img.shields.io/badge/Plasma-6-1d99f3?style=flat-square) ![Linux](https://img.shields.io/badge/Linux-supported-45475a?style=flat-square) ![KWin](https://img.shields.io/badge/KWin-optional-6f5a8e?style=flat-square)
 
@@ -9,6 +9,13 @@ Rounded Plasma popups and application windows with adaptive colors and subtle mo
 | Power & Battery | Notification | Application |
 | :---: | :---: | :---: |
 | <img src="screenshots/power-popup-detail.png" width="240" alt="Power and Battery popup"> | <img src="screenshots/chat-notification.png" width="220" alt="Rounded notification"> | <img src="screenshots/app-window-detail.png" width="180" alt="Application window"> |
+
+## Features
+
+- Rounded Plasma popups with native KDE selection and hover styling
+- System colors by default, plus optional accent and corner presets
+- Native System Settings module with profiles and compatibility checks
+- Safe installation, backups, and restoration
 
 ## Quick start
 
@@ -53,7 +60,7 @@ Optional settings
 - `--radius` accepts `small`, `medium` (default), or `large`.
 - `--accent` accepts `system` (default), `lavender`, `blue`, or `neutral`.
 
-The installer adapts colors to the current KDE palette and backs up existing files. Run it again after changing color schemes.
+The system preset uses Plasma color roles at render time. Custom accents can be refreshed with the optional color-sync service. Existing files are backed up before installation.
 
 ## Restore
 
@@ -66,7 +73,7 @@ python3 scripts/check-theme.py
 python3 scripts/check-theme.py --preview /tmp/rounded-preview.png
 ```
 
-The first command checks Plasma compatibility and SVG frame assets. The preview additionally requires PySide6 and KDE KSvg. It renders frame geometry offscreen; live compositor colors and effects may differ. Installation validates the staged assets before activation and restores the previous theme copy if activation fails.
+The first command checks Plasma compatibility and SVG frames. The optional preview requires PySide6 and KDE KSvg and renders geometry offscreen. Live colors and compositor effects may differ. Installation validates staged assets and restores the previous theme copy if activation fails.
 
 ## Notes
 
