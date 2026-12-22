@@ -60,6 +60,25 @@ Optional settings
 - `--radius` accepts `small`, `medium` (default), or `large`.
 - `--accent` accepts `system` (default), `lavender`, `blue`, or `neutral`.
 
+## Bundled KWin effect
+
+The [KDE Rounded Corners](https://github.com/matinlotfali/KDE-Rounded-Corners) source is included under `vendor/KDE-Rounded-Corners`, with its GPL license and upstream commit recorded in `UPSTREAM.txt`.
+
+```bash
+./build-effect.sh
+# For X11 builds
+./build-effect.sh --x11
+```
+
+Building requires matching KWin, Qt 6, KDE Frameworks, ECM, epoxy, XCB, and Vulkan development packages. After building, install the plugin into the matching KWin system prefix. For the default `/usr` prefix:
+
+```bash
+sudo cmake --install "${XDG_CACHE_HOME:-$HOME/.cache}/kde-rounded-setup/kwin-effect-build"
+./install.sh --effect
+```
+
+Avoid installing over a distribution-packaged copy of the same plugin. Log out and back in if KWin does not detect it. The build script also accepts `--prefix PATH` and `--install`.
+
 The system preset uses Plasma color roles at render time. Custom accents can be refreshed with the optional color-sync service. Existing files are backed up before installation.
 
 ## Restore
