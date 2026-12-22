@@ -28,7 +28,7 @@ KCM.SimpleKCM {
             id: preview
             Layout.fillWidth: true
             Layout.preferredHeight: 90
-            radius: [12, 16, 20][radiusBox.currentIndex]
+            radius: [12, 18, 20][radiusBox.currentIndex]
             color: Kirigami.Theme.backgroundColor
             border.color: Kirigami.Theme.disabledTextColor
             Rectangle {
