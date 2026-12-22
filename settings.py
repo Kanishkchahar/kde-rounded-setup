@@ -8,9 +8,9 @@ import sys
 
 from PySide6.QtCore import Qt, QProcess, QRectF
 from PySide6.QtGui import QColor, QPainter, QPen
-from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFormLayout,
-    QDialog, QDoubleSpinBox, QHBoxLayout, QInputDialog, QLabel, QMainWindow, QMessageBox, QPushButton, QSpinBox,
-    QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QCheckBox, QColorDialog, QComboBox, QFormLayout,
+    QDialog, QDoubleSpinBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMainWindow, QMessageBox, QPushButton, QSpinBox,
+    QScrollArea, QTabWidget, QVBoxLayout, QWidget)
 
 ROOT = Path(__file__).resolve().parent
 STATE = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "kde-rounded-setup"
@@ -112,6 +112,8 @@ class Settings(QMainWindow):
         restore.clicked.connect(self.restore)
         layout.addWidget(restore)
         self.radius.currentTextChanged.connect(self.update_preview)
+        self.radius.activated.connect(lambda index: self.advanced.update(
+            activeRadius={"small": 12, "medium": 18, "large": 20}[self.radius.currentText()]))
         self.accent.currentTextChanged.connect(self.update_preview)
         self.update_preview()
         self.health()
@@ -134,11 +136,18 @@ class Settings(QMainWindow):
     def edit_advanced(self):
         dialog = QDialog(self)
         dialog.setWindowTitle("Window effect")
-        form = QFormLayout(dialog)
+        dialog.resize(440, 560)
+        layout = QVBoxLayout(dialog)
+        tabs = QTabWidget()
+        layout.addWidget(tabs)
+        basic = QWidget()
+        form = QFormLayout(basic)
+        tabs.addTab(basic, "Corners")
         widgets = {}
         specs = [
             ("squircle", "Use squircle corners", None),
             ("squircleness", "Squircle strength", 1),
+            ("activeRadius", "Active radius (px)", 100),
             ("inactiveRadius", "Inactive radius (px)", 100),
             ("duration", "Window transition (ms)", 2000),
             ("outline", "Active outline (px)", 20),
@@ -166,6 +175,47 @@ class Settings(QMainWindow):
                 widget.setValue(value)
             widgets[key] = widget
             form.addRow(label, widget)
+        fields = json.loads(subprocess.check_output(
+            [sys.executable, str(ROOT / "scripts/effect-controls.py"), "fields"], text=True))
+        advanced_page = QWidget()
+        advanced_form = QFormLayout(advanced_page)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(advanced_page)
+        tabs.addTab(scroll, "Colors & details")
+        extra_widgets = {}
+        for field in fields:
+            key, kind = field["name"], field["kind"]
+            value = self.advanced.get(key)
+            if kind == "bool":
+                widget = QCheckBox()
+                widget.setChecked(bool(value))
+            elif kind == "color":
+                widget = QPushButton(value or "#000000")
+                widget.setProperty("colorValue", value or "#000000")
+                def choose_color(checked=False, button=widget):
+                    color = QColorDialog.getColor(QColor(button.property("colorValue")), dialog)
+                    if color.isValid():
+                        button.setProperty("colorValue", color.name())
+                        button.setText(color.name())
+                widget.clicked.connect(choose_color)
+            elif kind == "text":
+                widget = QLineEdit(value or "")
+            elif kind == "role":
+                widget = QComboBox()
+                widget.addItems(["Window text", "Button", "Light", "Midlight", "Dark", "Mid",
+                    "Text", "Bright text", "Button text", "Base", "Window", "Shadow",
+                    "Highlight", "Highlighted text", "Link", "Visited link", "Alternate base",
+                    "No role", "Tooltip base", "Tooltip text", "Placeholder text"])
+                widget.setCurrentIndex(value or 0)
+            else:
+                widget = QDoubleSpinBox() if kind == "decimal" else QSpinBox()
+                widget.setRange(0, field["maximum"])
+                if kind == "decimal":
+                    widget.setDecimals(2)
+                widget.setValue(value or 0)
+            extra_widgets[key] = (kind, widget)
+            advanced_form.addRow(field["label"], widget)
         buttons = QHBoxLayout()
         accept = QPushButton("Save controls")
         accept.clicked.connect(dialog.accept)
@@ -173,10 +223,15 @@ class Settings(QMainWindow):
         cancel.clicked.connect(dialog.reject)
         buttons.addWidget(accept)
         buttons.addWidget(cancel)
-        form.addRow(buttons)
+        layout.addLayout(buttons)
         if dialog.exec() == QDialog.Accepted:
-            self.advanced = {key: (widget.isChecked() if isinstance(widget, QCheckBox)
-                                   else widget.value()) for key, widget in widgets.items()}
+            self.advanced.update({key: (widget.isChecked() if isinstance(widget, QCheckBox)
+                                   else widget.value()) for key, widget in widgets.items()})
+            for key, (kind, widget) in extra_widgets.items():
+                self.advanced[key] = (widget.isChecked() if kind == "bool" else
+                                      widget.property("colorValue") if kind == "color" else
+                                      widget.text() if kind == "text" else
+                                      widget.currentIndex() if kind == "role" else widget.value())
             self.effect.setChecked(True)
 
     def save_profile(self):
@@ -242,7 +297,6 @@ class Settings(QMainWindow):
             self.initial_motion = values["motion"]
             if values["effect"]:
                 advanced = values["advanced"].copy()
-                advanced["activeRadius"] = {"small": 12, "medium": 18, "large": 20}[values["radius"]]
                 subprocess.run([sys.executable, str(ROOT / "scripts/effect-controls.py"),
                                 "apply", json.dumps(advanced)], check=True, capture_output=True)
         except subprocess.CalledProcessError as error:

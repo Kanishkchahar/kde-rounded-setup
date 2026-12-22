@@ -5,6 +5,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QSaveFile>
 #include <QStandardPaths>
@@ -70,6 +71,13 @@ public:
         if (!reader.waitForFinished(5000)) return {};
         return QJsonDocument::fromJson(reader.readAllStandardOutput()).object().toVariantMap();
     }
+    Q_INVOKABLE QVariantList effectFields() const
+    {
+        QProcess reader;
+        reader.start(QStringLiteral("python3"), {QStringLiteral(SETUP_ROOT) + QStringLiteral("/scripts/effect-controls.py"), QStringLiteral("fields")});
+        if (!reader.waitForFinished(5000)) return {};
+        return QJsonDocument::fromJson(reader.readAllStandardOutput()).array().toVariantList();
+    }
     Q_INVOKABLE bool effectEnabled() const
     {
         QProcess reader;
@@ -97,7 +105,6 @@ public:
         syncEnabled = sync;
         effectPending = effect;
         effectValues = advanced;
-        effectValues.insert(QStringLiteral("activeRadius"), radius == QStringLiteral("small") ? 12 : radius == QStringLiteral("large") ? 20 : 18);
         start(QStringLiteral("/install.sh"), args);
     }
     Q_INVOKABLE QVariantMap profiles() const

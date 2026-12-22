@@ -7,16 +7,23 @@ import org.kde.kirigami as Kirigami
 KCM.SimpleKCM {
     id: page
     property var savedProfiles: kcm.profiles()
+    property var effectFields: kcm.effectFields()
     function advancedValues() {
-        return {"inactiveRadius": inactiveRadius.value, "squircle": squircle.checked,
+        const values = {"activeRadius": activeRadius.value, "inactiveRadius": inactiveRadius.value, "squircle": squircle.checked,
             "squircleness": squircleAmount.value / 100, "duration": duration.value,
             "outline": outline.value / 100, "inactiveOutline": inactiveOutline.value / 100,
             "nativeShadows": nativeShadows.checked, "shadow": shadow.value,
             "inactiveShadow": inactiveShadow.value, "skipTiled": tiled.checked,
             "skipMaximized": maximized.checked, "skipFullscreen": fullscreen.checked}
+        for (let i = 0; i < extraFields.count; ++i) {
+            const item = extraFields.itemAt(i)
+            if (item && item.currentValue !== undefined) values[item.field.name] = item.currentValue
+        }
+        return values
     }
     function loadAdvanced(v) {
         if (!v) return
+        if (v.activeRadius !== undefined) activeRadius.value = v.activeRadius
         if (v.inactiveRadius !== undefined) inactiveRadius.value = v.inactiveRadius
         if (v.squircle !== undefined) squircle.checked = v.squircle
         if (v.squircleness !== undefined) squircleAmount.value = Math.round(v.squircleness * 100)
@@ -29,6 +36,10 @@ KCM.SimpleKCM {
         if (v.skipTiled !== undefined) tiled.checked = v.skipTiled
         if (v.skipMaximized !== undefined) maximized.checked = v.skipMaximized
         if (v.skipFullscreen !== undefined) fullscreen.checked = v.skipFullscreen
+        for (let i = 0; i < extraFields.count; ++i) {
+            const item = extraFields.itemAt(i)
+            if (item && v[item.field.name] !== undefined) item.currentValue = v[item.field.name]
+        }
     }
     Connections {
         target: kcm
@@ -65,6 +76,7 @@ KCM.SimpleKCM {
             id: radiusBox
             model: ["small", "medium", "large"]
             currentIndex: 1
+            onActivated: activeRadius.value = [12, 18, 20][currentIndex]
         }
         Controls.Label { text: i18n("Accent") }
         Controls.ComboBox {
@@ -83,6 +95,8 @@ KCM.SimpleKCM {
                 Controls.CheckBox { id: squircle; text: i18n("Use squircle corners") }
                 Controls.SpinBox { id: squircleAmount; from: 0; to: 100; stepSize: 5; editable: true; enabled: squircle.checked
                     textFromValue: function(v) { return v + "%" } }
+                Controls.Label { text: i18n("Active corner radius (px)") }
+                Controls.SpinBox { id: activeRadius; from: 0; to: 100; editable: true }
                 Controls.Label { text: i18n("Inactive corner radius (px)") }
                 Controls.SpinBox { id: inactiveRadius; from: 0; to: 100; editable: true }
                 Controls.Label { text: i18n("Window transition (ms)") }
@@ -99,6 +113,61 @@ KCM.SimpleKCM {
                 Controls.CheckBox { id: tiled; text: i18n("Skip tiled windows") }
                 Controls.CheckBox { id: maximized; text: i18n("Skip maximized windows") }
                 Controls.CheckBox { id: fullscreen; text: i18n("Skip fullscreen windows") }
+                Controls.CheckBox { id: showAdvanced; text: i18n("Show colors and advanced controls") }
+                Repeater {
+                    id: extraFields
+                    model: page.effectFields
+                    delegate: ColumnLayout {
+                        required property var modelData
+                        property var field: modelData
+                        property var currentValue
+                        visible: showAdvanced.checked
+                        Layout.fillWidth: true
+                        Controls.CheckBox {
+                            visible: parent.field.kind === "bool"
+                            text: parent.field.label
+                            checked: !!parent.currentValue
+                            onToggled: parent.currentValue = checked
+                        }
+                        Controls.Label {
+                            visible: parent.field.kind !== "bool"
+                            text: parent.field.label
+                        }
+                        Controls.SpinBox {
+                            visible: parent.field.kind === "int" || parent.field.kind === "decimal"
+                            from: 0
+                            to: parent.field.kind === "decimal" ? parent.field.maximum * 100 : (parent.field.maximum || 0)
+                            value: Math.round((parent.currentValue || 0) * (parent.field.kind === "decimal" ? 100 : 1))
+                            editable: true
+                            textFromValue: function(v) { return parent.field.kind === "decimal" ? (v / 100).toFixed(2) : String(v) }
+                            valueFromText: function(t) { return Math.round(Number(t) * (parent.field.kind === "decimal" ? 100 : 1)) }
+                            onValueModified: parent.currentValue = value / (parent.field.kind === "decimal" ? 100 : 1)
+                        }
+                        Controls.TextField {
+                            visible: parent.field.kind === "color"
+                            text: parent.currentValue || "#000000"
+                            placeholderText: "#RRGGBB"
+                            onEditingFinished: {
+                                if (/^#[0-9a-fA-F]{6}$/.test(text)) parent.currentValue = text
+                                else text = parent.currentValue || "#000000"
+                            }
+                        }
+                        Controls.TextField {
+                            visible: parent.field.kind === "text"
+                            text: parent.currentValue || ""
+                            onEditingFinished: parent.currentValue = text
+                        }
+                        Controls.ComboBox {
+                            visible: parent.field.kind === "role"
+                            model: ["Window text", "Button", "Light", "Midlight", "Dark", "Mid",
+                                "Text", "Bright text", "Button text", "Base", "Window", "Shadow",
+                                "Highlight", "Highlighted text", "Link", "Visited link",
+                                "Alternate base", "No role", "Tooltip base", "Tooltip text", "Placeholder text"]
+                            currentIndex: parent.currentValue === undefined ? 0 : parent.currentValue
+                            onActivated: parent.currentValue = currentIndex
+                        }
+                    }
+                }
             }
         }
         RowLayout {

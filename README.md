@@ -50,6 +50,8 @@ Choose a preset when installing or reapplying the theme.
 
 Open **System Settings → Rounded Setup**. The installer builds the module locally; see [Requirements](#requirements) for development dependencies. Adjust popup corners, accents, motion, window shape, shadows and outlines. Save profiles or restore the previous setup. Log out and back in if the module does not appear. The module invokes scripts from this repository, so keep it in place.
 
+Enable **Write KWin rounding settings** to edit window corners and open **Show colors and advanced controls** for outline layers, opacity, gradients, palette roles, shadows and window-class rules. The standalone settings window exposes the same options under **Window effect controls**. Window changes require the compatible KWin effect described below.
+
 For a standalone window, run `./settings.py` with PySide6 installed.
 
 ## Rounded application windows
