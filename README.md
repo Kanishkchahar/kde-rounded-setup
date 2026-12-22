@@ -1,51 +1,46 @@
 # KDE Rounded Setup
 
-Rounded KDE Plasma popups and application windows with adaptive colors and a portable Plasma 6 installer.
-
-## Previews
+Rounded Plasma popups and application windows with adaptive colors and subtle motion.
 
 <p align="center">
-  <img src="screenshots/power-battery.png" width="320" alt="Rounded Power and Battery popup">
-</p>
-
-<p align="center">
-  <img src="screenshots/plasma-notification.png" width="300" alt="Rounded notification header">
-</p>
-
-<p align="center">
-  <img src="screenshots/window-corner.png" width="150" alt="Rounded application titlebar corner">
+  <img src="screenshots/power-battery.png" width="280" alt="Power and Battery popup">
   &nbsp;&nbsp;
-  <img src="screenshots/browser-corner.png" width="150" alt="Rounded browser titlebar corner">
+  <img src="screenshots/plasma-notification.png" width="240" alt="Notification header">
 </p>
-
-*Popup and titlebar details, isolated on transparent backgrounds.*
-
-## Compatibility
-
-The popup style targets **Plasma 6** on Linux. The installer uses KDE commands and XDG paths without requiring a particular distribution. Plasma 5 and other desktop environments are unsupported.
-
-Window rounding requires a compatible external KWin effect. The original setup used [KDE Rounded Corners](https://github.com/matinlotfali/KDE-Rounded-Corners), packaged on Arch as `kwin-effect-rounded-corners-git`. Check the upstream project for your KWin version and Wayland or X11 support. The effect is not bundled.
+<p align="center">
+  <img src="screenshots/window-corner.png" width="120" alt="Application corner">
+  &nbsp;&nbsp;
+  <img src="screenshots/browser-corner.png" width="120" alt="Browser corner">
+</p>
 
 ## Install
 
-Run `./install.sh` to install and select the popup theme. The installer adapts its header and tab colors to your current KDE color scheme. Run it again after changing color schemes.
+For **KDE Plasma 6** on Linux.
 
-After installing a compatible rounding effect, run `./install.sh --effect` to also write the saved KWin settings. Enable the effect under System Settings → Window Management → Desktop Effects. The saved settings target the original ShapeCorners effect and may vary across releases.
+```bash
+./install.sh
+```
 
-For quicker, subtler desktop transitions, use `./install.sh --minimal-motion`. Combine it with `--effect` if desired. This optional setting changes the global KDE animation duration to 0.75× and backs up `kdeglobals`.
+Optional settings
 
-Popup content uses 12 px horizontal margins to keep notification text and controls away from the rounded edges.
+```bash
+./install.sh --minimal-motion
+./install.sh --effect --minimal-motion
+```
 
-No administrator privileges are required for this installer. Existing theme and configuration files are backed up with timestamps.
+- `--minimal-motion` sets KDE's global animation duration to 0.75×.
+- `--effect` writes the saved KWin rounding settings. Install a compatible [KDE Rounded Corners](https://github.com/matinlotfali/KDE-Rounded-Corners) effect first and enable it in Desktop Effects.
+
+The installer adapts colors to the current KDE palette and backs up existing files. Run it again after changing color schemes.
 
 ## Restore
 
-Select your previous Plasma Style in System Settings and disable the rounding effect under Desktop Effects. Restore individual settings from the timestamped backups beside the original files if needed.
+Select your previous Plasma Style and disable Rounded Corners in System Settings. Backups are saved alongside the original files.
 
 ## Notes
 
-The style modifies shared Plasma SVGs, so headers and tabs change across Plasma widgets. Popup appearance depends on compositor and Plasma behavior. Application-window rounding and popup styling are separate.
+The popup theme affects shared Plasma headers and tabs. Window rounding depends on the installed KWin effect and compositor. Plasma 5 is unsupported.
 
 ## Credits
 
-The style derives from KDE Breeze. Window rounding is provided by [KDE Rounded Corners contributors](https://github.com/matinlotfali/KDE-Rounded-Corners).
+Based on KDE Breeze. Window rounding by [KDE Rounded Corners contributors](https://github.com/matinlotfali/KDE-Rounded-Corners).
