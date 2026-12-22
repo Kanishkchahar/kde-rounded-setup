@@ -1,0 +1,10 @@
+{
+  "KPlugin": {
+    "Id": "Default-Rounded-Popups",
+    "Name": "Default Rounded Popups",
+    "Description": "Default Plasma style with larger popup corners",
+    "License": "LGPL",
+    "Version": "1.0"
+  },
+  "X-Plasma-API": "5.0"
+}
