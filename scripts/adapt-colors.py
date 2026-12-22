@@ -28,7 +28,7 @@ def hex_color(rgb):
 
 window = color("Colors:Window", "BackgroundNormal", (34, 38, 39))
 accent = color("Colors:Selection", "BackgroundNormal", (196, 167, 231))
-muted = tuple(round(x * .88 + y * .12) for x, y in zip(window, accent))
+muted = tuple(round(x * .84 + y * .16) for x, y in zip(window, accent))
 ET.register_namespace("", "http://www.w3.org/2000/svg")
 for name in ("plasmoidheading", "tabbar"):
     path = theme / "widgets" / f"{name}.svgz"
@@ -37,7 +37,7 @@ for name in ("plasmoidheading", "tabbar"):
         if name == "plasmoidheading" and (element.get("id") or "").startswith("header-"):
             element.set("fill", hex_color(window))
         if name == "tabbar":
-            if element.get("fill") == "#383340":
+            if element.get("fill") == "#40384a":
                 element.set("fill", hex_color(muted))
             elif element.get("fill") == "#c4a7e7":
                 element.set("fill", hex_color(accent))

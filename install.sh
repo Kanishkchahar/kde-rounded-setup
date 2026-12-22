@@ -3,9 +3,17 @@ set -euo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 for arg in "$@"; do
   case "$arg" in
-    --effect) ;;
-    --help) echo "Usage: ./install.sh [--effect]"; exit 0 ;;
+    --effect|--minimal-motion) ;;
+    --help) echo "Usage: ./install.sh [--effect] [--minimal-motion]"; exit 0 ;;
     *) echo "Unknown option: $arg" >&2; exit 2 ;;
+  esac
+done
+EFFECT=0
+MOTION=0
+for arg in "$@"; do
+  case "$arg" in
+    --effect) EFFECT=1 ;;
+    --minimal-motion) MOTION=1 ;;
   esac
 done
 for cmd in plasmashell plasma-apply-desktoptheme python3 kreadconfig6; do
@@ -16,7 +24,7 @@ if [[ ! "$VERSION" =~ ([0-9]+)\.([0-9]+) ]] || (( BASH_REMATCH[1] < 6 )); then
   echo "This theme requires Plasma 6 or newer. Detected: $VERSION" >&2
   exit 1
 fi
-if [[ "${1:-}" == "--effect" ]]; then
+if (( EFFECT || MOTION )); then
   command -v kwriteconfig6 >/dev/null || { echo "Missing kwriteconfig6" >&2; exit 1; }
   command -v kreadconfig6 >/dev/null
 fi
@@ -44,7 +52,7 @@ if ! cp -a "$STAGING/theme" "$DEST"; then
   exit 1
 fi
 plasma-apply-desktoptheme Default-Rounded-Popups
-if [[ "${1:-}" == "--effect" ]]; then
+if (( EFFECT )); then
   command -v kwriteconfig6 >/dev/null
   python3 - "$ROOT/kwin-effect.ini" "$CONFIG/kwinrc" <<'PYCODE'
 import configparser, subprocess, sys
@@ -57,4 +65,11 @@ for group in cfg.sections():
 subprocess.run(["kwriteconfig6", "--file", sys.argv[2], "--group", "Plugins", "--key", "shapecornersEnabled", "true"], check=True)
 PYCODE
   echo "Effect settings saved. Install the matching KWin effect and enable it in Desktop Effects."
+fi
+if (( MOTION )); then
+  if [[ -f "$CONFIG/kdeglobals" ]]; then
+    cp -a "$CONFIG/kdeglobals" "$CONFIG/kdeglobals.rounded-backup-$STAMP"
+  fi
+  kwriteconfig6 --file "$CONFIG/kdeglobals" --group KDE --key AnimationDurationFactor 0.75
+  echo "Minimal animation speed saved. Some applications may require a new session."
 fi

@@ -1,20 +1,18 @@
 # KDE Rounded Setup
 
-**GitHub repository name** `kde-rounded-setup`
-
-**Description** Rounded KDE Plasma popups and application windows with adaptive colors and a portable Plasma 6 installer.
+Rounded KDE Plasma popups and application windows with adaptive colors and a portable Plasma 6 installer.
 
 ## Previews
 
-| Plasma notification | Application window | Browser window |
-| --- | --- | --- |
-| ![Plasma notification](screenshots/plasma-notification.png) | ![Application window](screenshots/window-corner.png) | ![Browser window](screenshots/browser-corner.png) |
+| Plasma notification | Power and battery |
+| --- | --- |
+| ![Plasma notification](screenshots/plasma-notification.png) | ![Power and battery](screenshots/power-battery.png) |
 
-Personal rounded Plasma popups and KWin application-window settings.
+| Application corner | Browser corner |
+| --- | --- |
+| ![Application window](screenshots/window-corner.png) | ![Browser window](screenshots/browser-corner.png) |
 
-## Power and battery
-
-![Power and battery popup and tray highlight](screenshots/power-battery.png)
+Previews isolate the relevant popup or titlebar corner with transparent surroundings. Notification and window previews show detail crops.
 
 ## Compatibility
 
@@ -27,6 +25,10 @@ Window rounding requires a compatible external KWin effect. The original setup u
 Run `./install.sh` to install and select the popup theme. The installer adapts its header and tab colors to your current KDE color scheme. Run it again after changing color schemes.
 
 After installing a compatible rounding effect, run `./install.sh --effect` to also write the saved KWin settings. Enable the effect under System Settings → Window Management → Desktop Effects. The saved settings target the original ShapeCorners effect and may vary across releases.
+
+For quicker, subtler desktop transitions, use `./install.sh --minimal-motion`. Combine it with `--effect` if desired. This optional setting changes the global KDE animation duration to 0.75× and backs up `kdeglobals`.
+
+Popup content uses 12 px horizontal margins to keep notification text and controls away from the rounded edges.
 
 No administrator privileges are required for this installer. Existing theme and configuration files are backed up with timestamps.
 
