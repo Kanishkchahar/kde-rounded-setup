@@ -1,0 +1,10 @@
+{
+  "KPlugin": {
+    "Name": "Rounded Setup",
+    "Description": "Configure rounded Plasma popups and window settings",
+    "Icon": "preferences-desktop-theme",
+    "License": "GPL-3.0-or-later"
+  },
+  "X-KDE-System-Settings-Parent-Category": "appearance",
+  "X-KDE-Keywords": "rounded,corners,plasma,theme,kwin,appearance"
+}
