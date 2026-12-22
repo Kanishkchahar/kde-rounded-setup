@@ -2,17 +2,19 @@
 
 Rounded Plasma popups and application windows with adaptive colors and subtle motion.
 
+![Plasma 6](https://img.shields.io/badge/Plasma-6-1d99f3?style=flat-square) ![Linux](https://img.shields.io/badge/Linux-supported-45475a?style=flat-square) ![KWin](https://img.shields.io/badge/KWin-optional-6f5a8e?style=flat-square)
+
 ## Preview
 
 | Power & Battery | Notification | Application |
 | :---: | :---: | :---: |
 | <img src="screenshots/power-popup-detail.png" width="240" alt="Power and Battery popup"> | <img src="screenshots/chat-notification.png" width="220" alt="Rounded notification"> | <img src="screenshots/app-window-detail.png" width="180" alt="Application window"> |
 
-## Install
-
-For **KDE Plasma 6** on Linux.
+## Quick start
 
 ```bash
+git clone https://github.com/Kanishkchahar/kde-rounded-setup.git
+cd kde-rounded-setup
 ./install.sh
 ```
 
