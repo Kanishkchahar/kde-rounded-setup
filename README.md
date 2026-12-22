@@ -4,14 +4,9 @@ Rounded Plasma popups and application windows with adaptive colors and subtle mo
 
 ## Preview
 
-<p align="center">
-  <img src="screenshots/power-popup-detail.png" width="300" alt="Rounded Power and Battery popup">
-  &nbsp;&nbsp;
-  <img src="screenshots/chat-notification.png" width="250" alt="Rounded notification">
-</p>
-<p align="center">
-  <img src="screenshots/app-window-detail.png" width="200" alt="Rounded application window">
-</p>
+| Power & Battery | Notification | Application |
+| :---: | :---: | :---: |
+| <img src="screenshots/power-popup-detail.png" width="240" alt="Power and Battery popup"> | <img src="screenshots/chat-notification.png" width="220" alt="Rounded notification"> | <img src="screenshots/app-window-detail.png" width="180" alt="Application window"> |
 
 ## Install
 
