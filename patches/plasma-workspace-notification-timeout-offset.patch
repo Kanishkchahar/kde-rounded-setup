@@ -1,0 +1,10 @@
+--- a/applets/notifications/delegates/DelegatePopup.qml
++++ b/applets/notifications/delegates/DelegatePopup.qml
+@@ -58,7 +58,7 @@
+         Layout.columnSpan: delegateRoot.__firstColumn + 2
+         // Hug the top, left, and right
+-        Layout.topMargin: -((delegateRoot.rowSpacing * 2) + height)
++        Layout.topMargin: -((delegateRoot.rowSpacing * 2) + height + 2)
+         Layout.leftMargin: -delegateRoot.modelInterface.popupLeftPadding
+         Layout.rightMargin: -delegateRoot.modelInterface.popupRightPadding
+         implicitHeight: 2
