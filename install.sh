@@ -106,7 +106,10 @@ fi
 if (( WITH_KCM )); then
   "$ROOT/install-kcm.sh"
 fi
-python3 "$ROOT/scripts/state.py" save
+SAVE_OPTIONS=()
+if (( EFFECT )); then SAVE_OPTIONS+=(effect); fi
+if (( MOTION )); then SAVE_OPTIONS+=(motion); fi
+python3 "$ROOT/scripts/state.py" save "${SAVE_OPTIONS[@]}"
 DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
 CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"
 STATE="${XDG_STATE_HOME:-$HOME/.local/state}/kde-rounded-setup"
@@ -132,9 +135,9 @@ if [[ -f "$CONFIG/kwinrc" ]]; then
 fi
 STAGING="$(mktemp -d)"
 trap 'python3 -c "import shutil,sys; shutil.rmtree(sys.argv[1], ignore_errors=True)" "$STAGING"' EXIT
-cp -a "$ROOT/plasma/Default-Rounded-Popups" "$STAGING/theme"
+python3 "$ROOT/scripts/stage-theme.py" "$STAGING/theme"
 python3 "$ROOT/scripts/adapt-colors.py" "$STAGING/theme" "$RADIUS" "$ACCENT"
-python3 "$ROOT/scripts/check-theme.py" --theme "$STAGING/theme" --assets-only
+python3 "$ROOT/scripts/check-theme.py" --theme "$STAGING/theme" --assets-only --dialogs-only
 PREVIOUS_STYLE="$(plasma-apply-desktoptheme --list-themes | sed -n 's/^[[:space:]]*\*[[:space:]]*\([^[:space:]]*\) (current theme for this Plasma session).*/\1/p')"
 PREVIOUS_STYLE="${PREVIOUS_STYLE:-default}"
 if [[ -e "$DEST" ]]; then
@@ -142,6 +145,7 @@ if [[ -e "$DEST" ]]; then
 fi
 if ! cp -a "$STAGING/theme" "$DEST"; then
   echo "Copy failed. Restore the theme from $BACKUPS/Default-Rounded-Popups.$STAMP" >&2
+  python3 -c 'import shutil,sys; shutil.rmtree(sys.argv[1], ignore_errors=True)' "$DEST"
   if [[ -e "$STAGING/previous" ]]; then mv "$STAGING/previous" "$DEST"; fi
   exit 1
 fi
@@ -155,16 +159,7 @@ fi
 python3 "$ROOT/scripts/sync.py" record "$RADIUS" "$ACCENT"
 if (( EFFECT )); then
   command -v kwriteconfig6 >/dev/null
-  python3 - "$ROOT/kwin-effect.ini" "$CONFIG/kwinrc" <<'PYCODE'
-import configparser, subprocess, sys
-cfg = configparser.ConfigParser(interpolation=None)
-cfg.optionxform = str
-cfg.read(sys.argv[1])
-for group in cfg.sections():
-    for key, value in cfg[group].items():
-        subprocess.run(["kwriteconfig6", "--file", sys.argv[2], "--group", group, "--key", key, value], check=True)
-subprocess.run(["kwriteconfig6", "--file", sys.argv[2], "--group", "Plugins", "--key", "shapecornersEnabled", "true"], check=True)
-PYCODE
+  kwriteconfig6 --file "$CONFIG/kwinrc" --group Plugins --key shapecornersEnabled true
   case "$RADIUS" in small) SIZE=12 ;; medium) SIZE=18 ;; large) SIZE=20 ;; esac
   kwriteconfig6 --file "$CONFIG/kwinrc" --group Round-Corners --key Size "$SIZE"
   kwriteconfig6 --file "$CONFIG/kwinrc" --group Round-Corners --key InactiveCornerRadius "$SIZE"

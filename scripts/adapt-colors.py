@@ -39,25 +39,50 @@ if accent is not None:
         if changed:
             path.write_bytes(gzip.compress(ET.tostring(root, encoding="utf-8", xml_declaration=True)))
 
-# Scale the SVG's natural size while retaining its coordinate system.
-scale = {"small": .75, "medium": 1.125, "large": 1.25}[sys.argv[2]]
-for path in [*theme.glob("**/dialogs/background.svgz"),
-             theme / "widgets/plasmoidheading.svgz"]:
-    root = ET.fromstring(gzip.decompress(path.read_bytes()))
-    _, _, width, height = map(float, root.attrib["viewBox"].split())
-    root.set("width", str(width * scale))
-    root.set("height", str(height * scale))
-    if path.parent.name == "dialogs":
-        inset = 1
-        margin_attributes = {
-            "hint-top-margin": ("height", inset),
-            "hint-bottom-margin": ("y", -inset, "height", inset),
-            "hint-left-margin": ("width", inset),
-            "hint-right-margin": ("x", -inset, "width", inset),
-        }
-        for element in root.iter():
-            values = margin_attributes.get(element.get("id"))
-            if values:
-                for attribute, delta in zip(values[::2], values[1::2]):
-                    element.set(attribute, str(float(element.get(attribute, "0")) + delta))
-    path.write_bytes(gzip.compress(ET.tostring(root, encoding="utf-8", xml_declaration=True)))
+# Resize the frame borders while preserving native center tiles, margins,
+# palette roles, gradients and the one-pixel header/footer dividers.
+from xml.dom import minidom
+
+factor = {"small": 2, "medium": 3, "large": 4}[sys.argv[2]]
+frames = [*theme.glob("**/dialogs/background.svg*"), *theme.glob("widgets/plasmoidheading.svg*")]
+for path in frames:
+    if path.suffix not in (".svg", ".svgz"):
+        continue
+    compressed = path.suffix == ".svgz"
+    is_dialog = path.parent.name == "dialogs"
+    if is_dialog:
+        # Use one opaque, palette-aware frame for every compositor variant.
+        # Its visible tiles and blur mask share exactly the same contour.
+        template = Path(__file__).resolve().parents[1] / "plasma/Default-Rounded-Popups/dialogs/background.svgz"
+        document = minidom.parseString(gzip.decompress(template.read_bytes()))
+        tile_scale = 6 * factor / 16
+    else:
+        document = minidom.parseString(gzip.decompress(path.read_bytes()) if compressed else path.read_bytes())
+        tile_scale = factor
+    for element in document.getElementsByTagName("*"):
+        # Calendar headers can request only top/bottom borders. In that mode
+        # KSvg stretches the center to the sides, bypassing the corner tiles.
+        # Let the popup supply the fill; keep heading layout and divider art.
+        if not is_dialog and "ColorScheme-Background" in element.getAttribute("class").split():
+            element.setAttribute("fill-opacity", "0")
+            element.setAttribute("opacity", "0")
+        name = element.getAttribute("id")
+        if name.startswith("hint-") and name.endswith("-margin"):
+            # Leave room for the focus ring around popup header buttons.
+            axis = "height" if name in ("hint-top-margin", "hint-bottom-margin") else "width"
+            if is_dialog:
+                element.setAttribute(axis, str(4 * factor))
+            elif name in ("hint-left-margin", "hint-right-margin"):
+                element.setAttribute("transform", "scale(2 1) " + element.getAttribute("transform"))
+        for prefix in ("header-", "footer-", "mask-"):
+            name = name.removeprefix(prefix)
+        if name not in ("topleft", "topright", "bottomleft", "bottomright", "left", "right", "top", "bottom"):
+            continue
+        sx = tile_scale if "left" in name or "right" in name else 1
+        sy = tile_scale if "top" in name or "bottom" in name else 1
+        if element.getAttribute("id").startswith(("header-bottom", "footer-top")):
+            sy = 1
+        transform = element.getAttribute("transform")
+        element.setAttribute("transform", f"scale({sx} {sy}) {transform}".strip())
+    output = document.toxml(encoding="utf-8")
+    path.write_bytes(gzip.compress(output) if compressed else output)

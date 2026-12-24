@@ -127,6 +127,13 @@ elif sys.argv[1] == "apply":
         state.parent.mkdir(parents=True, exist_ok=True)
         saved = {"theme": "default", "values": []}
     existing = {tuple(row[:3]) for row in saved["values"]}
+    plugin = ("kwinrc", "Plugins", "shapecornersEnabled")
+    if plugin not in existing:
+        result = subprocess.run(["kreadconfig6", "--file", str(config / "kwinrc"),
+                                 "--group", plugin[1], "--key", plugin[2],
+                                 "--default", "__MISSING__"], capture_output=True, text=True, check=True)
+        old = result.stdout.strip()
+        saved["values"].append([*plugin, None if old == "__MISSING__" else old])
     for name, (key, default) in FIELDS.items():
         if name not in values:
             continue

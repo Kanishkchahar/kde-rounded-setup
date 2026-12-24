@@ -26,11 +26,10 @@ elif sys.argv[1] == "refresh":
     settings = json.loads(preset.read_text())
     with tempfile.TemporaryDirectory() as temp:
         theme = Path(temp) / "theme"
-        shutil.copytree(root / "plasma/Default-Rounded-Popups", theme)
+        subprocess.run([sys.executable, str(root / "scripts/stage-theme.py"), str(theme)], check=True)
         subprocess.run([sys.executable, str(root / "scripts/adapt-colors.py"), str(theme),
                         settings["radius"], settings["accent"]], check=True)
-        for path in [*theme.glob("**/dialogs/background.svgz"),
-                     *theme.glob("widgets/*.svgz")]:
+        for path in theme.glob("**/dialogs/background.svg*"):
             target = dest / path.relative_to(theme)
             temporary = target.with_suffix(".new")
             shutil.copy2(path, temporary)

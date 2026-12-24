@@ -20,7 +20,7 @@ cd kde-rounded-setup
 ./install.sh
 ```
 
-The default install applies the Plasma popup theme using system colors. The installer saves the previous style and managed settings for restoration. Run the commands as your regular desktop user.
+The default install copies the current Plasma style and enlarges the corners of its popup backgrounds, headers and footers. The installer saves the previous style and any settings it changes for restoration. Run the commands as your regular desktop user.
 
 ## Customize
 
@@ -36,7 +36,7 @@ Choose a preset when installing or reapplying the theme.
 | `--accent system\|lavender\|blue\|neutral` | Accent, default system |
 | `--minimal-motion` | Set KDE animation duration to 0.75× |
 | `--normal-motion` | Set KDE animation duration to 1.0× |
-| `--effect` | Write KWin rounding settings and enable the effect |
+| `--effect` | Set KWin corner radii and enable the effect |
 | `--with-kcm` | Build and install Rounded Setup in System Settings |
 | `--build-effect` | Build the bundled KWin effect and its settings module |
 | `--sync-colors` | Enable the optional systemd user color watcher |
@@ -91,6 +91,8 @@ For a combined build, `./install.sh --with-kcm --build-effect` installs the sett
 ```
 
 This restores the saved Plasma style and managed settings and stops color sync. It leaves any separately installed KWin binaries and settings module in place. A new session may be needed for KWin changes.
+
+After updating an existing installation, run `./install.sh` again to rebuild the rounded theme from the saved original style. Existing restore records from older versions may include settings that those versions saved even if they were not changed.
 
 ## Validate
 

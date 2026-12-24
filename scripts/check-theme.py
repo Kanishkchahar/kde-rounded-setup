@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 parser = argparse.ArgumentParser()
 parser.add_argument("--theme", type=Path, default=ROOT / "plasma/Default-Rounded-Popups")
 parser.add_argument("--assets-only", action="store_true")
+parser.add_argument("--dialogs-only", action="store_true")
 parser.add_argument("--preview", type=Path, metavar="PNG")
 args = parser.parse_args()
 errors = []
@@ -22,7 +23,9 @@ tiles = ("topleft", "top", "topright", "left", "center", "right",
 
 def inspect(path, prefixes):
     try:
-        root = ET.fromstring(gzip.decompress(path.read_bytes()))
+        if not path.exists() and path.with_suffix(".svg").exists():
+            path = path.with_suffix(".svg")
+        root = ET.fromstring(gzip.decompress(path.read_bytes()) if path.suffix == ".svgz" else path.read_bytes())
         ids = {element.get("id") for element in root.iter()}
         for prefix in prefixes:
             for tile in tiles:
@@ -30,7 +33,7 @@ def inspect(path, prefixes):
                 if name not in ids:
                     errors.append(f"{path}: missing {name}")
         # Native Breeze tabbar/viewitem assets may intentionally tile borders.
-        if "hint-stretch-borders" not in ids and path.name not in ("viewitem.svgz", "tabbar.svgz"):
+        if not args.dialogs_only and "hint-stretch-borders" not in ids and path.name not in ("viewitem.svgz", "tabbar.svgz"):
             errors.append(f"{path}: missing border stretch hint")
     except (OSError, ValueError, ET.ParseError) as exc:
         errors.append(f"{path}: {exc}")
@@ -39,9 +42,10 @@ def inspect(path, prefixes):
 for relative in ("dialogs/background.svgz", "translucent/dialogs/background.svgz",
                  "solid/dialogs/background.svgz", "opaque/dialogs/background.svgz"):
     inspect(args.theme / relative, ["", "mask-"])
-inspect(args.theme / "widgets/plasmoidheading.svgz", ["header-", "footer-"])
-inspect(args.theme / "widgets/tabbar.svgz", ["north-active-tab-", "south-active-tab-"])
-inspect(args.theme / "widgets/viewitem.svgz", ["selected-", "hover-"])
+if not args.dialogs_only:
+    inspect(args.theme / "widgets/plasmoidheading.svgz", ["header-", "footer-"])
+    inspect(args.theme / "widgets/tabbar.svgz", ["north-active-tab-", "south-active-tab-"])
+    inspect(args.theme / "widgets/viewitem.svgz", ["selected-", "hover-"])
 
 if not args.assets_only:
     for command in ("plasmashell", "plasma-apply-desktoptheme", "kreadconfig6", "kwriteconfig6"):
