@@ -30,7 +30,7 @@ elif sys.argv[1] == "refresh":
         subprocess.run([sys.executable, str(root / "scripts/adapt-colors.py"), str(theme),
                         settings["radius"], settings["accent"]], check=True)
         for path in [*theme.glob("**/dialogs/background.svgz"),
-                     theme / "widgets/plasmoidheading.svgz", theme / "widgets/tabbar.svgz"]:
+                     *theme.glob("widgets/*.svgz")]:
             target = dest / path.relative_to(theme)
             temporary = target.with_suffix(".new")
             shutil.copy2(path, temporary)
