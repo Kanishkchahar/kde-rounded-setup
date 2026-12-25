@@ -25,3 +25,9 @@ target_link_libraries(kwin_shapecorners_config
     KF${QT_MAJOR_VERSION}::I18n
     KF${QT_MAJOR_VERSION}::I18nLocaleData
 )
+
+if(ROUNDED_SETUP_ROOT AND ROUNDED_SETUP_TESTS)
+    add_executable(test_setup "${ROUNDED_SETUP_ROOT}/tests/test_setup.cpp")
+    target_link_libraries(test_setup PRIVATE Qt6::Widgets KF6::KCMUtils)
+    add_dependencies(test_setup kwin_shapecorners_config)
+endif()
