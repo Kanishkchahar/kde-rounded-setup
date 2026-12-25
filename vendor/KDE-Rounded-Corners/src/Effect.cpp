@@ -162,7 +162,7 @@ void ShapeCorners::Effect::prePaintWindow(KWin::EffectWindow *kwindow, KWin::Win
 
     // Animate window properties for smooth transitions.
     m_animation->update(*window);
-    if (window->isAnimating) {
+    if (window->transition.isRunning()) {
         kwindow->addRepaintFull();
     }
 
@@ -219,7 +219,7 @@ void ShapeCorners::Effect::postPaintScreen()
     KWin::effects->postPaintScreen();
     // Focus transitions continue without client content updates.
     for (const auto &window: m_windowManager->getWindows() | std::views::values) {
-        if (window->isAnimating && window->hasEffect(false)) {
+        if (window->transition.isRunning() && window->hasEffect(false)) {
             window->w->addRepaintFull();
         }
     }

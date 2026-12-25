@@ -9,6 +9,10 @@ jobs:
         run: python3 scripts/check-theme.py --assets-only
       - name: Check popup presets
         run: python3 scripts/test-presets.py
+      - name: Test focus transition timing
+        run: |
+          c++ -std=c++20 -Wall -Wextra -Werror -Ivendor/KDE-Rounded-Corners/src tests/test_transition.cpp -o /tmp/test-transition
+          /tmp/test-transition
       - name: Test installation and recovery
         run: python3 scripts/test-install.py
       - name: Check shell syntax

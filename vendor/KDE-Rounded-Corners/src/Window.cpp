@@ -5,7 +5,7 @@
 #include "WindowConfig.h"
 
 ShapeCorners::Window::Window(KWin::EffectWindow *kwindow) :
-    w(kwindow), lastAnimationDuration(Config::animationDuration()), currentConfig(WindowConfig::inactiveWindowConfig())
+    w(kwindow), currentConfig(WindowConfig::inactiveWindowConfig())
 {
     connect(Config::self(), &Config::configChanged, this, &Window::configChanged);
     configChanged();

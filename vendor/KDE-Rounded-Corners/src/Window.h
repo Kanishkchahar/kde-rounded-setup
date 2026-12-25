@@ -10,7 +10,7 @@
 
 #include <QObject>
 #include <QString>
-#include <chrono>
+#include "Transition.h"
 #include "WindowConfig.h"
 
 #ifdef QT_DEBUG
@@ -62,14 +62,8 @@ namespace ShapeCorners
          */
         bool isMaximized = false;
 
-        /// Duration remaining for the current animation, in milliseconds.
-        long lastAnimationDuration;
-
-        /// Whether an animation is currently running.
-        bool isAnimating = true;
-
-        /// Timestamp of the last active window change.
-        std::chrono::system_clock::time_point lastActiveChangedTime;
+        /// Focus transition starts from the most recently painted appearance.
+        Transition<WindowConfig> transition;
 
         /**
          * @brief Current window configuration that may be animated.

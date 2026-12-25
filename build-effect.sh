@@ -34,6 +34,7 @@ cmake -S "$ROOT/vendor/KDE-Rounded-Corners" -B "$BUILD" \
   -DROUNDED_SETUP_ROOT="$ROOT" -DROUNDED_SETUP_TESTS="$TESTS"
 cmake --build "$BUILD" --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-3}"
 if [[ "$TESTS" == ON ]]; then
+  "$BUILD/bin/test_transition"
   QT_PLUGIN_PATH="$BUILD/bin" "$BUILD/bin/test_setup"
 fi
 if (( USER_EFFECT )); then

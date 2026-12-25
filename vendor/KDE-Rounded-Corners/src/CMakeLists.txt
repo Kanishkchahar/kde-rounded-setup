@@ -59,3 +59,8 @@ endif (DEBUG_MAXIMIZED)
 
 add_subdirectory(kcm)
 add_subdirectory(shaders)
+
+if(ROUNDED_SETUP_ROOT AND ROUNDED_SETUP_TESTS)
+    add_executable(test_transition "${ROUNDED_SETUP_ROOT}/tests/test_transition.cpp")
+    target_include_directories(test_transition PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+endif()
