@@ -8,6 +8,8 @@ import sys
 import tempfile
 import xml.etree.ElementTree as ET
 
+from menu_frame import MENU_FRAME
+
 if "--render" in sys.argv:
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtCore import QRectF
@@ -59,8 +61,9 @@ with tempfile.TemporaryDirectory() as tmp:
             subprocess.run([sys.executable, root / "scripts/adapt-colors.py", theme,
                             size, "system", finish], check=True)
             frames = list(theme.glob("**/dialogs/background.svgz"))
-            tooltips = list(theme.glob("**/widgets/tooltip.svgz"))
-            assert len(frames) == len(tooltips) == 4
+            tooltips = [path for path in theme.glob("**/widgets/tooltip.svgz") if path != theme / MENU_FRAME]
+            assert len(frames) == 4 and len(tooltips) == 3
+            assert (theme / MENU_FRAME).read_bytes() == (source / MENU_FRAME).read_bytes()
             for path in frames + tooltips:
                 svg = ET.fromstring(gzip.decompress(path.read_bytes()))
                 tiles = {item.get("id"): item for item in svg}
@@ -104,7 +107,10 @@ with tempfile.TemporaryDirectory() as tmp:
     shutil.copytree(source, theme)
     subprocess.run([sys.executable, root / "scripts/adapt-colors.py", theme,
                     "square", "system", "glass"], check=True)
+    assert (theme / MENU_FRAME).read_bytes() == (source / MENU_FRAME).read_bytes()
     for path in [*theme.glob("**/dialogs/background.svgz"), *theme.glob("**/widgets/tooltip.svgz")]:
+        if path == theme / MENU_FRAME:
+            continue
         svg = ET.fromstring(gzip.decompress(path.read_bytes()))
         tiles = {item.get("id"): item for item in svg}
         for corner in ("topleft", "topright", "bottomleft", "bottomright"):

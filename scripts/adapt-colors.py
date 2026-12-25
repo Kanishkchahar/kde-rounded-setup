@@ -5,7 +5,10 @@ from pathlib import Path
 import sys
 import xml.etree.ElementTree as ET
 
+from menu_frame import MENU_FRAME, restore_menu_frame
+
 theme = Path(sys.argv[1])
+restore_menu_frame(theme)
 
 
 def hex_color(rgb):
@@ -88,10 +91,13 @@ def add_rim(document, tile, name, scale):
 
 
 factor = {"small": 2, "medium": 3, "large": 4, "square": 2}[sys.argv[2]]
-frames = [*theme.glob("**/dialogs/background.svg*"), *theme.glob("**/widgets/tooltip.svg*"), *theme.glob("widgets/plasmoidheading.svg*")]
+frames = [
+    path
+    for pattern in ("**/dialogs/background.svg*", "**/widgets/tooltip.svg*", "widgets/plasmoidheading.svg*")
+    for path in theme.glob(pattern)
+    if path.suffix in (".svg", ".svgz") and path.with_suffix(".svgz") != theme / MENU_FRAME
+]
 for path in frames:
-    if path.suffix not in (".svg", ".svgz"):
-        continue
     compressed = path.suffix == ".svgz"
     tooltip = path.stem == "tooltip"
     is_dialog = path.parent.name == "dialogs" or tooltip
@@ -140,7 +146,7 @@ for path in frames:
 # Keep frame margins usable while replacing only the curved corner geometry.
 if sys.argv[2] == "square":
     for path in frames:
-        if path.suffix not in (".svg", ".svgz") or path.stem == "plasmoidheading":
+        if path.stem == "plasmoidheading":
             continue
         compressed = path.suffix == ".svgz"
         frame = ET.fromstring(gzip.decompress(path.read_bytes()) if compressed else path.read_bytes())

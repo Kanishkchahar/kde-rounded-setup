@@ -7,6 +7,8 @@ import subprocess
 import sys
 import tempfile
 
+from menu_frame import MENU_FRAME, restore_menu_frame
+
 ROOT = Path(__file__).resolve().parents[1]
 STATE = Path(os.environ.get('XDG_STATE_HOME', Path.home()/'.local/state'))/'kde-rounded-setup'
 DATA = Path(os.environ.get('XDG_DATA_HOME', Path.home()/'.local/share'))
@@ -66,6 +68,8 @@ def render(theme, category, value):
         if category == 'popups':
             for variant in VARIANTS:
                 target = stage/variant/'widgets/tooltip.svgz'
+                if target == stage / MENU_FRAME:
+                    continue
                 target.parent.mkdir(parents=True,exist_ok=True)
                 shutil.copy2(ROOT/'plasma/Default-Rounded-Popups/dialogs/background.svgz',target)
         subprocess.run([sys.executable,str(ROOT/'scripts/adapt-colors.py'),str(stage),
@@ -80,6 +84,8 @@ def render(theme, category, value):
             # An SVG with the same name takes precedence over SVGZ in some loaders.
             target.with_suffix('.svg').unlink(missing_ok=True)
             shutil.copy2(source,target)
+        if category == 'popups':
+            restore_menu_frame(theme)
 
 def overlay(theme, preserve_popups=True):
     values=settings()
