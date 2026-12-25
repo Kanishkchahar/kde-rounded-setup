@@ -31,6 +31,9 @@ elif sys.argv[1] == "refresh":
     settings = load_file(preset)
     if not settings:
         sys.exit("Missing or damaged popup settings. Reapply the theme.")
+    # The watcher also runs on Plasma and KWin binary updates. Keep the
+    # installed theme intact if the new environment fails its checks.
+    subprocess.run([root / "install.sh", "--check"], check=True)
     with tempfile.TemporaryDirectory() as temp:
         theme = Path(temp) / "theme"
         subprocess.run([sys.executable, str(root / "scripts/stage-theme.py"), str(theme)], check=True)

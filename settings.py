@@ -95,7 +95,7 @@ class Settings(QMainWindow):
                 enabled.stdout.strip() == "auto" and self.kwin_status.endswith("running")))
         except FileNotFoundError:
             pass
-        self.sync = QCheckBox("Automatically sync KDE colors")
+        self.sync = QCheckBox("Sync KDE colors and check for compatibility after updates")
         config = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
         self.sync.setChecked((config / "systemd/user/default.target.wants/kde-rounded-colors.path").exists())
         self.initial_motion = self.motion.isChecked()

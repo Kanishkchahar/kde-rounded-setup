@@ -1,5 +1,6 @@
 """Manage the optional systemd user path watcher."""
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -20,12 +21,15 @@ if sys.argv[1] == "enable":
     (units / (name + ".service")).write_text(
         "[Unit]\nDescription=Refresh KDE Rounded colors\n[Service]\nType=oneshot\nExecStart="
         + quote(sys.executable) + " " + quote(root / "scripts/sync.py") + " refresh\n")
+    binaries = [shutil.which(cmd) for cmd in ("plasmashell", "kwin_wayland", "kwin_x11")]
+    watch = "".join("PathChanged=" + path.replace("%", "%%") + "\n" for path in binaries if path)
     (units / (name + ".path")).write_text(
         "[Unit]\nDescription=Watch KDE color settings\n[Path]\nPathChanged="
-        + str(config / "kdeglobals").replace("%", "%%") + "\nUnit=" + name
+        + str(config / "kdeglobals").replace("%", "%%") + "\n" + watch + "Unit=" + name
         + ".service\n[Install]\nWantedBy=default.target\n")
     systemctl("daemon-reload")
-    systemctl("enable", "--now", name + ".path")
+    systemctl("enable", name + ".path")
+    systemctl("restart", name + ".path")
 elif sys.argv[1] == "disable":
     if (units / (name + ".path")).exists():
         systemctl("disable", "--now", name + ".path")
