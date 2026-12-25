@@ -1,5 +1,6 @@
-"""Exercise the installer transformation without touching desktop settings."""
+"""Exercise every popup finish; --render also checks pixels with QtSvg."""
 import gzip
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -7,26 +8,74 @@ import sys
 import tempfile
 import xml.etree.ElementTree as ET
 
+if "--render" in sys.argv:
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import QRectF
+    from PySide6.QtGui import QGuiApplication, QImage, QPainter
+    from PySide6.QtSvg import QSvgRenderer
+    app = QGuiApplication([])
+
+
+def render_corners(path, radius, opacity):
+    renderer = QSvgRenderer(str(path))
+    assert renderer.isValid(), path
+    for scale in (1, 1.25, 1.5, 2):
+        size = round(radius * scale)
+        for corner in ("topleft", "topright", "bottomleft", "bottomright"):
+            images = []
+            for prefix in ("", "mask-"):
+                image = QImage(size, size, QImage.Format_ARGB32)
+                image.fill(0)
+                painter = QPainter(image)
+                renderer.render(painter, prefix + corner, QRectF(0, 0, size, size))
+                painter.end()
+                images.append(image)
+            visible, mask = images
+            # Normalize all four corners to top-left orientation.
+            def pixel(image, x, y):
+                return image.pixelColor(size - 1 - x if "right" in corner else x,
+                                        size - 1 - y if "bottom" in corner else y).alpha()
+            assert pixel(visible, 0, 0) == pixel(mask, 0, 0) == 0, (path, corner, scale)
+            assert pixel(mask, size - 2, size - 2) == 255
+            assert abs(pixel(visible, size - 2, size - 2) - round(255 * opacity)) <= 1
+            for y in range(size):
+                for x in range(size):
+                    # A visible rim must never paint beyond the blur contour.
+                    assert not (pixel(mask, x, y) == 0 and pixel(visible, x, y) > 1), (
+                        path, corner, scale, x, y)
+
+
 root = Path(__file__).resolve().parents[1]
 source = root / "plasma/Default-Rounded-Popups"
 with tempfile.TemporaryDirectory() as tmp:
     for size, radius in (("small", 12), ("medium", 18), ("large", 24)):
-        theme = Path(tmp) / size
-        shutil.copytree(source, theme)
-        subprocess.run([sys.executable, root / "scripts/adapt-colors.py", theme,
-                        size, "system"], check=True)
-        frames = list(theme.glob("**/dialogs/background.svgz"))
-        assert len(frames) == 4
-        for path in frames:
-            svg = ET.fromstring(gzip.decompress(path.read_bytes()))
-            tiles = {item.get("id"): item for item in svg}
-            for corner in ("topleft", "topright", "bottomleft", "bottomright"):
-                tile = tiles[corner]
-                mask = tiles["mask-" + corner]
-                scale = f"scale({radius/16} {radius/16})"
-                assert tile.get("transform") == scale
-                assert mask.get("transform").startswith(scale)
-                assert tile[0].get("d") == mask[0].get("d")
-                assert tile[1].get("class") == "ColorScheme-Text"
-                assert len(mask) == 1
-        print(f"{size}: {radius}px corners and masks passed")
+        for finish in ("solid", "glass"):
+            theme = Path(tmp) / f"{size}-{finish}"
+            shutil.copytree(source, theme)
+            subprocess.run([sys.executable, root / "scripts/adapt-colors.py", theme,
+                            size, "system", finish], check=True)
+            frames = list(theme.glob("**/dialogs/background.svgz"))
+            tooltips = list(theme.glob("**/widgets/tooltip.svgz"))
+            assert len(frames) == len(tooltips) == 4
+            for path in frames + tooltips:
+                svg = ET.fromstring(gzip.decompress(path.read_bytes()))
+                tiles = {item.get("id"): item for item in svg}
+                tile_radius = radius * 2 / 3 if path.stem == "tooltip" else radius
+                opacity = 0.84 if finish == "glass" and path.relative_to(theme).parts[0] not in (
+                    "solid", "opaque") else 1
+                for corner in ("topleft", "topright", "bottomleft", "bottomright"):
+                    tile = tiles[corner]
+                    mask = tiles["mask-" + corner]
+                    scale = f"scale({tile_radius/16} {tile_radius/16})"
+                    assert tile.get("transform") == scale
+                    assert mask.get("transform").startswith(scale)
+                    assert tile[0].get("d") == mask[0].get("d")
+                    assert tile[1].get("class") == "ColorScheme-Text"
+                    assert len(mask) == 1
+                for name in ("center", "top", "bottom", "left", "right", "topleft", "topright",
+                             "bottomleft", "bottomright"):
+                    assert f"opacity:{opacity}" in tiles[name].get("style")
+                    assert "opacity" not in tiles["mask-" + name].get("style", "")
+                if "--render" in sys.argv:
+                    render_corners(path, tile_radius, opacity)
+            print(f"{size} {finish}: dialog/tooltip variants, opacity and masks passed")
