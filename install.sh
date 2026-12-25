@@ -114,24 +114,25 @@ DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
 CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"
 STATE="${XDG_STATE_HOME:-$HOME/.local/state}/kde-rounded-setup"
 BACKUPS="$STATE/backups"
-STAMP="$(date +%Y%m%d-%H%M%S)"
+STAMP="$(date +%Y%m%d-%H%M%S-%N)"
 DEST="$DATA/plasma/desktoptheme/Default-Rounded-Popups"
 mkdir -p "$DATA/plasma/desktoptheme" "$CONFIG" "$BACKUPS"
 prune_backups() {
   local pattern="$1"
   local keep=3
-  mapfile -t matches < <(ls -1dt $pattern 2>/dev/null || true)
+  local -a matches
+  mapfile -t matches < <(ls -1dt -- "$pattern"* 2>/dev/null || true)
   if (( ${#matches[@]} > keep )); then
     rm -rf -- "${matches[@]:keep}"
   fi
 }
 if [[ -e "$DEST" ]]; then
   cp -a "$DEST" "$BACKUPS/Default-Rounded-Popups.$STAMP"
-  prune_backups "$BACKUPS/Default-Rounded-Popups.*"
+  prune_backups "$BACKUPS/Default-Rounded-Popups."
 fi
 if [[ -f "$CONFIG/kwinrc" ]]; then
   cp -a "$CONFIG/kwinrc" "$BACKUPS/kwinrc.$STAMP"
-  prune_backups "$BACKUPS/kwinrc.*"
+  prune_backups "$BACKUPS/kwinrc."
 fi
 STAGING="$(mktemp -d)"
 trap 'python3 -c "import shutil,sys; shutil.rmtree(sys.argv[1], ignore_errors=True)" "$STAGING"' EXIT
@@ -168,7 +169,7 @@ fi
 if (( MOTION )); then
   if [[ -f "$CONFIG/kdeglobals" ]]; then
     cp -a "$CONFIG/kdeglobals" "$BACKUPS/kdeglobals.$STAMP"
-    prune_backups "$BACKUPS/kdeglobals.*"
+    prune_backups "$BACKUPS/kdeglobals."
   fi
   FACTOR=0.75
   if (( MOTION == 2 )); then FACTOR=1.0; fi
