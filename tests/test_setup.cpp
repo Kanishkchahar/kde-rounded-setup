@@ -13,6 +13,7 @@
 #include <QProcess>
 #include <QPushButton>
 #include <QTabWidget>
+#include <QSlider>
 #include <QTemporaryDir>
 #include <QTimer>
 using namespace Qt::StringLiterals;
@@ -77,6 +78,10 @@ int main(int argc, char **argv)
     app.processEvents();
     if (!module->needsSave() || !check->isChecked() || radius->value() != 24)
         return 6;
+    auto *transparency = form->findChild<QSlider *>(u"popupTransparency"_s);
+    if (!transparency || transparency->value() != 16 || !transparency->isEnabled())
+        return 16;
+    transparency->setValue(63);
     popup->setChecked(true);
     if (argc > 1)
         form->grab().save(QString::fromLocal8Bit(argv[1]));
@@ -90,14 +95,20 @@ int main(int argc, char **argv)
         qInfo() << popup->isChecked() << check->isChecked() << radius->value() << module->needsSave();
         return 7;
     }
+    QFile saved(home.filePath(u"kde-rounded-setup/preset.json"_s));
+    saved.open(QIODevice::ReadOnly);
+    if (QJsonDocument::fromJson(saved.readAll()).object().value(u"transparency"_s).toInt() != 63)
+        return 17;
     if (duration->value() != 200)
         return 15;
     module->defaults();
-    if (check->isChecked() || popup->isChecked())
+    if (check->isChecked() || popup->isChecked() || transparency->value() != 16 || transparency->isEnabled())
         return 8;
     module->load();
     if (!check->isChecked() || !popup->isChecked() || radius->value() != 24)
         return 9;
+    if (transparency->value() != 63)
+        return 18;
     check->click();
     if (!module->needsSave())
         return 10;

@@ -100,13 +100,22 @@ KDE needs `~/.local/lib/qt6/plugins` on its plugin search path. The [optional Sy
 | Glass | 24 px | System | 200 ms |
 | Extra Rounded | 24 px | System | 200 ms |
 
-**Glass** uses 84% opacity where supported and enables KWin blur, saving your previous blur setting for restoration. Blur requires compositor support. Solid and opaque variants stay opaque. **Extra Rounded** uses the same radius with a stronger squircle shape and solid popup backgrounds.
+**Glass** starts at 16% transparency (84% opacity) where supported and enables KWin blur, saving your previous blur setting for restoration. Blur requires compositor support. Solid and opaque variants stay opaque. **Extra Rounded** uses the same radius with a stronger squircle shape and solid popup backgrounds.
 
 The **system** accent follows KDE’s palette. Custom colors apply to supported Plasma highlight, hover and focus elements. Live shadows and curves depend on KWin.
 
 To extend rounding beyond regular windows, enable **Round menus, tooltips and notifications** in the bundled effect. This is off by default. KWin can only round surfaces it recognizes as separate windows.
 
 ## Installation options
+
+### Popup transparency
+
+Enable **Glass popups and tooltips** in the Rounded Setup dialog, then adjust
+**Popup transparency** from **0%** (solid) to **100%** (transparent background).
+Text, buttons and the rounded outline remain visible. The preview updates while
+you drag; click **Apply** to save. Profiles and automatic color refreshes retain
+your percentage. The standalone app and optional settings panel have the same
+control. Opaque compositor variants stay solid.
 
 ### Command line
 
@@ -123,7 +132,8 @@ For large corners and a custom accent, quote the hex color so the shell passes i
 | --- | --- |
 | `--radius small\|medium\|large` | Sets 12, 18 or 24 px popup corners. The default is medium. |
 | `--accent system\|lavender\|blue\|neutral\|#RRGGBB` | Chooses the Plasma widget accent. |
-| `--glass` | Enables translucent popup and tooltip frames where supported. |
+| `--glass` | Enables translucent popup and tooltip frames where supported (16% transparency). |
+| `--transparency 0..100` | Sets background transparency as a whole percentage and enables Glass. For example: `./install.sh --transparency 40`. |
 | `--minimal-motion` / `--normal-motion` | Sets KDE’s global animation duration factor to 0.75× or 1.0×. |
 | `--effect` | Enables a compatible installed KWin effect and sets both window radii. |
 | `--sync-colors` | Enables a systemd user watcher for palette changes and compatibility checks after Plasma or KWin updates. |

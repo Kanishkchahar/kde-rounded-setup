@@ -21,7 +21,7 @@ def look(size, accent, strength, duration, shadow, glass=False):
                          side+"PrimaryGradient": False, side+"SecondWidth": 0,
                          side+"OuterWidth": 0, side+"ShadowColor": "#000000",
                          side+"ShadowCustom": True, side+"ShadowPalette": False})
-    return dict(radius=size, accent=accent, glass=glass, advanced=advanced)
+    return dict(radius=size, accent=accent, glass=glass, transparency=16, advanced=advanced)
 
 
 LOOKS = {
@@ -34,6 +34,9 @@ LOOKS = {
 
 def valid_preset(value):
     if not isinstance(value, dict) or value.get("radius") not in tuple(RADII):
+        return False
+    transparency = value.get("transparency", 16)
+    if type(transparency) is not int or not 0 <= transparency <= 100:
         return False
     accent = value.get("accent")
     return isinstance(accent, str) and (accent in ACCENTS or bool(re.fullmatch("#[0-9a-fA-F]{6}", accent)))

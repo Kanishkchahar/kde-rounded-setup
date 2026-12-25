@@ -13,7 +13,7 @@ from PySide6.QtCore import Qt, QProcess, QRectF
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import (QApplication, QCheckBox, QColorDialog, QComboBox, QFormLayout,
     QDialog, QDoubleSpinBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMainWindow, QMessageBox, QPushButton, QSpinBox,
-    QScrollArea, QTabWidget, QVBoxLayout, QWidget)
+    QScrollArea, QSlider, QTabWidget, QVBoxLayout, QWidget)
 
 ROOT = Path(__file__).resolve().parent
 STATE = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "kde-rounded-setup"
@@ -39,6 +39,7 @@ class Preview(QWidget):
         self.accent = None
         self.mode = "Popup"
         self.glass = False
+        self.transparency = 16
         self.level = 68
         self.setFixedHeight(144)
 
@@ -69,7 +70,7 @@ class Preview(QWidget):
             p.setBrush(QColor(0, 0, 0, alpha))
             p.drawRoundedRect(QRectF(-offset, 0, width+offset*2, 104+offset*2), self.radius+offset, self.radius+offset)
         fill = palette.base().color()
-        fill.setAlpha(210 if self.glass else 255)
+        fill.setAlpha(round(255 * (100 - self.transparency) / 100) if self.glass else 255)
         p.setBrush(fill)
         p.setPen(QPen(line, 1))
         p.drawRoundedRect(QRectF(0, 0, width, 104), self.radius, self.radius)
@@ -157,6 +158,18 @@ class Settings(QMainWindow):
         form.addRow("Accent", colors)
         self.glass = QCheckBox("Glass popups")
         form.addRow("", self.glass)
+        self.transparency = QSlider(Qt.Horizontal)
+        self.transparency.setRange(0, 100)
+        self.transparency.setValue(16)
+        self.transparency.setEnabled(False)
+        amount = QLabel("16%")
+        transparency_row = QHBoxLayout()
+        transparency_row.addWidget(self.transparency, 1)
+        transparency_row.addWidget(amount)
+        form.addRow("Transparency", transparency_row)
+        self.transparency.setToolTip("0% = solid background; 100% = transparent background. Text stays visible.")
+        self.transparency.valueChanged.connect(lambda value: amount.setText(f"{value}%"))
+        self.glass.toggled.connect(self.transparency.setEnabled)
         self.profile = PresetBox()
         self.profile.setPlaceholderText("No profile selected")
         self.refresh_profiles()
@@ -196,6 +209,7 @@ class Settings(QMainWindow):
             self.radius.setCurrentText(saved.get("radius", "medium"))
             self.set_accent(saved.get("accent", "system"))
             self.glass.setChecked(saved.get("finish") == "glass")
+            self.transparency.setValue(saved.get("transparency", 16))
         card = QWidget()
         card.setObjectName("options")
         options = QVBoxLayout(card)
@@ -233,6 +247,7 @@ class Settings(QMainWindow):
         self.initial = self.values()
         self.before.toggled.connect(self.update_preview)
         self.glass.toggled.connect(self.update_preview)
+        self.transparency.valueChanged.connect(self.update_preview)
         self.mode.currentTextChanged.connect(self.update_preview)
         self.radius.currentTextChanged.connect(self.update_preview)
         self.radius.activated.connect(lambda index: self.sync_radius_preset())
@@ -260,6 +275,7 @@ class Settings(QMainWindow):
         self.radius.setCurrentText(look["radius"])
         self.set_accent(look["accent"])
         self.glass.setChecked(look["glass"])
+        self.transparency.setValue(look.get("transparency", 16))
         self.advanced.update(look["advanced"])
         self.update_preview()
 
@@ -281,7 +297,7 @@ class Settings(QMainWindow):
     def values(self):
         return dict(radius=self.radius.currentText(), accent=self.accent.currentText(),
                     motion=self.motion.isChecked(), effect=self.effect.isChecked(),
-                    glass=self.glass.isChecked(), sync=self.sync.isChecked(), advanced=self.advanced.copy())
+                    glass=self.glass.isChecked(), transparency=self.transparency.value(), sync=self.sync.isChecked(), advanced=self.advanced.copy())
 
     def read_advanced(self):
         result = subprocess.run([sys.executable, str(ROOT / "scripts/effect-controls.py"), "read"],
@@ -447,6 +463,7 @@ class Settings(QMainWindow):
         self.preview.radius = RADII[v["radius"]]
         if self.preview.mode == "Window":
             self.preview.radius = v["advanced"].get("activeRadius", self.preview.radius)
+        self.preview.transparency = v.get("transparency", 16)
         self.preview.glass = v["glass"] and self.preview.mode != "Window"
         color = ACCENTS.get(v["accent"], v["accent"])
         self.preview.accent = QColor(color) if color else None
@@ -468,7 +485,7 @@ class Settings(QMainWindow):
         v = self.values()
         args = ["--radius", v["radius"], "--accent", v["accent"]]
         if v["glass"]:
-            args.append("--glass")
+            args.extend(["--transparency", str(v["transparency"])])
         if v["effect"]:
             args.extend(["--window-settings", json.dumps(v["advanced"])])
         if v["motion"]:

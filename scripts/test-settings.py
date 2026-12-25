@@ -43,7 +43,18 @@ with tempfile.TemporaryDirectory() as tmp:
     app.processEvents()
     if len(sys.argv) > 1:
         assert window.grab().save(sys.argv[1])
+    window.glass.setChecked(True)
+    window.transparency.setValue(63)
+    assert window.values()["transparency"] == window.preview.transparency == 63
+    window.profiles["Custom transparency"] = window.values()
+    window.write_profiles()
+    window.refresh_profiles()
+    window.transparency.setValue(5)
+    window.profile.setCurrentText("Custom transparency")
+    window.load_profile()
+    assert window.transparency.value() == 63
     window.reset_defaults()
+    assert window.transparency.value() == 16 and not window.transparency.isEnabled()
     assert window.values()["accent"] == "system" and window.values()["radius"] == "medium"
     QTimer.singleShot(100, lambda: app.activeModalWidget().accept())
     window.edit_advanced()

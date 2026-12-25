@@ -7,6 +7,7 @@ class QCheckBox;
 class QComboBox;
 class QLabel;
 class QProcess;
+class QSlider;
 namespace Ui
 {
 class Form;
@@ -34,6 +35,7 @@ class SetupPage final : public QWidget
     QComboBox *radius, *accent, *profiles;
     QCheckBox *glass, *motion, *sync, *before;
     QLabel *preview, *status;
+    QSlider *transparency;
     QJsonObject baseline, baselineWindows, schema, savedProfiles;
     bool updating = false;
     QJsonObject popupValues() const;

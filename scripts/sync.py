@@ -20,7 +20,8 @@ if sys.argv[1] == "record":
     state.mkdir(parents=True, exist_ok=True)
     temp = preset.with_suffix(".tmp")
     temp.write_text(json.dumps({"radius": sys.argv[2], "accent": sys.argv[3],
-                                "finish": sys.argv[4] if len(sys.argv) > 4 else "solid"}))
+                                "finish": sys.argv[4] if len(sys.argv) > 4 else "solid",
+                                "transparency": int(sys.argv[5]) if len(sys.argv) > 5 else 16}))
     temp.replace(preset)
 elif sys.argv[1] == "refresh":
     if not preset.exists() or not dest.exists():
@@ -38,7 +39,8 @@ elif sys.argv[1] == "refresh":
         theme = Path(temp) / "theme"
         subprocess.run([sys.executable, str(root / "scripts/stage-theme.py"), str(theme)], check=True)
         subprocess.run([sys.executable, str(root / "scripts/adapt-colors.py"), str(theme),
-                        settings["radius"], settings["accent"], settings.get("finish", "solid")], check=True)
+                        settings["radius"], settings["accent"], settings.get("finish", "solid"),
+                        str(settings.get("transparency", 16))], check=True)
         subprocess.run([sys.executable, root / "scripts/check-theme.py", "--theme", theme,
                         "--assets-only", "--dialogs-only"], check=True)
         # Accent adaptation changes widget art too, and heading fills must stay

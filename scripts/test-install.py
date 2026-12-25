@@ -86,6 +86,9 @@ END""")
     assert not dest.exists() and not state.exists()
     for look in LOOKS.values():
         run(sys.executable, "scripts/effect-controls.py", "validate", json.dumps(look["advanced"]))
+    for value in ("-1", "101", "12.5", "nope"):
+        run("./install.sh", "--transparency", value, fail=True)
+    assert not dest.exists() and not state.exists()
     calls = home / "CACHE/dbus-calls"
     os.environ["TEST_BLUR_LOADED"] = "false"
     run("./install.sh", "--glass")
@@ -119,6 +122,8 @@ END""")
         else
             [ "$1" != "$FAIL" ]
         fi""")
+    run("./install.sh", "--radius", "large", "--transparency", "37")
+    assert json.loads((state / "preset.json").read_text())["transparency"] == 37
     refreshed = {}
     for relative in ("widgets/plasmoidheading.svgz", "widgets/tabbar.svgz"):
         file = dest / relative
@@ -127,7 +132,7 @@ END""")
     run(sys.executable, "scripts/sync.py", "refresh")
     for relative, expected in refreshed.items():
         assert gzip.decompress((dest / relative).read_bytes()) == expected, relative
-    assert b"opacity:0.84" in gzip.decompress((dest / "dialogs/background.svgz").read_bytes())
+    assert b"opacity:0.63" in gzip.decompress((dest / "dialogs/background.svgz").read_bytes())
     run(sys.executable, "scripts/effect-controls.py", "apply", invalid, fail=True)
     assert run("kreadconfig6", *size_key) == "24"
     assert len(list((state / "backups").glob("Default-Rounded-Popups.*"))) == 3

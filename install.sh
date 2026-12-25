@@ -7,6 +7,7 @@ MOTION=0
 RADIUS=medium
 ACCENT=system
 FINISH=solid
+TRANSPARENCY=16
 WITH_KCM=0
 BUILD_EFFECT=0
 SYNC_COLORS=0
@@ -17,6 +18,7 @@ Usage: ./install.sh [options]
   --radius small|medium|large            Popup corner size
   --accent system|lavender|blue|neutral|#RRGGBB
   --glass                               Translucent popups when supported
+  --transparency 0..100                 Popup transparency percent (enables glass)
   --minimal-motion                       Set KDE animation speed to 0.75x
   --normal-motion                        Set KDE animation speed to 1.0x
   --window-settings JSON                 Validate and apply advanced window settings
@@ -31,6 +33,7 @@ EOF
 while (( $# )); do
   case "$1" in
     --glass) FINISH=glass ;;
+    --transparency) TRANSPARENCY="${2:?Missing transparency}"; FINISH=glass; shift ;;
     --window-settings) WINDOW_SETTINGS="${2:?Missing window settings}"; EFFECT=1; shift ;;
     --effect) EFFECT=1 ;;
     --minimal-motion) MOTION=1 ;;
@@ -46,6 +49,10 @@ while (( $# )); do
   esac
   shift
 done
+if [[ ! "$TRANSPARENCY" =~ ^(0|[1-9][0-9]?|100)$ ]]; then
+  echo "Transparency must be an integer from 0 to 100." >&2
+  exit 2
+fi
 case "$RADIUS" in small|medium|large) ;; *) echo "Invalid radius" >&2; exit 2 ;; esac
 if [[ ! "$ACCENT" =~ ^(system|lavender|blue|neutral|#[[:xdigit:]]{6})$ ]]; then
   echo "Invalid accent" >&2
@@ -161,7 +168,7 @@ fi
 STAGING="$(mktemp -d)"
 trap 'python3 -c "import shutil,sys; shutil.rmtree(sys.argv[1], ignore_errors=True)" "$STAGING"' EXIT
 python3 "$ROOT/scripts/stage-theme.py" "$STAGING/theme"
-python3 "$ROOT/scripts/adapt-colors.py" "$STAGING/theme" "$RADIUS" "$ACCENT" "$FINISH"
+python3 "$ROOT/scripts/adapt-colors.py" "$STAGING/theme" "$RADIUS" "$ACCENT" "$FINISH" "$TRANSPARENCY"
 python3 "$ROOT/scripts/check-theme.py" --theme "$STAGING/theme" --assets-only --dialogs-only
 PREVIOUS_STYLE="$(LC_ALL=C plasma-apply-desktoptheme --list-themes | sed -n 's/^[[:space:]]*\*[[:space:]]*\([^[:space:]]*\) (current theme for this Plasma session).*/\1/p')"
 PREVIOUS_STYLE="${PREVIOUS_STYLE:-default}"
@@ -181,7 +188,7 @@ if ! plasma-apply-desktoptheme Default-Rounded-Popups; then
   plasma-apply-desktoptheme "$PREVIOUS_STYLE" || true
   exit 1
 fi
-python3 "$ROOT/scripts/sync.py" record "$RADIUS" "$ACCENT" "$FINISH"
+python3 "$ROOT/scripts/sync.py" record "$RADIUS" "$ACCENT" "$FINISH" "$TRANSPARENCY"
 if [[ "$FINISH" == glass ]]; then
   kwriteconfig6 --file "$CONFIG/kwinrc" --group Plugins --key blurEnabled true
   if command -v qdbus6 >/dev/null; then

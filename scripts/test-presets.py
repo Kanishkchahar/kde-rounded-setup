@@ -79,3 +79,18 @@ with tempfile.TemporaryDirectory() as tmp:
                 if "--render" in sys.argv:
                     render_corners(path, tile_radius, opacity)
             print(f"{size} {finish}: dialog/tooltip variants, opacity and masks passed")
+
+with tempfile.TemporaryDirectory() as tmp:
+    for transparency in (0, 37, 100):
+        theme = Path(tmp) / str(transparency)
+        shutil.copytree(source, theme)
+        subprocess.run([sys.executable, root / "scripts/adapt-colors.py", theme,
+                        "large", "system", "glass", str(transparency)], check=True)
+        for path in theme.glob("**/dialogs/background.svgz"):
+            opacity = 1 if path.relative_to(theme).parts[0] in ("solid", "opaque") else (100-transparency)/100
+            svg = ET.fromstring(gzip.decompress(path.read_bytes()))
+            center = next(item for item in svg if item.get("id") == "center")
+            assert f"opacity:{opacity:g}" in center.get("style")
+            if "--render" in sys.argv:
+                render_corners(path, 24, opacity)
+        print(f"{transparency}% transparency: alpha, opaque variants and masks passed")

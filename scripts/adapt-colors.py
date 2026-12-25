@@ -18,6 +18,10 @@ accent = {"lavender": (196, 167, 231), "blue": (100, 160, 235),
 if re.fullmatch(r"#[0-9a-fA-F]{6}", accent_preset):
     accent = bytes.fromhex(accent_preset[1:])
 glass = sys.argv[4:5] == ["glass"]
+transparency = int(sys.argv[5]) if len(sys.argv) > 5 else 16
+if not 0 <= transparency <= 100:
+    sys.exit("Transparency must be between 0 and 100.")
+opacity = f"{(100 - transparency) / 100:g}"
 ET.register_namespace("xlink", "http://www.w3.org/1999/xlink")
 ET.register_namespace("", "http://www.w3.org/2000/svg")
 # Keep KDE's ColorScheme-Highlight roles intact in the default "system" mode.
@@ -110,7 +114,7 @@ for path in frames:
             element.setAttribute("opacity", "0")
         name = element.getAttribute("id")
         if is_dialog and translucent and element.getAttribute("class") == "ColorScheme-Background":
-            element.setAttribute("style", "fill:currentColor;opacity:0.84")
+            element.setAttribute("style", f"fill:currentColor;opacity:{opacity}")
         if name.startswith("hint-") and name.endswith("-margin"):
             # Leave room for the focus ring around popup header buttons.
             axis = "height" if name in ("hint-top-margin", "hint-bottom-margin") else "width"

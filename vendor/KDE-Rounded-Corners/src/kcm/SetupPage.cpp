@@ -14,6 +14,7 @@
 #include <QPainter>
 #include <QProcess>
 #include <QSaveFile>
+#include <QSlider>
 #include <QScopedValueRollback>
 
 using namespace ShapeCorners;
@@ -30,6 +31,7 @@ const QStringList accents{u"system"_s, u"lavender"_s, u"blue"_s, u"neutral"_s};
 const QJsonObject defaults{{u"radius"_s, sizes[1]},
                            {u"accent"_s, accents[0]},
                            {u"glass"_s, false},
+                           {u"transparency"_s, 16},
                            {u"motion"_s, false},
                            {u"sync"_s, false}};
 
@@ -86,6 +88,19 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
     fields->addRow(i18n("Accent"), colors);
     glass = new QCheckBox(i18n("Glass popups and tooltips"), this);
     glass->setObjectName(u"glassPopups"_s);
+    transparency = new QSlider(Qt::Horizontal, this);
+    transparency->setObjectName(u"popupTransparency"_s);
+    transparency->setRange(0, 100);
+    transparency->setValue(16);
+    transparency->setEnabled(false);
+    transparency->setToolTip(i18n("0% = solid background; 100% = transparent background. Text stays visible."));
+    auto *amount = new QLabel(i18n("%1%", 16), this);
+    auto *transparencyRow = new QHBoxLayout;
+    transparencyRow->addWidget(transparency, 1);
+    transparencyRow->addWidget(amount);
+    fields->addRow(i18n("Popup transparency"), transparencyRow);
+    connect(transparency, &QSlider::valueChanged, this, [amount](int value) { amount->setText(i18n("%1%", value)); });
+    connect(glass, &QCheckBox::toggled, transparency, &QSlider::setEnabled);
     motion = new QCheckBox(i18n("Shorten desktop animations"), this);
     sync = new QCheckBox(i18n("Sync KDE colors and check compatibility after updates"), this);
     auto *popups = new QCheckBox(i18n("Round menus, tooltips and notifications (bundled effect)"), this);
@@ -176,6 +191,7 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
         updatePreview();
         Q_EMIT edited();
     };
+    connect(transparency, &QSlider::valueChanged, this, change);
     for (auto *box : {glass, motion, sync})
         connect(box, &QCheckBox::toggled, this, change);
     for (auto *box : {radius, accent})
@@ -211,6 +227,7 @@ QJsonObject SetupPage::popupValues() const
     return {{u"radius"_s, sizes.value(radius->currentIndex())},
             {u"accent"_s, accent->currentText()},
             {u"glass"_s, glass->isChecked()},
+            {u"transparency"_s, transparency->value()},
             {u"motion"_s, motion->isChecked()},
             {u"sync"_s, sync->isChecked()}};
 }
@@ -242,6 +259,7 @@ void SetupPage::setPopup(const QJsonObject &v)
         accent->addItem(color);
     accent->setCurrentText(color);
     glass->setChecked(v.value(u"glass"_s).toBool());
+    transparency->setValue(v.value(u"transparency"_s).toInt(16));
     if (v.contains(u"motion"_s))
         motion->setChecked(v.value(u"motion"_s).toBool());
     if (v.contains(u"sync"_s))
@@ -258,6 +276,7 @@ void SetupPage::reload()
         baseline[u"radius"_s] = saved.value(u"radius"_s);
         baseline[u"accent"_s] = saved.value(u"accent"_s);
         baseline[u"glass"_s] = saved.value(u"finish"_s) == u"glass"_s;
+        baseline[u"transparency"_s] = saved.value(u"transparency"_s).toInt(16);
     }
     const auto global = KSharedConfig::openConfig(u"kdeglobals"_s);
     global->reparseConfiguration();
@@ -292,7 +311,7 @@ bool SetupPage::apply()
     if (current != baseline) {
         QStringList args{u"--radius"_s, sizes.value(radius->currentIndex()), u"--accent"_s, accent->currentText()};
         if (glass->isChecked())
-            args << u"--glass"_s;
+            args << u"--transparency"_s << QString::number(transparency->value());
         if (motion->isChecked() != baseline.value(u"motion"_s).toBool())
             args << (motion->isChecked() ? u"--minimal-motion"_s : u"--normal-motion"_s);
         if (!run(root + u"/install.sh"_s, args))
@@ -419,7 +438,7 @@ void SetupPage::updatePreview()
         const int r = i ? px : win;
         auto fill = palette().base().color();
         if (i && values.value(u"glass"_s).toBool())
-            fill.setAlpha(210);
+            fill.setAlphaF((100 - values.value(u"transparency"_s).toInt(16)) / 100.0);
         p.setPen(Qt::NoPen);
         p.setBrush(QColor(0, 0, 0, 22));
         p.drawRoundedRect(QRectF(x, 19, 198, 78), r, r);

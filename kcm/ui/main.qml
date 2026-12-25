@@ -10,7 +10,7 @@ KCM.SimpleKCM {
     property var savedProfiles: kcm.profiles()
     property var effectFields: kcm.effectFields()
     property var looks: kcm.looks()
-    property var initial: ({radius: "medium", accent: "system", glass: false, windowRadius: 18})
+    property var initial: ({radius: "medium", accent: "system", glass: false, transparency: 16, windowRadius: 18})
     property string customAccent: "#9985bb"
     readonly property string accentValue: accentBox.currentIndex === 4 ? customAccent : accentBox.currentText
     function chooseAccent(name) {
@@ -24,6 +24,7 @@ KCM.SimpleKCM {
         radiusBox.currentIndex = Math.max(0, radiusBox.model.indexOf(v.radius))
         chooseAccent(v.accent)
         glass.checked = !!v.glass
+        transparency.value = v.transparency ?? 16
         loadAdvanced(v.advanced)
     }
     function advancedValues() {
@@ -109,7 +110,7 @@ KCM.SimpleKCM {
                 radius: mode.currentIndex === 1 ? (before.checked ? page.initial.windowRadius : activeRadius.value)
                     : [12, 18, 24][Math.max(0, before.checked ? radiusBox.model.indexOf(page.initial.radius) : radiusBox.currentIndex)]
                 color: Qt.alpha(Kirigami.Theme.backgroundColor,
-                    mode.currentIndex !== 1 && (before.checked ? page.initial.glass : glass.checked) ? 0.84 : 1)
+                    mode.currentIndex !== 1 && (before.checked ? page.initial.glass : glass.checked) ? 1 - (before.checked ? page.initial.transparency : transparency.value) / 100 : 1)
                 border.color: preview.line
                 RowLayout {
                     x: 20; y: 14; width: parent.width - 40; height: 32
@@ -158,6 +159,17 @@ KCM.SimpleKCM {
         RowLayout {
             Controls.Button { text: i18n("Choose color…"); onClicked: { picker.selectedColor = preview.accent; picker.open() } }
             Controls.CheckBox { id: glass; text: i18n("Glass popups") }
+        }
+        RowLayout {
+            Controls.Label { text: i18n("Transparency") }
+            Controls.Slider {
+                id: transparency
+                Layout.fillWidth: true
+                from: 0; to: 100; stepSize: 1; value: 16
+                enabled: glass.checked
+                Accessible.name: i18n("Popup transparency percent")
+            }
+            Controls.Label { text: Math.round(transparency.value) + "%" }
         }
         Controls.Button {
             text: i18n("Reset defaults")
@@ -289,7 +301,7 @@ KCM.SimpleKCM {
             Controls.Button {
                 text: i18n("Apply")
                 enabled: !kcm.busy
-                onClicked: kcm.apply(radiusBox.currentText, page.accentValue, motion.checked, effect.checked, sync.checked, glass.checked, page.advancedValues())
+                onClicked: kcm.apply(radiusBox.currentText, page.accentValue, motion.checked, effect.checked, sync.checked, glass.checked, Math.round(transparency.value), page.advancedValues())
             }
             Controls.Button {
                 text: i18n("Restore previous settings")
@@ -310,7 +322,7 @@ KCM.SimpleKCM {
         standardButtons: Controls.Dialog.Save | Controls.Dialog.Cancel
         Controls.TextField { id: profileName; placeholderText: i18n("Profile name") }
         onAccepted: kcm.saveProfile(profileName.text, {
-            "radius": radiusBox.currentText, "accent": page.accentValue, "glass": glass.checked,
+            "radius": radiusBox.currentText, "accent": page.accentValue, "glass": glass.checked, "transparency": Math.round(transparency.value),
             "motion": motion.checked, "effect": effect.checked, "sync": sync.checked,
             "advanced": page.advancedValues()
         })
@@ -327,11 +339,12 @@ KCM.SimpleKCM {
         if (saved.radius) radiusBox.currentIndex = Math.max(0, radiusBox.model.indexOf(saved.radius))
         if (saved.accent) page.chooseAccent(saved.accent)
         glass.checked = saved.finish === "glass"
+        transparency.value = saved.transparency ?? 16
         sync.checked = kcm.syncActive()
         motion.checked = kcm.subtleMotion()
         effect.checked = kcm.effectEnabled()
         page.loadAdvanced(kcm.effectSettings())
         page.initial = {radius: radiusBox.currentText, accent: page.accentValue,
-                        glass: glass.checked, windowRadius: activeRadius.value}
+                        glass: glass.checked, transparency: transparency.value, windowRadius: activeRadius.value}
     }
 }
