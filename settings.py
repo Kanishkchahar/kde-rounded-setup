@@ -111,6 +111,7 @@ class Settings(QMainWindow):
         layout.addWidget(advanced_button)
         self.status = QLabel()
         self.status.setWordWrap(True)
+        self.status.setTextFormat(Qt.PlainText)
         layout.addWidget(self.status)
         self.apply = QPushButton("Apply settings")
         self.apply.clicked.connect(self.install)
@@ -307,15 +308,30 @@ class Settings(QMainWindow):
             args.append("--minimal-motion")
         elif self.initial_motion:
             args.append("--normal-motion")
+        self.run_script("install.sh", args, v)
+
+    def run_script(self, script, args, values=None):
+        if self.process:
+            self.process.deleteLater()
         self.process = QProcess(self)
-        self.process.finished.connect(lambda code, status: self.finished(code, v))
-        self.process.errorOccurred.connect(lambda error: self.status.setText(self.process.errorString()))
-        self.apply.setEnabled(False)
-        self.status.setText("Applying settings…")
-        self.process.start(str(ROOT / "install.sh"), args)
+        self.process.finished.connect(lambda code, status: self.finished(
+            code if status == QProcess.NormalExit else 1, values))
+        self.process.errorOccurred.connect(self.process_error)
+        self.centralWidget().setEnabled(False)
+        self.status.setText("Applying settings…" if values else "Restoring settings…")
+        self.process.start(str(ROOT / script), args)
+
+    def process_error(self, error):
+        if error == QProcess.FailedToStart:
+            self.centralWidget().setEnabled(True)
+            self.status.setText(self.process.errorString())
 
     def finished(self, code, values):
-        self.apply.setEnabled(True)
+        self.centralWidget().setEnabled(True)
+        if values is None:
+            self.status.setText("Previous settings restored." if code == 0 else
+                bytes(self.process.readAllStandardError()).decode(errors="replace") or "Restore failed.")
+            return
         if code:
             self.status.setText(bytes(self.process.readAllStandardError()).decode(errors="replace") or "Install failed.")
             return
@@ -332,11 +348,7 @@ class Settings(QMainWindow):
         if QMessageBox.question(self, "Restore settings",
                 "Restore the settings saved before installation?") != QMessageBox.Yes:
             return
-        self.process = QProcess(self)
-        self.process.finished.connect(lambda code, status: self.status.setText(
-            "Previous settings restored." if code == 0 else
-            bytes(self.process.readAllStandardError()).decode(errors="replace") or "Restore failed."))
-        self.process.start(str(ROOT / "uninstall.sh"))
+        self.run_script("uninstall.sh", [])
 
 
 app = QApplication(sys.argv)
