@@ -25,7 +25,8 @@ shutil.copy2(bundled / "metadata.json", destination / "metadata.json")
 # Some styles inherit these frames from Breeze.
 for relative in ("dialogs/background", "opaque/dialogs/background",
                  "solid/dialogs/background", "translucent/dialogs/background",
-                 "widgets/plasmoidheading"):
+                 "widgets/tooltip", "solid/widgets/tooltip", "translucent/widgets/tooltip",
+                 "opaque/widgets/tooltip", "widgets/plasmoidheading"):
     if any((destination / relative).with_suffix(ext).exists() for ext in (".svg", ".svgz")):
         continue
     fallback = next((p / "plasma/desktoptheme/default" / (relative + ext)

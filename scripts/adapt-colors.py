@@ -83,18 +83,19 @@ def add_rim(document, tile, name, scale):
 
 
 factor = {"small": 2, "medium": 3, "large": 4}[sys.argv[2]]
-frames = [*theme.glob("**/dialogs/background.svg*"), *theme.glob("widgets/plasmoidheading.svg*")]
+frames = [*theme.glob("**/dialogs/background.svg*"), *theme.glob("**/widgets/tooltip.svg*"), *theme.glob("widgets/plasmoidheading.svg*")]
 for path in frames:
     if path.suffix not in (".svg", ".svgz"):
         continue
     compressed = path.suffix == ".svgz"
-    is_dialog = path.parent.name == "dialogs"
+    tooltip = path.stem == "tooltip"
+    is_dialog = path.parent.name == "dialogs" or tooltip
     if is_dialog:
         # Use one opaque, palette-aware frame for every compositor variant.
         # Its visible tiles and blur mask share exactly the same contour.
         template = Path(__file__).resolve().parents[1] / "plasma/Default-Rounded-Popups/dialogs/background.svgz"
         document = minidom.parseString(gzip.decompress(template.read_bytes()))
-        tile_scale = 6 * factor / 16
+        tile_scale = (4 if tooltip else 6) * factor / 16
     else:
         document = minidom.parseString(gzip.decompress(path.read_bytes()) if compressed else path.read_bytes())
         tile_scale = factor
@@ -110,7 +111,7 @@ for path in frames:
             # Leave room for the focus ring around popup header buttons.
             axis = "height" if name in ("hint-top-margin", "hint-bottom-margin") else "width"
             if is_dialog:
-                element.setAttribute(axis, str(4 * factor))
+                element.setAttribute(axis, str((3 if tooltip else 4) * factor))
             elif name in ("hint-left-margin", "hint-right-margin"):
                 element.setAttribute("transform", "scale(2 1) " + element.getAttribute("transform"))
         for prefix in ("header-", "footer-", "mask-"):

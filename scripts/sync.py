@@ -29,8 +29,9 @@ elif sys.argv[1] == "refresh":
         subprocess.run([sys.executable, str(root / "scripts/stage-theme.py"), str(theme)], check=True)
         subprocess.run([sys.executable, str(root / "scripts/adapt-colors.py"), str(theme),
                         settings["radius"], settings["accent"]], check=True)
-        for path in theme.glob("**/dialogs/background.svg*"):
+        for path in [*theme.glob("**/dialogs/background.svg*"), *theme.glob("**/widgets/tooltip.svg*")]:
             target = dest / path.relative_to(theme)
+            target.parent.mkdir(parents=True, exist_ok=True)
             temporary = target.with_suffix(".new")
             shutil.copy2(path, temporary)
             temporary.replace(target)
