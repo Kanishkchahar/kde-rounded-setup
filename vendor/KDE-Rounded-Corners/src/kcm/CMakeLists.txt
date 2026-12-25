@@ -13,6 +13,7 @@ kcoreaddons_add_plugin(kwin_shapecorners_config INSTALL_NAMESPACE "${KWIN_NAMESP
 # KI18N Translation Domain for this library
 target_compile_definitions(kwin_shapecorners_config PRIVATE TRANSLATION_DOMAIN=\"kcmcorners\")
 if(ROUNDED_SETUP_ROOT)
+    target_sources(kwin_shapecorners_config PRIVATE SetupPage.cpp SetupPage.h)
     target_compile_definitions(kwin_shapecorners_config PRIVATE ROUNDED_SETUP_ROOT="${ROUNDED_SETUP_ROOT}")
 endif()
 

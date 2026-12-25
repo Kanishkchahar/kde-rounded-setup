@@ -30,6 +30,8 @@ if sys.argv[1] == "save":
             shutil.copytree(theme, original, symlinks=True)
         saved = {"theme": previous, "values": [], "original_theme": original.exists()}
     keys = set()
+    if "native" in sys.argv[2:]:
+        keys.update(("kwinrc", "Round-Corners", key) for key in json.loads(sys.argv[3]))
     if "effect" in sys.argv[2:]:
         keys.update(("kwinrc", "Round-Corners", key) for key in ("Size", "InactiveCornerRadius"))
         keys.add(("kwinrc", "Plugins", "kwin4_effect_shapecornersEnabled"))

@@ -3,18 +3,7 @@
 #include "ui_KCM.h"
 
 #ifdef ROUNDED_SETUP_ROOT
-#include <QCheckBox>
-#include <QComboBox>
-#include <QDir>
-#include <QFile>
-#include <QFileInfo>
-#include <QFormLayout>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <QLabel>
-#include <QProcess>
-#include <QPushButton>
-#include <QVBoxLayout>
+#include "SetupPage.h"
 #endif
 
 ShapeCorners::KCM::KCM(QObject *parent, const KPluginMetaData &args) : KCModule(parent, args), ui(new Ui::Form)
@@ -22,74 +11,19 @@ ShapeCorners::KCM::KCM(QObject *parent, const KPluginMetaData &args) : KCModule(
     // Set up the UI
     ui->setupUi(KCModule::widget());
 #ifdef ROUNDED_SETUP_ROOT
-    // Setup controls live beside the upstream effect controls. Applying this
-    // tab changes the Plasma theme independently of the KCM's Apply button.
-    auto *setup = new QWidget(ui->tabWidget);
-    auto *layout = new QVBoxLayout(setup);
-    auto *form = new QFormLayout;
-    auto *radius = new QComboBox(setup);
-    radius->addItems({QStringLiteral("small"), QStringLiteral("medium"), QStringLiteral("large")});
-    radius->setCurrentIndex(1);
-    auto *accent = new QComboBox(setup);
-    accent->addItems({QStringLiteral("system"), QStringLiteral("lavender"), QStringLiteral("blue"), QStringLiteral("neutral")});
-    const QString stateDir = qEnvironmentVariable("XDG_STATE_HOME", QDir::homePath() + QStringLiteral("/.local/state"));
-    QFile preset(stateDir + QStringLiteral("/kde-rounded-setup/preset.json"));
-    if (preset.open(QIODevice::ReadOnly)) {
-        const auto values = QJsonDocument::fromJson(preset.readAll()).object();
-        const int r = radius->findText(values.value(QStringLiteral("radius")).toString());
-        const int a = accent->findText(values.value(QStringLiteral("accent")).toString());
-        if (r >= 0) radius->setCurrentIndex(r);
-        if (a >= 0) accent->setCurrentIndex(a);
-    }
-    form->addRow(i18n("Popup corner size"), radius);
-    form->addRow(i18n("Accent"), accent);
-    layout->addLayout(form);
-    auto *motion = new QCheckBox(i18n("Subtle desktop motion"), setup);
-    auto *sync = new QCheckBox(i18n("Automatically sync KDE colors"), setup);
-    const QString configDir = qEnvironmentVariable("XDG_CONFIG_HOME", QDir::homePath() + QStringLiteral("/.config"));
-    sync->setChecked(QFileInfo::exists(configDir + QStringLiteral("/systemd/user/default.target.wants/kde-rounded-colors.path")));
-    QProcess animationReader;
-    animationReader.start(QStringLiteral("kreadconfig6"), {QStringLiteral("--file"), QStringLiteral("kdeglobals"),
-        QStringLiteral("--group"), QStringLiteral("KDE"), QStringLiteral("--key"),
-        QStringLiteral("AnimationDurationFactor"), QStringLiteral("--default"), QStringLiteral("1")});
-    if (animationReader.waitForFinished(2000))
-        motion->setChecked(animationReader.readAllStandardOutput().trimmed().toDouble() == 0.75);
-    const bool initialMotion = motion->isChecked();
-    layout->addWidget(motion);
-    layout->addWidget(sync);
-    auto *applySetup = new QPushButton(i18n("Apply popup setup"), setup);
-    auto *status = new QLabel(setup);
-    status->setWordWrap(true);
-    layout->addWidget(applySetup);
-    layout->addWidget(status);
-    layout->addStretch();
-    auto *setupProcess = new QProcess(setup);
-    connect(applySetup, &QPushButton::clicked, setup, [=] {
-        QStringList args{QStringLiteral("--radius"), radius->currentText(), QStringLiteral("--accent"), accent->currentText()};
-        if (motion->isChecked()) args << QStringLiteral("--minimal-motion");
-        else if (initialMotion) args << QStringLiteral("--normal-motion");
-        setupProcess->setProperty("sync", sync->isChecked());
-        setupProcess->setProperty("phase", 0);
-        applySetup->setEnabled(false);
-        status->setText(i18n("Applying popup setup…"));
-        setupProcess->start(QStringLiteral(ROUNDED_SETUP_ROOT "/install.sh"), args);
+    setup = new SetupPage(*ui);
+    ui->tabWidget->insertTab(0, setup, i18n("Rounded Setup"));
+    ui->tabWidget->setCurrentIndex(0);
+    connect(setup, &SetupPage::edited, this, [this] {
+        unmanagedWidgetChangeState(setup->changed() || rulesChanged);
+        unmanagedWidgetDefaultState(setup->atDefaults());
     });
-    connect(setupProcess, &QProcess::finished, setup, [=](int code, QProcess::ExitStatus exitStatus) {
-        if (code == 0 && exitStatus == QProcess::NormalExit && setupProcess->property("phase").toInt() == 0) {
-            setupProcess->setProperty("phase", 1);
-            setupProcess->start(QStringLiteral("python3"), {QStringLiteral(ROUNDED_SETUP_ROOT "/scripts/sync-service.py"),
-                setupProcess->property("sync").toBool() ? QStringLiteral("enable") : QStringLiteral("disable")});
-            return;
-        }
-        applySetup->setEnabled(true);
-        status->setText(code == 0 && exitStatus == QProcess::NormalExit ? i18n("Popup setup applied.")
-            : QString::fromUtf8(setupProcess->readAllStandardError()).trimmed());
+    connect(setup, &SetupPage::restored, this, [this] {
+        load();
+        OrgKdeKwinEffectsInterface interface(QStringLiteral("org.kde.KWin"), QStringLiteral("/Effects"),
+                                             QDBusConnection::sessionBus());
+        interface.reconfigureEffect(QStringLiteral("kwin4_effect_shapecorners"));
     });
-    connect(setupProcess, &QProcess::errorOccurred, setup, [=](QProcess::ProcessError) {
-        applySetup->setEnabled(true);
-        status->setText(setupProcess->errorString());
-    });
-    ui->tabWidget->addTab(setup, i18n("Rounded Setup"));
 #endif
     ui->currentWindowList->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
     addConfig(&config, KCModule::widget());
@@ -231,7 +165,8 @@ ShapeCorners::KCM::KCM(QObject *parent, const KPluginMetaData &args) : KCModule(
             item != nullptr && !item->text().isEmpty() &&
             ui->InclusionList->findItems(item->text(), Qt::MatchExactly).empty()) {
             ui->InclusionList->addItem(item->text());
-            markAsChanged();
+            rulesChanged = true;
+            unmanagedWidgetChangeState(true);
         }
     });
     connect(ui->excludeButton, &QPushButton::pressed, [this] {
@@ -240,18 +175,21 @@ ShapeCorners::KCM::KCM(QObject *parent, const KPluginMetaData &args) : KCModule(
             item != nullptr && !item->text().isEmpty() &&
             ui->ExclusionList->findItems(item->text(), Qt::MatchExactly).empty()) {
             ui->ExclusionList->addItem(item->text());
-            markAsChanged();
+            rulesChanged = true;
+            unmanagedWidgetChangeState(true);
         }
     });
     connect(ui->deleteIncludeButton, &QPushButton::pressed, [this] {
         // Remove selected item from inclusion list
-        ui->InclusionList->takeItem(ui->InclusionList->currentRow());
-        markAsChanged();
+        delete ui->InclusionList->takeItem(ui->InclusionList->currentRow());
+        rulesChanged = true;
+        unmanagedWidgetChangeState(true);
     });
     connect(ui->deleteExcludeButton, &QPushButton::pressed, [this] {
         // Remove selected item from exclusion list
-        ui->ExclusionList->takeItem(ui->ExclusionList->currentRow());
-        markAsChanged();
+        delete ui->ExclusionList->takeItem(ui->ExclusionList->currentRow());
+        rulesChanged = true;
+        unmanagedWidgetChangeState(true);
     });
 
     // Enable/disable animation
@@ -264,6 +202,12 @@ ShapeCorners::KCM::KCM(QObject *parent, const KPluginMetaData &args) : KCModule(
 
 void ShapeCorners::KCM::save()
 {
+#ifdef ROUNDED_SETUP_ROOT
+    if (!setup->apply()) {
+        markAsChanged();
+        return;
+    }
+#endif
     // Gather inclusion list from UI and save to config
     QStringList inclusions;
     for (int i = 0; i < ui->InclusionList->count(); ++i) {
@@ -427,6 +371,12 @@ void ShapeCorners::KCM::load()
     config.load();
     KCModule::load();
     load_ui();
+    rulesChanged = false;
+#ifdef ROUNDED_SETUP_ROOT
+    setup->reload();
+    unmanagedWidgetDefaultState(setup->atDefaults());
+#endif
+    unmanagedWidgetChangeState(false);
 }
 
 void ShapeCorners::KCM::defaults()
@@ -434,6 +384,12 @@ void ShapeCorners::KCM::defaults()
     // Reset widgets to defaults, keeping the saved config as the baseline for Apply
     KCModule::defaults();
     load_ui();
+    ui->InclusionList->clear();
+    ui->ExclusionList->clear();
+    rulesChanged = true;
+#ifdef ROUNDED_SETUP_ROOT
+    setup->resetDefaults();
+#endif
     markAsChanged();
 }
 

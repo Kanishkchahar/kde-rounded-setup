@@ -9,6 +9,7 @@ namespace Ui {
 }
 
 namespace ShapeCorners {
+    class SetupPage;
 
     /**
      * @class KCM
@@ -72,6 +73,10 @@ namespace ShapeCorners {
          * @brief Configuration object for storing settings.
          */
         Config config;
+        bool rulesChanged = false;
+#ifdef ROUNDED_SETUP_ROOT
+        SetupPage *setup = nullptr;
+#endif
 
         /**
          * @brief Loads the UI elements from the configuration.

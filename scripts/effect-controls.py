@@ -109,7 +109,9 @@ def read(key, default):
         return default
 
 
-if sys.argv[1] == "fields":
+if sys.argv[1] == "schema":
+    print(json.dumps({name: key for name, (key, _) in FIELDS.items()}))
+elif sys.argv[1] == "fields":
     print(json.dumps(EXTRA))
 elif sys.argv[1] in ("read", "defaults"):
     if sys.argv[1] == "defaults" or not shutil.which("kreadconfig6"):
