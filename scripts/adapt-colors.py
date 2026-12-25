@@ -14,30 +14,37 @@ def hex_color(rgb):
 accent_preset = sys.argv[3]
 accent = {"lavender": (196, 167, 231), "blue": (100, 160, 235),
           "neutral": (150, 150, 150)}.get(accent_preset)
+ET.register_namespace("xlink", "http://www.w3.org/1999/xlink")
 ET.register_namespace("", "http://www.w3.org/2000/svg")
 # Keep KDE's ColorScheme-Highlight roles intact in the default "system" mode.
 # Plasma resolves those roles from the active color scheme and accent setting.
 # The optional named presets replace the role with a fixed color.
 if accent is not None:
-    for path in theme.glob("widgets/*.svgz"):
-        root = ET.fromstring(gzip.decompress(path.read_bytes()))
+    for path in theme.glob("**/widgets/*.svg*"):
+        if path.suffix not in (".svg", ".svgz"):
+            continue
+        compressed = path.suffix == ".svgz"
+        root = ET.fromstring(gzip.decompress(path.read_bytes()) if compressed else path.read_bytes())
         changed = False
         for element in root.iter():
-            if element.get("class") != "ColorScheme-Highlight":
+            if element.get("class", "").strip() not in (
+                    "ColorScheme-Highlight", "ColorScheme-ButtonFocus", "ColorScheme-ViewFocus",
+                    "ColorScheme-ButtonHover", "ColorScheme-ViewHover"):
                 continue
             element.attrib.pop("class")
             element.set("color", hex_color(accent))
             style = element.get("style")
             if style:
                 element.set("style", style.replace("currentColor", hex_color(accent)))
-            for attribute in ("fill", "stop-color", "color"):
+            for attribute in ("fill", "stop-color", "stroke"):
                 if element.get(attribute) == "currentColor":
                     element.set(attribute, hex_color(accent))
             if not any(element.get(attribute) for attribute in ("fill", "stop-color", "color", "style")):
                 element.set("fill", hex_color(accent))
             changed = True
         if changed:
-            path.write_bytes(gzip.compress(ET.tostring(root, encoding="utf-8", xml_declaration=True)))
+            output = ET.tostring(root, encoding="utf-8", xml_declaration=True)
+            path.write_bytes(gzip.compress(output) if compressed else output)
 
 # Resize the frame borders while preserving native center tiles, margins,
 # palette roles, gradients and the one-pixel header/footer dividers.
