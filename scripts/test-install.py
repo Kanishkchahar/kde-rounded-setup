@@ -133,6 +133,7 @@ END""")
     assert run("kreadconfig6", "--file", home / "CONFIG/kwinrc", "--group", "Plugins",
                "--key", "kwin4_effect_shapecornersEnabled") == "true"
     defaults = json.loads(run(sys.executable, "scripts/effect-controls.py", "read"))
+    assert defaults["markTranslucent"] is True
     light = json.loads((ROOT / "profiles/lightweight-effect.json").read_text())
     assert all(defaults[key] == value for key, value in light.items())
     assert defaults == json.loads((ROOT / "profiles/default.json").read_text())["advanced"]
@@ -156,11 +157,12 @@ END""")
     # The lightweight mode keeps requested radii, wins conflicting options in
     # either argument order, and records every changed field for restoration.
     lightweight = json.loads((ROOT / "profiles/lightweight-effect.json").read_text())
-    requested = json.dumps(dict(activeRadius=29, inactiveRadius=27, shadow=90))
+    requested = json.dumps(dict(activeRadius=29, inactiveRadius=27, shadow=90, markTranslucent=False))
     for args in (("--lightweight-effect", "--window-settings", requested),
                  ("--window-settings", requested, "--lightweight-effect")):
         run("./install.sh", *args)
         applied = json.loads(run(sys.executable, "scripts/effect-controls.py", "read"))
+        assert applied["markTranslucent"] is True
         assert all(applied[key] == value for key, value in lightweight.items())
         assert applied["activeRadius"] == 29 and applied["inactiveRadius"] == 27
     schema = json.loads(run(sys.executable, "scripts/effect-controls.py", "schema"))

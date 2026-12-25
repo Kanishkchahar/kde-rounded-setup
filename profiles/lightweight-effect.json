@@ -1,6 +1,6 @@
 {
   "nativeShadows": true,
-  "markTranslucent": false,
+  "markTranslucent": true,
   "shadow": 0,
   "inactiveShadow": 0,
   "outline": 0,

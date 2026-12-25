@@ -66,7 +66,7 @@ for side, inactive in [("Active", False), ("Inactive", True)]:
     add(mode + "Role", side + "ShadowPalette", side + " shadow palette role", "role", 11, 20)
 
 for name, key, label, default in [
-    ("markTranslucent", "MarkWindowsTranslucent", "Mark rounded windows translucent", True),
+    ("markTranslucent", "MarkWindowsTranslucent", "Repaint behind rounded corners", True),
     ("includeNormal", "IncludeNormalWindows", "Round normal windows", True),
     ("includePopups", "IncludePopups", "Round menus, tooltips and notifications", False),
     ("includeDialogs", "IncludeDialogs", "Round dialogs", True),

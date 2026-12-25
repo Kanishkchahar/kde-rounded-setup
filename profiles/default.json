@@ -82,7 +82,7 @@
     "inactiveShadowCustom": true,
     "inactiveShadowPalette": false,
     "inactiveShadowRole": 11,
-    "markTranslucent": false,
+    "markTranslucent": true,
     "includeNormal": true,
     "includePopups": false,
     "includeDialogs": true,
