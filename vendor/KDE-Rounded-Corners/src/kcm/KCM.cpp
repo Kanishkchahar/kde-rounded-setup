@@ -293,12 +293,6 @@ void ShapeCorners::KCM::save()
                                          QDBusConnection::sessionBus());
     interface.reconfigureEffect(dbusName);
 
-    // It was expected that the Apply button would repaint the whole screen, but it doesn't.
-    // Even calling KWin::effects->addRepaintFull(); didn't do the trick.
-    // Maybe it is a bug on the KWin side. Need to check and delete these lines later.
-    interface.unloadEffect(dbusName);
-    interface.loadEffect(dbusName);
-
     // Reload UI to reflect saved settings
     load();
 }
