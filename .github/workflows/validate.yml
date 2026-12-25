@@ -9,6 +9,8 @@ jobs:
         run: python3 scripts/check-theme.py --assets-only
       - name: Check popup presets
         run: python3 scripts/test-presets.py
+      - name: Test installation and recovery
+        run: python3 scripts/test-install.py
       - name: Check shell syntax
         run: for file in install.sh uninstall.sh install-kcm.sh build-effect.sh; do bash -n "$file" || exit 1; done
       - name: Check Python syntax
