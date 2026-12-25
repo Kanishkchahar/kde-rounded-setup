@@ -17,6 +17,7 @@ accent = {"lavender": (196, 167, 231), "blue": (100, 160, 235),
           "neutral": (150, 150, 150)}.get(accent_preset)
 if re.fullmatch(r"#[0-9a-fA-F]{6}", accent_preset):
     accent = bytes.fromhex(accent_preset[1:])
+glass = sys.argv[4:5] == ["glass"]
 ET.register_namespace("xlink", "http://www.w3.org/1999/xlink")
 ET.register_namespace("", "http://www.w3.org/2000/svg")
 # Keep KDE's ColorScheme-Highlight roles intact in the default "system" mode.
@@ -90,8 +91,9 @@ for path in frames:
     compressed = path.suffix == ".svgz"
     tooltip = path.stem == "tooltip"
     is_dialog = path.parent.name == "dialogs" or tooltip
+    translucent = glass and path.relative_to(theme).parts[0] not in ("opaque", "solid")
     if is_dialog:
-        # Use one opaque, palette-aware frame for every compositor variant.
+        # Use one palette-aware frame for every compositor variant.
         # Its visible tiles and blur mask share exactly the same contour.
         template = Path(__file__).resolve().parents[1] / "plasma/Default-Rounded-Popups/dialogs/background.svgz"
         document = minidom.parseString(gzip.decompress(template.read_bytes()))
@@ -107,6 +109,8 @@ for path in frames:
             element.setAttribute("fill-opacity", "0")
             element.setAttribute("opacity", "0")
         name = element.getAttribute("id")
+        if is_dialog and translucent and element.getAttribute("class") == "ColorScheme-Background":
+            element.setAttribute("style", "fill:currentColor;opacity:0.84")
         if name.startswith("hint-") and name.endswith("-margin"):
             # Leave room for the focus ring around popup header buttons.
             axis = "height" if name in ("hint-top-margin", "hint-bottom-margin") else "width"

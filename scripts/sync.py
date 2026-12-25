@@ -16,7 +16,10 @@ dest = data / "plasma/desktoptheme/Default-Rounded-Popups"
 
 if sys.argv[1] == "record":
     state.mkdir(parents=True, exist_ok=True)
-    preset.write_text(json.dumps({"radius": sys.argv[2], "accent": sys.argv[3]}))
+    temp = preset.with_suffix(".tmp")
+    temp.write_text(json.dumps({"radius": sys.argv[2], "accent": sys.argv[3],
+                                "finish": sys.argv[4] if len(sys.argv) > 4 else "solid"}))
+    temp.replace(preset)
 elif sys.argv[1] == "refresh":
     if not preset.exists() or not dest.exists():
         sys.exit(0)
@@ -28,7 +31,7 @@ elif sys.argv[1] == "refresh":
         theme = Path(temp) / "theme"
         subprocess.run([sys.executable, str(root / "scripts/stage-theme.py"), str(theme)], check=True)
         subprocess.run([sys.executable, str(root / "scripts/adapt-colors.py"), str(theme),
-                        settings["radius"], settings["accent"]], check=True)
+                        settings["radius"], settings["accent"], settings.get("finish", "solid")], check=True)
         for path in [*theme.glob("**/dialogs/background.svg*"), *theme.glob("**/widgets/tooltip.svg*")]:
             target = dest / path.relative_to(theme)
             target.parent.mkdir(parents=True, exist_ok=True)

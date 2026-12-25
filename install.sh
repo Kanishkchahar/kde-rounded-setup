@@ -6,6 +6,7 @@ WINDOW_SETTINGS=''
 MOTION=0
 RADIUS=medium
 ACCENT=system
+FINISH=solid
 WITH_KCM=0
 BUILD_EFFECT=0
 SYNC_COLORS=0
@@ -15,6 +16,7 @@ usage() {
 Usage: ./install.sh [options]
   --radius small|medium|large            Popup corner size
   --accent system|lavender|blue|neutral|#RRGGBB
+  --glass                               Translucent popups when supported
   --minimal-motion                       Set KDE animation speed to 0.75x
   --normal-motion                        Set KDE animation speed to 1.0x
   --window-settings JSON                 Validate and apply advanced window settings
@@ -28,6 +30,7 @@ EOF
 }
 while (( $# )); do
   case "$1" in
+    --glass) FINISH=glass ;;
     --window-settings) WINDOW_SETTINGS="${2:?Missing window settings}"; EFFECT=1; shift ;;
     --effect) EFFECT=1 ;;
     --minimal-motion) MOTION=1 ;;
@@ -157,7 +160,7 @@ fi
 STAGING="$(mktemp -d)"
 trap 'python3 -c "import shutil,sys; shutil.rmtree(sys.argv[1], ignore_errors=True)" "$STAGING"' EXIT
 python3 "$ROOT/scripts/stage-theme.py" "$STAGING/theme"
-python3 "$ROOT/scripts/adapt-colors.py" "$STAGING/theme" "$RADIUS" "$ACCENT"
+python3 "$ROOT/scripts/adapt-colors.py" "$STAGING/theme" "$RADIUS" "$ACCENT" "$FINISH"
 python3 "$ROOT/scripts/check-theme.py" --theme "$STAGING/theme" --assets-only --dialogs-only
 PREVIOUS_STYLE="$(LC_ALL=C plasma-apply-desktoptheme --list-themes | sed -n 's/^[[:space:]]*\*[[:space:]]*\([^[:space:]]*\) (current theme for this Plasma session).*/\1/p')"
 PREVIOUS_STYLE="${PREVIOUS_STYLE:-default}"
@@ -177,7 +180,7 @@ if ! plasma-apply-desktoptheme Default-Rounded-Popups; then
   plasma-apply-desktoptheme "$PREVIOUS_STYLE" || true
   exit 1
 fi
-python3 "$ROOT/scripts/sync.py" record "$RADIUS" "$ACCENT"
+python3 "$ROOT/scripts/sync.py" record "$RADIUS" "$ACCENT" "$FINISH"
 if (( EFFECT )); then
   command -v kwriteconfig6 >/dev/null
   python3 "$ROOT/scripts/effect-controls.py" apply "$WINDOW_SETTINGS"
