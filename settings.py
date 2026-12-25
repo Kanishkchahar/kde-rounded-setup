@@ -7,7 +7,7 @@ import subprocess
 import sys
 
 from scripts.compatibility import status as effect_status
-from scripts.looks import load_file
+from scripts.looks import ACCENTS, LOOKS, RADII, load_file
 
 from PySide6.QtCore import Qt, QProcess, QRectF
 from PySide6.QtGui import QColor, QPainter, QPen
@@ -20,36 +20,99 @@ STATE = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "
 PROFILES = STATE / "profiles.json"
 
 
+class PresetBox(QComboBox):
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.setPen(QPen(self.palette().text().color(), 1.5))
+        x = 15 if self.isRightToLeft() else self.width() - 15
+        y = self.height() // 2
+        painter.drawLine(x-4, y-2, x, y+2)
+        painter.drawLine(x, y+2, x+4, y-2)
+
+
 class Preview(QWidget):
     def __init__(self):
         super().__init__()
         self.radius = 16
-        self.accent = QColor("#9985bb")
-        self.setMinimumHeight(150)
+        self.accent = None
+        self.mode = "Popup"
+        self.glass = False
+        self.level = 68
+        self.setFixedHeight(144)
+
+    def mousePressEvent(self, event):
+        if self.mode == "Popup":
+            width = min(350, self.width() - 40) - 40
+            self.level = max(0, min(100, round(50 + (event.position().x()-self.width()/2)*100/width)))
+            self.update()
+
+    mouseMoveEvent = mousePressEvent
 
     def paintEvent(self, event):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        r = QRectF(12, 12, self.width()-24, self.height()-24)
-        p.setPen(QPen(self.accent, 1))
-        p.setBrush(QColor("#292932"))
-        p.drawRoundedRect(r, self.radius, self.radius)
+        palette = self.palette()
+        accent = self.accent or palette.highlight().color()
+        ink = palette.text().color()
+        tint = QColor(accent)
+        tint.setAlpha(36)
+        line = QColor(ink)
+        line.setAlpha(36)
         p.setPen(Qt.NoPen)
-        p.setBrush(self.accent)
-        p.drawRoundedRect(QRectF(r.x()+12, r.y()+12, 78, 20), 8, 8)
-        p.setPen(QColor("#eeeeef"))
-        p.drawText(QRectF(r.x()+16, r.y()+40, r.width()-32, 24),
-                   Qt.AlignLeft | Qt.AlignVCenter, "Rounded popup preview")
-        p.setPen(QColor("#bbbbc5"))
-        p.drawText(QRectF(r.x()+16, r.y()+66, r.width()-32, 24),
-                   Qt.AlignLeft | Qt.AlignVCenter, "Accent and corner shape")
+        p.setBrush(tint)
+        p.drawRoundedRect(self.rect(), 24, 24)
+        width = min(350, self.width() - 40)
+        p.translate((self.width() - width) / 2, 20)
+        for offset, alpha in ((6, 8), (3, 13)):
+            p.setBrush(QColor(0, 0, 0, alpha))
+            p.drawRoundedRect(QRectF(-offset, 0, width+offset*2, 104+offset*2), self.radius+offset, self.radius+offset)
+        fill = palette.base().color()
+        fill.setAlpha(210 if self.glass else 255)
+        p.setBrush(fill)
+        p.setPen(QPen(line, 1))
+        p.drawRoundedRect(QRectF(0, 0, width, 104), self.radius, self.radius)
+        p.setPen(ink)
+        font = p.font()
+        font.setBold(True)
+        p.setFont(font)
+        if self.mode != "Popup":
+            notification = self.mode == "Notification"
+            p.drawText(QRectF(22, 12, width-44, 32), Qt.AlignVCenter,
+                       "Download complete" if notification else "Documents")
+            font.setBold(False)
+            p.setFont(font)
+            p.setPen(Qt.NoPen)
+            p.setBrush(accent)
+            if notification:
+                p.drawEllipse(QRectF(22, 62, 12, 12))
+            else:
+                for x in (width-70, width-52, width-34):
+                    p.drawEllipse(QRectF(x, 22, 10, 10))
+                p.fillRect(QRectF(0, 48, width, 1), line)
+            p.setPen(ink)
+            p.drawText(QRectF(44 if notification else 22, 53, width-66, 32),
+                       Qt.AlignVCenter, "Wallpaper.png" if notification else "Home   /   Documents")
+            return
+        p.drawText(QRectF(20, 14, width-40, 32), Qt.AlignVCenter, "Volume")
+        font.setBold(False)
+        p.setFont(font)
+        p.drawText(QRectF(20, 14, width-40, 32), Qt.AlignRight | Qt.AlignVCenter, f"{self.level}%")
+        p.setPen(Qt.NoPen)
+        p.setBrush(line)
+        p.drawRoundedRect(QRectF(20, 64, width-40, 8), 4, 4)
+        p.setBrush(accent)
+        level = (width-40) * self.level / 100
+        p.drawRoundedRect(QRectF(20, 64, level, 8), 4, 4)
+        p.drawEllipse(QRectF(11+level, 59, 18, 18))
 
 
 class Settings(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("KDE Rounded Setup")
-        self.resize(520, 510)
+        self.resize(560, 780)
         self.process = None
         self.profiles = load_file(PROFILES)
         body = QWidget()
@@ -57,17 +120,45 @@ class Settings(QMainWindow):
         layout.setContentsMargins(20, 20, 20, 20)
         title = QLabel("Rounded appearance")
         title.setStyleSheet("font-size: 20px; font-weight: 600")
-        layout.addWidget(title)
+        top = QHBoxLayout()
+        top.addWidget(title, 1)
+        reset = QPushButton("Reset defaults")
+        reset.clicked.connect(self.reset_defaults)
+        top.addWidget(reset)
+        layout.addLayout(top)
+        choices = QHBoxLayout()
+        for name in LOOKS:
+            button = QPushButton(name)
+            button.clicked.connect(lambda checked, key=name: self.use_look(LOOKS[key]))
+            choices.addWidget(button)
+        layout.addLayout(choices)
+        modes = QHBoxLayout()
+        self.mode = PresetBox()
+        self.mode.addItems(["Popup", "Window", "Notification"])
+        self.before = QCheckBox("Show before")
+        self.before.setToolTip("Compare with settings at startup or the most recent successful apply")
+        modes.addWidget(self.mode, 1)
+        modes.addWidget(self.before)
+        layout.addLayout(modes)
         self.preview = Preview()
         layout.addWidget(self.preview)
         form = QFormLayout()
-        self.radius = QComboBox()
-        self.radius.addItems(["medium", "small", "large"])
-        self.accent = QComboBox()
-        self.accent.addItems(["system", "lavender", "blue", "neutral"])
+        self.radius = PresetBox()
+        self.radius.addItems(["small", "medium", "large"])
+        self.radius.setCurrentText("medium")
+        self.accent = PresetBox()
+        self.accent.addItems(list(ACCENTS))
         form.addRow("Corners", self.radius)
-        form.addRow("Accent", self.accent)
-        self.profile = QComboBox()
+        colors = QHBoxLayout()
+        colors.addWidget(self.accent, 1)
+        picker = QPushButton("Choose color…")
+        picker.clicked.connect(self.choose_accent)
+        colors.addWidget(picker)
+        form.addRow("Accent", colors)
+        self.glass = QCheckBox("Glass popups")
+        form.addRow("", self.glass)
+        self.profile = PresetBox()
+        self.profile.setPlaceholderText("No profile selected")
         self.refresh_profiles()
         form.addRow("Profile", self.profile)
         layout.addLayout(form)
@@ -103,9 +194,15 @@ class Settings(QMainWindow):
         if preset.exists():
             saved = load_file(preset)
             self.radius.setCurrentText(saved.get("radius", "medium"))
-            self.accent.setCurrentText(saved.get("accent", "system"))
+            self.set_accent(saved.get("accent", "system"))
+            self.glass.setChecked(saved.get("finish") == "glass")
+        card = QWidget()
+        card.setObjectName("options")
+        options = QVBoxLayout(card)
+        options.setContentsMargins(14, 10, 14, 10)
         for item in (self.motion, self.effect, self.sync):
-            layout.addWidget(item)
+            options.addWidget(item)
+        layout.addWidget(card)
         self.advanced = self.read_advanced()
         advanced_button = QPushButton("Window effect controls…")
         advanced_button.clicked.connect(self.edit_advanced)
@@ -116,25 +213,75 @@ class Settings(QMainWindow):
         layout.addWidget(self.status)
         self.apply = QPushButton("Apply settings")
         self.apply.clicked.connect(self.install)
-        layout.addWidget(self.apply)
-        restore = QPushButton("Restore previous settings")
-        restore.clicked.connect(self.restore)
-        layout.addWidget(restore)
+        actions = QHBoxLayout()
+        self.restore_button = QPushButton("Restore previous settings")
+        self.restore_button.clicked.connect(self.restore)
+        actions.addWidget(self.restore_button)
+        actions.addWidget(self.apply)
+        layout.addLayout(actions)
+        body.setStyleSheet("""
+            QWidget#options { border: 1px solid palette(mid); border-radius: 16px; }
+            QPushButton, QComboBox {
+                background: palette(base); border: 1px solid palette(mid);
+                border-radius: 10px; padding: 7px 10px;
+            }
+            PresetBox::drop-down { border: none; width: 28px; }
+            QPushButton:hover, QPushButton:focus, QComboBox:focus { border-color: palette(highlight); }
+            QPushButton:pressed { background: palette(mid); }
+        """)
+        self.apply.setStyleSheet("QPushButton:enabled {background: palette(highlight); color: palette(highlighted-text);}")
+        self.initial = self.values()
+        self.before.toggled.connect(self.update_preview)
+        self.glass.toggled.connect(self.update_preview)
+        self.mode.currentTextChanged.connect(self.update_preview)
         self.radius.currentTextChanged.connect(self.update_preview)
         self.radius.activated.connect(lambda index: self.sync_radius_preset())
         self.accent.currentTextChanged.connect(self.update_preview)
         self.update_preview()
         self.health()
-        self.setCentralWidget(body)
+        scroll = QScrollArea()
+        scroll.setFrameShape(QScrollArea.NoFrame)
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(body)
+        self.setCentralWidget(scroll)
+
+    def set_accent(self, name):
+        if self.accent.findText(name) < 0:
+            self.accent.addItem(name)
+        self.accent.setCurrentText(name)
+
+    def choose_accent(self):
+        color = QColorDialog.getColor(self.preview.accent or self.palette().highlight().color(), self)
+        if color.isValid():
+            self.set_accent(color.name())
+
+    def use_look(self, look):
+        self.before.setChecked(False)
+        self.radius.setCurrentText(look["radius"])
+        self.set_accent(look["accent"])
+        self.glass.setChecked(look["glass"])
+        self.advanced.update(look["advanced"])
+        self.update_preview()
+
+    def reset_defaults(self):
+        self.advanced = json.loads(subprocess.check_output(
+            [sys.executable, ROOT / "scripts/effect-controls.py", "defaults"], text=True))
+        self.use_look(dict(radius="medium", accent="system", glass=False, advanced={}))
+        self.motion.setChecked(False)
+        self.sync.setChecked(False)
+        self.effect.setChecked(False)
+        self.status.setText("Defaults selected. Apply to save. Window settings are optional.")
 
     def refresh_profiles(self):
         self.profile.clear()
         self.profile.addItems(list(self.profiles))
+        if self.profiles:
+            self.profile.setCurrentIndex(0)
 
     def values(self):
         return dict(radius=self.radius.currentText(), accent=self.accent.currentText(),
                     motion=self.motion.isChecked(), effect=self.effect.isChecked(),
-                    sync=self.sync.isChecked(), advanced=self.advanced.copy())
+                    glass=self.glass.isChecked(), sync=self.sync.isChecked(), advanced=self.advanced.copy())
 
     def read_advanced(self):
         result = subprocess.run([sys.executable, str(ROOT / "scripts/effect-controls.py"), "read"],
@@ -241,10 +388,12 @@ class Settings(QMainWindow):
                                       widget.text() if kind == "text" else
                                       widget.currentIndex() if kind == "role" else widget.value())
             self.effect.setChecked(True)
+            self.update_preview()
 
     def sync_radius_preset(self):
-        px = {"small": 12, "medium": 18, "large": 24}[self.radius.currentText()]
+        px = RADII[self.radius.currentText()]
         self.advanced.update(activeRadius=px, inactiveRadius=px)
+        self.update_preview()
 
     def save_profile(self):
         name, ok = QInputDialog.getText(self, "Save profile", "Profile name")
@@ -279,17 +428,28 @@ class Settings(QMainWindow):
 
     def load_profile(self):
         values = self.profiles.get(self.profile.currentText())
-        if values:
-            self.radius.setCurrentText(values["radius"])
-            self.accent.setCurrentText(values["accent"])
-            for key in ("motion", "effect", "sync"):
-                getattr(self, key).setChecked(values.get(key, False))
-            self.advanced = values.get("advanced", self.advanced)
+        if not values:
+            return
+        advanced = values.get("advanced") or {}
+        if advanced:
+            result = subprocess.run([sys.executable, ROOT / "scripts/effect-controls.py",
+                                     "validate", json.dumps(advanced)], capture_output=True, text=True)
+            if result.returncode:
+                self.status.setText(result.stderr.strip())
+                return
+        self.use_look(dict(values, advanced=advanced, glass=values.get("glass", False)))
+        for key in ("motion", "effect", "sync"):
+            getattr(self, key).setChecked(values.get(key, False))
 
     def update_preview(self):
-        self.preview.radius = {"small": 12, "medium": 18, "large": 24}[self.radius.currentText()]
-        self.preview.accent = QColor({"system": "#9985bb", "lavender": "#c4a7e7",
-            "blue": "#64a0eb", "neutral": "#969696"}[self.accent.currentText()])
+        v = self.initial if self.before.isChecked() else self.values()
+        self.preview.mode = self.mode.currentText()
+        self.preview.radius = RADII[v["radius"]]
+        if self.preview.mode == "Window":
+            self.preview.radius = v["advanced"].get("activeRadius", self.preview.radius)
+        self.preview.glass = v["glass"] and self.preview.mode != "Window"
+        color = ACCENTS.get(v["accent"], v["accent"])
+        self.preview.accent = QColor(color) if color else None
         self.preview.update()
 
     def health(self):
@@ -307,6 +467,8 @@ class Settings(QMainWindow):
     def install(self):
         v = self.values()
         args = ["--radius", v["radius"], "--accent", v["accent"]]
+        if v["glass"]:
+            args.append("--glass")
         if v["effect"]:
             args.extend(["--window-settings", json.dumps(v["advanced"])])
         if v["motion"]:
@@ -341,6 +503,8 @@ class Settings(QMainWindow):
             self.status.setText(bytes(self.process.readAllStandardError()).decode(errors="replace") or "Install failed.")
             return
         self.initial_motion = values["motion"]
+        self.initial = values
+        self.before.setChecked(False)
         warning = bytes(self.process.readAllStandardError()).decode(errors="replace").strip()
         try:
             subprocess.run([sys.executable, str(ROOT / "scripts/sync-service.py"),
@@ -356,7 +520,8 @@ class Settings(QMainWindow):
         self.run_script("uninstall.sh", [])
 
 
-app = QApplication(sys.argv)
-window = Settings()
-window.show()
-sys.exit(app.exec())
+if __name__ == "__main__":
+    app = QApplication(sys.argv)
+    window = Settings()
+    window.show()
+    sys.exit(app.exec())
