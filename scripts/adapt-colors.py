@@ -53,6 +53,35 @@ if accent is not None:
 # palette roles, gradients and the one-pixel header/footer dividers.
 from xml.dom import minidom
 
+
+def add_rim(document, tile, name, scale):
+    """Inset the one-pixel rim so KSvg keeps the original tile bounds."""
+    inset = 1 / scale
+    # Coordinates in the 64-unit dialog template, before border scaling.
+    edges = {
+        "top": f"M16 0 H48 V{inset} H16 Z",
+        "bottom": f"M16 64 H48 V{64-inset} H16 Z",
+        "left": f"M0 16 V48 H{inset} V16 Z",
+        "right": f"M64 16 V48 H{64-inset} V16 Z",
+    }
+    if name in edges:
+        curve = edges[name]
+    else:
+        x = 16 if "left" in name else 48
+        y = 16 if "top" in name else 48
+        r = 16 - inset
+        end_x = inset if x == 16 else 64 - inset
+        start_y = inset if y == 16 else 64 - inset
+        sweep = int(x != y)
+        curve = (f"M{x} {2*y-32} A16 16 0 0 {sweep} {2*x-32} {y} "
+                 f"H{end_x} A{r} {r} 0 0 {1-sweep} {x} {start_y} Z")
+    rim = document.createElement("path")
+    rim.setAttribute("class", "ColorScheme-Text")
+    rim.setAttribute("d", curve)
+    rim.setAttribute("style", "fill:currentColor;opacity:0.14")
+    tile.appendChild(rim)
+
+
 factor = {"small": 2, "medium": 3, "large": 4}[sys.argv[2]]
 frames = [*theme.glob("**/dialogs/background.svg*"), *theme.glob("widgets/plasmoidheading.svg*")]
 for path in frames:
@@ -88,6 +117,8 @@ for path in frames:
             name = name.removeprefix(prefix)
         if name not in ("topleft", "topright", "bottomleft", "bottomright", "left", "right", "top", "bottom"):
             continue
+        if is_dialog and not element.getAttribute("id").startswith("mask-"):
+            add_rim(document, element, name, tile_scale)
         sx = tile_scale if "left" in name or "right" in name else 1
         sy = tile_scale if "top" in name or "bottom" in name else 1
         if element.getAttribute("id").startswith(("header-bottom", "footer-top")):

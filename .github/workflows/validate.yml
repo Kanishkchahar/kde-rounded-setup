@@ -7,6 +7,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Validate SVG frames
         run: python3 scripts/check-theme.py --assets-only
+      - name: Check popup presets
+        run: python3 scripts/test-presets.py
       - name: Check shell syntax
         run: for file in install.sh uninstall.sh install-kcm.sh build-effect.sh; do bash -n "$file" || exit 1; done
       - name: Check Python syntax
