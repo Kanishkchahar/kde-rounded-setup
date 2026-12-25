@@ -50,13 +50,16 @@ public:
     }
     QString message() const { return m_message; }
     bool busy() const { return process.state() != QProcess::NotRunning; }
+    QVariantMap readMap(const QString &script, const QStringList &arguments = {}) const
+    {
+        QProcess reader;
+        reader.start(QStringLiteral("python3"), QStringList{QStringLiteral(SETUP_ROOT "/scripts/") + script} + arguments);
+        if (!reader.waitForFinished(5000) || reader.exitCode()) return {};
+        return QJsonDocument::fromJson(reader.readAllStandardOutput()).object().toVariantMap();
+    }
     Q_INVOKABLE QVariantMap savedPreset() const
     {
-        const QString dir = qEnvironmentVariable("XDG_STATE_HOME",
-            QDir::homePath() + QStringLiteral("/.local/state"));
-        QFile file(dir + QStringLiteral("/kde-rounded-setup/preset.json"));
-        if (!file.open(QIODevice::ReadOnly)) return {};
-        return QJsonDocument::fromJson(file.readAll()).object().toVariantMap();
+        return readMap(QStringLiteral("looks.py"), {stateFile(QStringLiteral("preset.json"))});
     }
     Q_INVOKABLE QVariantMap effectSettings() const
     {
@@ -108,9 +111,7 @@ public:
     }
     Q_INVOKABLE QVariantMap profiles() const
     {
-        QFile file(stateFile(QStringLiteral("profiles.json")));
-        if (!file.open(QIODevice::ReadOnly)) return {};
-        return QJsonDocument::fromJson(file.readAll()).object().toVariantMap();
+        return readMap(QStringLiteral("looks.py"), {stateFile(QStringLiteral("profiles.json"))});
     }
     Q_INVOKABLE bool syncActive() const
     {

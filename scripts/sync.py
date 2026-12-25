@@ -7,6 +7,8 @@ import subprocess
 import sys
 import tempfile
 
+from looks import load_file
+
 root = Path(__file__).resolve().parent.parent
 config = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
 data = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share"))
@@ -26,12 +28,16 @@ elif sys.argv[1] == "refresh":
     current = subprocess.check_output(["plasma-apply-desktoptheme", "--list-themes"], text=True, env=dict(os.environ, LC_ALL="C"))
     if not any("Default-Rounded-Popups" in line and "current theme" in line for line in current.splitlines()):
         sys.exit(0)
-    settings = json.loads(preset.read_text())
+    settings = load_file(preset)
+    if not settings:
+        sys.exit("Missing or damaged popup settings. Reapply the theme.")
     with tempfile.TemporaryDirectory() as temp:
         theme = Path(temp) / "theme"
         subprocess.run([sys.executable, str(root / "scripts/stage-theme.py"), str(theme)], check=True)
         subprocess.run([sys.executable, str(root / "scripts/adapt-colors.py"), str(theme),
                         settings["radius"], settings["accent"], settings.get("finish", "solid")], check=True)
+        subprocess.run([sys.executable, root / "scripts/check-theme.py", "--theme", theme,
+                        "--assets-only", "--dialogs-only"], check=True)
         for path in [*theme.glob("**/dialogs/background.svg*"), *theme.glob("**/widgets/tooltip.svg*")]:
             target = dest / path.relative_to(theme)
             target.parent.mkdir(parents=True, exist_ok=True)

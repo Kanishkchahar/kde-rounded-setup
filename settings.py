@@ -7,6 +7,7 @@ import subprocess
 import sys
 
 from scripts.compatibility import status as effect_status
+from scripts.looks import load_file
 
 from PySide6.QtCore import Qt, QProcess, QRectF
 from PySide6.QtGui import QColor, QPainter, QPen
@@ -50,7 +51,7 @@ class Settings(QMainWindow):
         self.setWindowTitle("KDE Rounded Setup")
         self.resize(520, 510)
         self.process = None
-        self.profiles = json.loads(PROFILES.read_text()) if PROFILES.exists() else {}
+        self.profiles = load_file(PROFILES)
         body = QWidget()
         layout = QVBoxLayout(body)
         layout.setContentsMargins(20, 20, 20, 20)
@@ -100,7 +101,7 @@ class Settings(QMainWindow):
         self.initial_motion = self.motion.isChecked()
         preset = STATE / "preset.json"
         if preset.exists():
-            saved = json.loads(preset.read_text())
+            saved = load_file(preset)
             self.radius.setCurrentText(saved.get("radius", "medium"))
             self.accent.setCurrentText(saved.get("accent", "system"))
         for item in (self.motion, self.effect, self.sync):
@@ -254,8 +255,7 @@ class Settings(QMainWindow):
             ) != QMessageBox.Yes:
                 return
             self.profiles[key] = self.values()
-            STATE.mkdir(parents=True, exist_ok=True)
-            PROFILES.write_text(json.dumps(self.profiles, indent=2))
+            self.write_profiles()
             self.refresh_profiles()
             self.profile.setCurrentText(key)
 
@@ -268,9 +268,14 @@ class Settings(QMainWindow):
         ) != QMessageBox.Yes:
             return
         del self.profiles[key]
-        STATE.mkdir(parents=True, exist_ok=True)
-        PROFILES.write_text(json.dumps(self.profiles, indent=2))
+        self.write_profiles()
         self.refresh_profiles()
+
+    def write_profiles(self):
+        STATE.mkdir(parents=True, exist_ok=True)
+        temp = PROFILES.with_suffix(".tmp")
+        temp.write_text(json.dumps(self.profiles, indent=2))
+        temp.replace(PROFILES)
 
     def load_profile(self):
         values = self.profiles.get(self.profile.currentText())
@@ -278,7 +283,7 @@ class Settings(QMainWindow):
             self.radius.setCurrentText(values["radius"])
             self.accent.setCurrentText(values["accent"])
             for key in ("motion", "effect", "sync"):
-                getattr(self, key).setChecked(values[key])
+                getattr(self, key).setChecked(values.get(key, False))
             self.advanced = values.get("advanced", self.advanced)
 
     def update_preview(self):
