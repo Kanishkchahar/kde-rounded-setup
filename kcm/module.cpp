@@ -160,8 +160,7 @@ public:
         if (busy()) return;
         checking = true;
         setMessage(QStringLiteral("Checking theme…"));
-        process.start(QStringLiteral("python3"),
-            {QStringLiteral(SETUP_ROOT) + QStringLiteral("/scripts/check-theme.py")});
+        process.start(QStringLiteral(SETUP_ROOT "/install.sh"), {QStringLiteral("--check")});
         Q_EMIT busyChanged();
     }
 Q_SIGNALS:

@@ -52,6 +52,7 @@ if (( CHECK )); then
   done
   if command -v python3 >/dev/null; then
     python3 "$ROOT/scripts/compatibility.py"
+    python3 "$ROOT/scripts/check-theme.py" || missing=1
   fi
   if python3 -c "import PySide6" >/dev/null 2>&1; then
     echo "Optional: PySide6 available"
@@ -65,6 +66,16 @@ if (( CHECK )); then
         missing=1
       fi
     done
+  fi
+  if (( (WITH_KCM || BUILD_EFFECT) && !missing )); then
+    probe="$(mktemp -d)"
+    trap 'rm -rf -- "$probe"' EXIT
+    if (( WITH_KCM )); then
+      cmake -S "$ROOT/kcm" -B "$probe/kcm" || missing=1
+    fi
+    if (( BUILD_EFFECT )); then
+      cmake -S "$ROOT/vendor/KDE-Rounded-Corners" -B "$probe/effect" || missing=1
+    fi
   fi
   if (( SYNC_COLORS )); then
     if ! command -v systemctl >/dev/null; then

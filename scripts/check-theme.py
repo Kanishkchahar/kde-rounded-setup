@@ -52,7 +52,7 @@ if not args.assets_only:
         if not shutil.which(command):
             errors.append("Missing command: " + command)
     if shutil.which("plasmashell"):
-        version = subprocess.check_output(["plasmashell", "--version"], text=True).strip()
+        version = subprocess.run(["plasmashell", "--version"], capture_output=True, text=True).stdout.strip()
         print(version)
         match = re.search(r"(\d+)\.(\d+)", version)
         if not match or int(match.group(1)) < 6:

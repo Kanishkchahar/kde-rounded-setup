@@ -288,7 +288,7 @@ class Settings(QMainWindow):
 
     def health(self):
         import shutil
-        missing = [x for x in ("plasmashell", "plasma-apply-desktoptheme", "kreadconfig6")
+        missing = [x for x in ("plasmashell", "plasma-apply-desktoptheme", "kreadconfig6", "kwriteconfig6")
                    if not shutil.which(x)]
         details = []
         if not missing:
