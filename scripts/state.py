@@ -50,15 +50,36 @@ elif sys.argv[1] == "restore":
     stamp = str(time.time_ns())
     if saved.get("original_theme") and not original.exists():
         sys.exit("The saved original theme is missing; restore stopped.")
-    if theme.exists():
-        shutil.move(str(theme), str(state / ("removed-theme-" + stamp)))
-    if saved.get("original_theme"):
-        shutil.copytree(original, theme, symlinks=True)
-    subprocess.run(["plasma-apply-desktoptheme", saved["theme"]], check=True)
-    for file, group, key, value in saved["values"]:
+    removed = state / ("removed-theme-" + stamp)
+    # Read all current values before moving the active style.
+    def write(file, group, key, value):
         command = ["kwriteconfig6", "--file", str(config / file), "--group", group, "--key", key]
-        command += ["--delete"] if value is None else [value]
-        subprocess.run(command, check=True)
+        subprocess.run(command + (["--delete"] if value is None else [value]), check=True)
+
+    rollback = []
+    for file, group, key, value in saved["values"]:
+        old = run("kreadconfig6", "--file", str(config / file), "--group", group,
+                  "--key", key, "--default", "__MISSING__")
+        rollback.append((file, group, key, None if old == "__MISSING__" else old))
+    if theme.exists():
+        shutil.move(str(theme), str(removed))
+    attempted = 0
+    try:
+        if saved.get("original_theme"):
+            shutil.copytree(original, theme, symlinks=True)
+        subprocess.run(["plasma-apply-desktoptheme", saved["theme"]], check=True)
+        for attempted, row in enumerate(saved["values"], 1):
+            write(*row)
+    except (OSError, subprocess.CalledProcessError) as error:
+        if theme.exists():
+            shutil.move(str(theme), str(state / ("failed-restore-" + stamp)))
+        if removed.exists():
+            shutil.move(str(removed), str(theme))
+            subprocess.run(["plasma-apply-desktoptheme", theme.name], check=False)
+        for row in reversed(rollback[:attempted]):
+            write(*row)
+        sys.exit(f"Restore failed. The saved settings were retained for retry. {error}")
+    (state / "preset.json").unlink(missing_ok=True)
     record.rename(state / ("restored-" + stamp + ".json"))
     if original.exists():
         shutil.move(str(original), str(state / ("original-theme-" + stamp)))
