@@ -2,6 +2,7 @@
 set -euo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 EFFECT=0
+WINDOW_SETTINGS=''
 MOTION=0
 RADIUS=medium
 ACCENT=system
@@ -16,6 +17,7 @@ Usage: ./install.sh [options]
   --accent system|lavender|blue|neutral   Popup accent
   --minimal-motion                       Set KDE animation speed to 0.75x
   --normal-motion                        Set KDE animation speed to 1.0x
+  --window-settings JSON                 Validate and apply advanced window settings
   --effect                               Write KWin rounding settings
   --with-kcm                             Build and install the System Settings module
   --build-effect                         Build the bundled KWin effect (does not install it)
@@ -26,6 +28,7 @@ EOF
 }
 while (( $# )); do
   case "$1" in
+    --window-settings) WINDOW_SETTINGS="${2:?Missing window settings}"; EFFECT=1; shift ;;
     --effect) EFFECT=1 ;;
     --minimal-motion) MOTION=1 ;;
     --normal-motion) MOTION=2 ;;
@@ -106,6 +109,13 @@ if (( WITH_KCM || BUILD_EFFECT )); then
     command -v "$cmd" >/dev/null || { echo "Missing build dependency: $cmd" >&2; exit 1; }
   done
 fi
+if (( EFFECT )); then
+  case "$RADIUS" in small) SIZE=12 ;; medium) SIZE=18 ;; large) SIZE=24 ;; esac
+  if [[ -z "$WINDOW_SETTINGS" ]]; then
+    WINDOW_SETTINGS="{\"activeRadius\":$SIZE,\"inactiveRadius\":$SIZE}"
+  fi
+  python3 "$ROOT/scripts/effect-controls.py" validate "$WINDOW_SETTINGS"
+fi
 # Build optional components before changing the active desktop theme.
 if (( BUILD_EFFECT )); then
   "$ROOT/build-effect.sh"
@@ -167,11 +177,7 @@ fi
 python3 "$ROOT/scripts/sync.py" record "$RADIUS" "$ACCENT"
 if (( EFFECT )); then
   command -v kwriteconfig6 >/dev/null
-  kwriteconfig6 --file "$CONFIG/kwinrc" --group Plugins --key kwin4_effect_shapecornersEnabled true
-  case "$RADIUS" in small) SIZE=12 ;; medium) SIZE=18 ;; large) SIZE=24 ;; esac
-  kwriteconfig6 --file "$CONFIG/kwinrc" --group Round-Corners --key Size "$SIZE"
-  kwriteconfig6 --file "$CONFIG/kwinrc" --group Round-Corners --key InactiveCornerRadius "$SIZE"
-  echo "Effect settings saved. Install the matching KWin effect and enable it in Desktop Effects."
+  python3 "$ROOT/scripts/effect-controls.py" apply "$WINDOW_SETTINGS"
 fi
 if (( MOTION )); then
   if [[ -f "$CONFIG/kdeglobals" ]]; then

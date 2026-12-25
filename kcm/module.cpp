@@ -22,34 +22,28 @@ public:
         connect(&process, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
             if (checking) {
                 checking = false;
-                setMessage(QString::fromUtf8(code == 0 ? process.readAllStandardOutput()
-                                                       : process.readAllStandardError()).trimmed());
-                Q_EMIT busyChanged();
-                return;
-            }
-            if (code == 0 && status == QProcess::NormalExit && effectPending) {
-                effectPending = false;
-                process.start(QStringLiteral("python3"), {QStringLiteral(SETUP_ROOT) + QStringLiteral("/scripts/effect-controls.py"),
-                    QStringLiteral("apply"), QString::fromUtf8(QJsonDocument::fromVariant(effectValues).toJson(QJsonDocument::Compact))});
+                const auto output = process.readAllStandardOutput() + process.readAllStandardError();
+                setMessage(QString::fromUtf8(output).trimmed());
                 Q_EMIT busyChanged();
                 return;
             }
             if (code == 0 && status == QProcess::NormalExit && syncPending) {
                 syncPending = false;
+                warning = QString::fromUtf8(process.readAllStandardError()).trimmed();
                 process.start(QStringLiteral("python3"), {QStringLiteral(SETUP_ROOT) + QStringLiteral("/scripts/sync-service.py"),
                     syncEnabled ? QStringLiteral("enable") : QStringLiteral("disable")});
                 Q_EMIT busyChanged();
                 return;
             }
             syncPending = false;
-            effectPending = false;
             setMessage(code == 0 && status == QProcess::NormalExit
-                ? QStringLiteral("Settings applied.")
+                ? (warning.isEmpty() ? QStringLiteral("Settings applied.") : warning)
                 : QString::fromUtf8(process.readAllStandardError()).trimmed());
             if (m_message.isEmpty()) setMessage(QStringLiteral("Operation failed."));
             Q_EMIT busyChanged();
         });
         connect(&process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError) {
+            checking = syncPending = false;
             setMessage(process.errorString());
             Q_EMIT busyChanged();
         });
@@ -108,8 +102,8 @@ public:
 
         syncPending = true;
         syncEnabled = sync;
-        effectPending = effect;
-        effectValues = advanced;
+        if (effect) args << QStringLiteral("--window-settings")
+                         << QString::fromUtf8(QJsonDocument::fromVariant(advanced).toJson(QJsonDocument::Compact));
         start(QStringLiteral("/install.sh"), args);
     }
     Q_INVOKABLE QVariantMap profiles() const
@@ -176,6 +170,7 @@ private:
     void setMessage(const QString &value) { m_message = value; Q_EMIT messageChanged(); }
     void start(const QString &script, const QStringList &args)
     {
+        warning.clear();
         setMessage(QStringLiteral("Working…"));
         process.start(QStringLiteral(SETUP_ROOT) + script, args);
         Q_EMIT busyChanged();
@@ -183,8 +178,7 @@ private:
     QProcess process;
     QString m_message;
     bool syncPending = false;
-    bool effectPending = false;
-    QVariantMap effectValues;
+    QString warning;
     bool syncEnabled = false;
     bool checking = false;
 };

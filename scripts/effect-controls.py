@@ -118,14 +118,47 @@ elif sys.argv[1] == "read":
         for name in COLOR_NAMES:
             values[name] = color_hex(values[name])
         print(json.dumps(values))
-elif sys.argv[1] == "apply":
+elif sys.argv[1] in ("apply", "validate"):
     values = json.loads(sys.argv[2])
+    if not isinstance(values, dict) or not values or values.keys() - FIELDS.keys():
+        sys.exit("Expected supported window settings")
+    changes = []
+    for name, (key, default) in FIELDS.items():
+        if name not in values:
+            continue
+        value = values[name]
+        if type(default) is int and type(value) is not int:
+            sys.exit("Expected an integer: " + name)
+        if type(default) is float and type(value) not in (float, int):
+            sys.exit("Expected a number: " + name)
+        if name in ("inclusions", "exclusions"):
+            if not isinstance(value, str) or any(c in value for c in "\r\n\0"):
+                sys.exit("Invalid window classes: " + name)
+        elif name in COLOR_NAMES:
+            if not isinstance(value, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", value):
+                sys.exit("Invalid color: " + name)
+            value = ",".join(str(int(value[i:i+2], 16)) for i in (1, 3, 5))
+        elif name in EXTRA_BY_NAME and not isinstance(default, bool):
+            maximum = EXTRA_BY_NAME[name]["maximum"]
+            if not isinstance(value, (int, float)) or not 0 <= value <= maximum:
+                sys.exit("Invalid value: " + name)
+        elif isinstance(default, bool):
+            if not isinstance(value, bool):
+                sys.exit("Invalid boolean: " + name)
+            value = str(value).lower()
+        else:
+            limits = {"activeRadius": 100, "inactiveRadius": 100, "squircleness": 1, "duration": 2000,
+                      "outline": 20, "inactiveOutline": 20, "shadow": 200, "inactiveShadow": 200}
+            if not isinstance(value, (float, int)) or not 0 <= value <= limits[name]:
+                sys.exit("Invalid value: " + name)
+        changes.append((key, value))
+    if sys.argv[1] == "validate":
+        sys.exit(0)
     # Extend the original restore record before changing additional keys.
     if state.exists():
         saved = json.loads(state.read_text())
     else:
-        state.parent.mkdir(parents=True, exist_ok=True)
-        saved = {"theme": "default", "values": []}
+        sys.exit("Install the theme before changing window settings.")
     existing = {tuple(row[:3]) for row in saved["values"]}
     plugin = ("kwinrc", "Plugins", "kwin4_effect_shapecornersEnabled")
     if plugin not in existing:
@@ -147,30 +180,7 @@ elif sys.argv[1] == "apply":
     temporary = state.with_suffix(".tmp")
     temporary.write_text(json.dumps(saved, indent=2))
     temporary.replace(state)
-    for name, (key, default) in FIELDS.items():
-        if name not in values:
-            continue
-        value = values[name]
-        if name in ("inclusions", "exclusions"):
-            if not isinstance(value, str) or "\n" in value:
-                sys.exit("Invalid window classes: " + name)
-        elif name in COLOR_NAMES:
-            if not isinstance(value, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", value):
-                sys.exit("Invalid color: " + name)
-            value = ",".join(str(int(value[i:i+2], 16)) for i in (1, 3, 5))
-        elif name in EXTRA_BY_NAME and not isinstance(default, bool):
-            maximum = EXTRA_BY_NAME[name]["maximum"]
-            if not isinstance(value, (int, float)) or not 0 <= value <= maximum:
-                sys.exit("Invalid value: " + name)
-        elif isinstance(default, bool):
-            if not isinstance(value, bool):
-                sys.exit("Invalid boolean: " + name)
-            value = str(value).lower()
-        else:
-            limits = {"activeRadius": 100, "inactiveRadius": 100, "squircleness": 1, "duration": 2000,
-                      "outline": 20, "inactiveOutline": 20, "shadow": 200, "inactiveShadow": 200}
-            if not isinstance(value, (float, int)) or not 0 <= value <= limits[name]:
-                sys.exit("Invalid value: " + name)
+    for key, value in changes:
         subprocess.run(["kwriteconfig6", "--file", str(config / "kwinrc"),
                         "--group", "Round-Corners", "--key", key, str(value)], check=True)
     subprocess.run(["kwriteconfig6", "--file", str(config / "kwinrc"),

@@ -301,6 +301,8 @@ class Settings(QMainWindow):
     def install(self):
         v = self.values()
         args = ["--radius", v["radius"], "--accent", v["accent"]]
+        if v["effect"]:
+            args.extend(["--window-settings", json.dumps(v["advanced"])])
         if v["motion"]:
             args.append("--minimal-motion")
         elif self.initial_motion:
@@ -317,19 +319,12 @@ class Settings(QMainWindow):
         if code:
             self.status.setText(bytes(self.process.readAllStandardError()).decode(errors="replace") or "Install failed.")
             return
-        try:
-            self.initial_motion = values["motion"]
-            if values["effect"]:
-                advanced = values["advanced"].copy()
-                subprocess.run([sys.executable, str(ROOT / "scripts/effect-controls.py"),
-                                "apply", json.dumps(advanced)], check=True, capture_output=True)
-        except subprocess.CalledProcessError as error:
-            self.status.setText("Window effect settings failed: " + error.stderr.decode(errors="replace"))
-            return
+        self.initial_motion = values["motion"]
+        warning = bytes(self.process.readAllStandardError()).decode(errors="replace").strip()
         try:
             subprocess.run([sys.executable, str(ROOT / "scripts/sync-service.py"),
                             "enable" if values["sync"] else "disable"], check=True, capture_output=True)
-            self.status.setText("Settings applied.")
+            self.status.setText(warning or "Settings applied.")
         except subprocess.CalledProcessError:
             self.status.setText("Settings applied. Color sync service could not be changed.")
 
