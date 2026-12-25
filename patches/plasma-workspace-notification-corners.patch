@@ -1,0 +1,239 @@
+--- a/applets/notifications/NotificationPopup.qml
++++ b/applets/notifications/NotificationPopup.qml
+@@ -6,6 +6,8 @@
+
+ import QtQuick
+ import QtQuick.Layouts
++import Qt5Compat.GraphicalEffects
++import org.kde.ksvg as KSvg
+
+ import org.kde.kquickcontrolsaddons as KQuickAddons
+ import org.kde.kirigami as Kirigami
+@@ -118,107 +120,127 @@
+             onTriggered: notificationItem.modelInterface.defaultActionInvoked()
+         }
+
+-        DraggableDelegate {
+-            anchors {
+-                fill: parent
+-                topMargin: notificationPopup.modelInterface.closable || notificationPopup.modelInterface.dismissable || notificationPopup.modelInterface.configurable ? -notificationPopup.topPadding : 0
+-            }
+-            leftPadding: 0
+-            rightPadding: 0
+-            hoverEnabled: true
+-            draggable: notificationItem.modelInterface.notificationType != NotificationManager.Notifications.JobType
+-            onDismissRequested: NotificationsApplet.Globals.popupNotificationsModel.close(NotificationsApplet.Globals.popupNotificationsModel.index(notificationItem.modelInterface.index, 0))
+-
+-            TapHandler {
+-                id: tapHandler
+-                acceptedButtons: {
+-                    let buttons = Qt.MiddleButton;
+-                    if (notificationPopup.modelInterface.hasDefaultAction) {
+-                        buttons |= Qt.LeftButton;
+-                    }
+-                    return buttons;
+-                }
+-                onTapped: (_eventPoint, button) => {
+-                    if (button === Qt.MiddleButton) {
+-                        if (notificationItem.modelInterface.closable) {
+-                            notificationItem.modelInterface.closeClicked();
+-                        }
+-                    } else if (notificationPopup.modelInterface.hasDefaultAction) {
+-                        notificationItem.modelInterface.defaultActionInvoked();
+-                    }
+-                }
+-            }
+-
+-            LayoutMirroring.enabled: Application.layoutDirection === Qt.RightToLeft
+-            LayoutMirroring.childrenInherit: true
+-
+-            Timer {
+-                id: timer
+-                interval: notificationPopup.effectiveTimeout
+-                running: {
+-                    if (!notificationPopup.visible) {
+-                        return false;
+-                    }
+-                    if (focusListener.containsMouse) {
+-                        return false;
+-                    }
+-                    if (interval <= 0) {
+-                        return false;
+-                    }
+-                    if (notificationItem.dragging || notificationItem.menuOpen || activateDefaultActionDropArea.containsAcceptableDrag) {
+-                        return false;
+-                    }
+-                    if (notificationItem.modelInterface.replying
+-                            && (notificationPopup.active || notificationItem.modelInterface.hasPendingReply)) {
+-                        return false;
+-                    }
+-                    return true;
+-                }
+-                onTriggered: {
+-                    if (notificationPopup.dismissTimeout) {
+-                        notificationPopup.modelInterface.dismissClicked();
+-                    } else {
+-                        notificationPopup.expired();
+-                    }
+-                }
+-            }
+-
+-            NumberAnimation {
+-                target: notificationItem.modelInterface
+-                property: "remainingTime"
+-                from: timer.interval
+-                to: 0
+-                duration: timer.interval
+-                running: timer.running && Kirigami.Units.longDuration > 1 && notificationPopup.showPopupTimeout
+-            }
+-
+-            contentItem: Delegates.DelegatePopup {
+-                id: notificationItem
+-
+-                Layout.preferredHeight: implicitHeight // Why is this necessary?
+-
+-                modelInterface {
+-                    maximumLineCount: 8
+-                    bodyCursorShape: modelInterface.hasDefaultAction ? Qt.PointingHandCursor : 0
+-
+-                    popupLeftPadding: notificationPopup.leftPadding
+-                    popupTopPadding: notificationPopup.topPadding
+-                    popupRightPadding: notificationPopup.rightPadding
+-                    popupBottomPadding: notificationPopup.bottomPadding
+-
+-                    // When notification is updated, restart hide timer
+-                    onTimeChanged: {
+-                        if (timer.running) {
+-                            timer.restart();
+-                        }
+-                    }
+-                    timeout: timer.running ? timer.interval : 0
+-
+-                    closable: true
+-
+-                    onBodyClicked: {
+-                        if (modelInterface.hasDefaultAction) {
++        // Clip the complete visual content, including full-bleed thumbnails,
++        // to the same theme mask used by the window background and blur region.
++        Item {
++            x: -notificationPopup.leftPadding
++            y: -notificationPopup.topPadding
++            width: notificationPopup.width
++            height: notificationPopup.height
++            layer.enabled: true
++            layer.effect: OpacityMask {
++                maskSource: KSvg.FrameSvgItem {
++                    width: notificationPopup.width
++                    height: notificationPopup.height
++                    imagePath: "dialogs/background"
++                    prefix: "mask"
++                }
++            }
++            DraggableDelegate {
++                anchors {
++                    fill: parent
++                    leftMargin: notificationPopup.leftPadding
++                    rightMargin: notificationPopup.rightPadding
++                    bottomMargin: notificationPopup.bottomPadding
++                    topMargin: notificationPopup.modelInterface.closable || notificationPopup.modelInterface.dismissable || notificationPopup.modelInterface.configurable ? 0 : notificationPopup.topPadding
++                }
++                leftPadding: 0
++                rightPadding: 0
++                hoverEnabled: true
++                draggable: notificationItem.modelInterface.notificationType != NotificationManager.Notifications.JobType
++                onDismissRequested: NotificationsApplet.Globals.popupNotificationsModel.close(NotificationsApplet.Globals.popupNotificationsModel.index(notificationItem.modelInterface.index, 0))
++
++                TapHandler {
++                    id: tapHandler
++                    acceptedButtons: {
++                        let buttons = Qt.MiddleButton;
++                        if (notificationPopup.modelInterface.hasDefaultAction) {
++                            buttons |= Qt.LeftButton;
++                        }
++                        return buttons;
++                    }
++                    onTapped: (_eventPoint, button) => {
++                        if (button === Qt.MiddleButton) {
++                            if (notificationItem.modelInterface.closable) {
++                                notificationItem.modelInterface.closeClicked();
++                            }
++                        } else if (notificationPopup.modelInterface.hasDefaultAction) {
+                             notificationItem.modelInterface.defaultActionInvoked();
++                        }
++                    }
++                }
++
++                LayoutMirroring.enabled: Application.layoutDirection === Qt.RightToLeft
++                LayoutMirroring.childrenInherit: true
++
++                Timer {
++                    id: timer
++                    interval: notificationPopup.effectiveTimeout
++                    running: {
++                        if (!notificationPopup.visible) {
++                            return false;
++                        }
++                        if (focusListener.containsMouse) {
++                            return false;
++                        }
++                        if (interval <= 0) {
++                            return false;
++                        }
++                        if (notificationItem.dragging || notificationItem.menuOpen || activateDefaultActionDropArea.containsAcceptableDrag) {
++                            return false;
++                        }
++                        if (notificationItem.modelInterface.replying
++                                && (notificationPopup.active || notificationItem.modelInterface.hasPendingReply)) {
++                            return false;
++                        }
++                        return true;
++                    }
++                    onTriggered: {
++                        if (notificationPopup.dismissTimeout) {
++                            notificationPopup.modelInterface.dismissClicked();
++                        } else {
++                            notificationPopup.expired();
++                        }
++                    }
++                }
++
++                NumberAnimation {
++                    target: notificationItem.modelInterface
++                    property: "remainingTime"
++                    from: timer.interval
++                    to: 0
++                    duration: timer.interval
++                    running: timer.running && Kirigami.Units.longDuration > 1 && notificationPopup.showPopupTimeout
++                }
++
++                contentItem: Delegates.DelegatePopup {
++                    id: notificationItem
++
++                    Layout.preferredHeight: implicitHeight // Why is this necessary?
++
++                    modelInterface {
++                        maximumLineCount: 8
++                        bodyCursorShape: modelInterface.hasDefaultAction ? Qt.PointingHandCursor : 0
++
++                        popupLeftPadding: notificationPopup.leftPadding
++                        popupTopPadding: notificationPopup.topPadding
++                        popupRightPadding: notificationPopup.rightPadding
++                        popupBottomPadding: notificationPopup.bottomPadding
++
++                        // When notification is updated, restart hide timer
++                        onTimeChanged: {
++                            if (timer.running) {
++                                timer.restart();
++                            }
++                        }
++                        timeout: timer.running ? timer.interval : 0
++
++                        closable: true
++
++                        onBodyClicked: {
++                            if (modelInterface.hasDefaultAction) {
++                                notificationItem.modelInterface.defaultActionInvoked();
++                            }
+                         }
+                     }
+                 }

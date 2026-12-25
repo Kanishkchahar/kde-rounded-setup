@@ -133,6 +133,36 @@ For large corners and a custom accent, quote the hex color so the shell passes i
 
 </details>
 
+### Notification corners
+
+Plasma 6.8 embeds notification QML inside its applet plugin. Theme SVGs alone
+cannot clip full-bleed image previews.
+The optional notification patch clips every popup's content to the theme mask.
+It covers text, image, action, critical and job notification layouts; critical
+notifications retain their existing urgency indicator and timeout behavior.
+
+Use an **unmodified Plasma workspace source tree matching your installed version**:
+
+```bash
+./build-notifications.sh /path/to/plasma-workspace --user
+```
+
+This builds only the notification applet against installed libraries and installs
+it under `~/.local/lib/qt6/plugins`. It requires ECM, Plasma Wayland Protocols,
+Qt and KDE development packages. `CMAKE_PREFIX_PATH` can point to local build
+dependencies. The patch is validated against Plasma 6.8.4. Rebuild after Plasma
+updates. Restart Plasma Shell or log out and back in to load it.
+
+To remove the override and return to the distribution applet:
+
+```bash
+python3 scripts/user-notifications.py --remove
+```
+
+Restart Plasma Shell again after removal. To check a built applet with PySide6
+and GPU access, run `scripts/test-notifications.py /path/to/applet.so VARIANT`
+for `image`, `text`, `actions`, `critical`, and `job`.
+
 ### Other settings interfaces
 
 - **Standalone window** — Run `./settings.py` with PySide6 installed. Switch between **Popup**, **Window** and **Notification** and toggle **Show before**. The preview slider leaves desktop audio unchanged.
