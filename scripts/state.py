@@ -30,6 +30,8 @@ if sys.argv[1] == "save":
             shutil.copytree(theme, original, symlinks=True)
         saved = {"theme": previous, "values": [], "original_theme": original.exists()}
     keys = set()
+    if "glass" in sys.argv[2:]:
+        keys.add(("kwinrc", "Plugins", "blurEnabled"))
     if "native" in sys.argv[2:]:
         keys.update(("kwinrc", "Round-Corners", key) for key in json.loads(sys.argv[3]))
     if "effect" in sys.argv[2:]:
@@ -82,6 +84,9 @@ elif sys.argv[1] == "restore":
             write(*row)
         sys.exit(f"Restore failed. The saved settings were retained for retry. {error}")
     (state / "preset.json").unlink(missing_ok=True)
+    if shutil.which("qdbus6"):
+        subprocess.run(["qdbus6", "org.kde.KWin", "/KWin", "org.kde.KWin.reconfigure"],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
     record.rename(state / ("restored-" + stamp + ".json"))
     if original.exists():
         shutil.move(str(original), str(state / ("original-theme-" + stamp)))

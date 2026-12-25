@@ -103,7 +103,7 @@ if [[ ! "$VERSION" =~ ([0-9]+)\.([0-9]+) ]] || (( BASH_REMATCH[1] < 6 )); then
   echo "This theme requires Plasma 6 or newer. Detected: $VERSION" >&2
   exit 1
 fi
-if (( EFFECT || MOTION )); then
+if (( EFFECT || MOTION )) || [[ "$FINISH" == glass ]]; then
   command -v kwriteconfig6 >/dev/null || { echo "Missing kwriteconfig6" >&2; exit 1; }
   command -v kreadconfig6 >/dev/null
 fi
@@ -132,6 +132,7 @@ fi
 SAVE_OPTIONS=()
 if (( EFFECT )); then SAVE_OPTIONS+=(effect); fi
 if (( MOTION )); then SAVE_OPTIONS+=(motion); fi
+if [[ "$FINISH" == glass ]]; then SAVE_OPTIONS+=(glass); fi
 python3 "$ROOT/scripts/state.py" save "${SAVE_OPTIONS[@]}"
 DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
 CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"
@@ -181,6 +182,15 @@ if ! plasma-apply-desktoptheme Default-Rounded-Popups; then
   exit 1
 fi
 python3 "$ROOT/scripts/sync.py" record "$RADIUS" "$ACCENT" "$FINISH"
+if [[ "$FINISH" == glass ]]; then
+  kwriteconfig6 --file "$CONFIG/kwinrc" --group Plugins --key blurEnabled true
+  if command -v qdbus6 >/dev/null; then
+    qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1 || \
+      echo "Blur enabled in settings; KWin could not reload it in this session." >&2
+  else
+    echo "Blur enabled in settings; start a new session to load it."
+  fi
+fi
 if (( EFFECT )); then
   command -v kwriteconfig6 >/dev/null
   python3 "$ROOT/scripts/effect-controls.py" apply "$WINDOW_SETTINGS"

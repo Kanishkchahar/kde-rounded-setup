@@ -69,6 +69,8 @@ END""")
     shutil.copytree(ROOT / "plasma" / dest.name, styles / "default")
     size_key = ["--file", home / "CONFIG/kwinrc", "--group", "Round-Corners", "--key", "Size"]
     run("kwriteconfig6", *size_key, "17")
+    blur_key = ["--file", home / "CONFIG/kwinrc", "--group", "Plugins", "--key", "blurEnabled"]
+    run("kwriteconfig6", *blur_key, "false")
     assert "Rounded Corners running" in run("./install.sh", "--check")
     invalid = json.dumps(dict(activeRadius=37, inactiveRadius=999))
     run("./install.sh", "--window-settings", invalid, fail=True)
@@ -87,6 +89,9 @@ END""")
                 "--minimal-motion", "--glass")
             assert run("kreadconfig6", *size_key) == str(pixels)
         assert b"opacity:0.84" in gzip.decompress((dest / "dialogs/background.svgz").read_bytes())
+        assert run("kreadconfig6", *blur_key) == "true"
+        assert ["kwinrc", "Plugins", "blurEnabled", "false"] in json.loads(
+            (state / "settings.json").read_text())["values"]
         assert b"opacity:0.84" not in gzip.decompress((dest / "opaque/dialogs/background.svgz").read_bytes())
         assert b"#23a970" in gzip.decompress((dest / "widgets/tabbar.svgz").read_bytes())
         assert b"mask-topleft" in gzip.decompress((dest / "widgets/tooltip.svgz").read_bytes())
@@ -113,6 +118,7 @@ END""")
     os.environ["FAIL"] = ""
     run("./uninstall.sh")
     assert run("kreadconfig6", *size_key) == "17"
+    assert run("kreadconfig6", *blur_key) == "false"
     assert not dest.exists() and not (state / "settings.json").exists()
     for filename in ("profiles.json", "preset.json"):
         file = state / filename

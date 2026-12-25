@@ -100,7 +100,7 @@ KDE needs `~/.local/lib/qt6/plugins` on its plugin search path. The [optional Sy
 | Glass | 24 px | System | 200 ms |
 | Extra Rounded | 24 px | System | 200 ms |
 
-**Glass** uses 84% opacity where supported. Blur depends on your compositor. Solid and opaque variants stay opaque. **Extra Rounded** uses the same radius with a stronger squircle shape and solid popup backgrounds.
+**Glass** uses 84% opacity where supported and enables KWin blur, saving your previous blur setting for restoration. Blur requires compositor support. Solid and opaque variants stay opaque. **Extra Rounded** uses the same radius with a stronger squircle shape and solid popup backgrounds.
 
 The **system** accent follows KDE’s palette. Custom colors apply to supported Plasma highlight, hover and focus elements. Live shadows and curves depend on KWin.
 
