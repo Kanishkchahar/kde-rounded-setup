@@ -44,6 +44,14 @@ vec4 gradientColor(vec4 c1, vec4 c2, float angleDeg, vec2 coord0)
     return mix(c1, c2, clamp(t, 0.0, 1.0));
 }
 
+// Window textures and shadows are premultiplied; configured colors are straight
+// RGBA. Source-over keeps translucent windows translucent and avoids squaring
+// the outer outline alpha when it is composited onto a shadow.
+vec4 overlayColor(vec4 background, vec4 color)
+{
+    return vec4(color.rgb * color.a, color.a) + background * (1.0 - color.a);
+}
+
 /*
  *  \brief This function is used to choose the pixel color based on its distance to the center input.
  *  \param coord0: The XY point
@@ -75,7 +83,7 @@ vec4 shapeCorner(vec2 coord0, vec4 tex, vec2 start, float angle, vec4 coord_shad
              is_within(coord0, secondOutlineStart, start));
 
     if (hasOuterOutline()) {
-        vec4 outerOutlineOverlay = mix(coord_shadowColor, outerOutlineColor, outerOutlineColor.a);
+        vec4 outerOutlineOverlay = overlayColor(coord_shadowColor, outerOutlineColor);
         if (distance_from_center > radius + outerOutlineThickness - 0.5) {
             // antialiasing for the outer outline to shadow
             float antialiasing = clamp(distance_from_center - radius - outerOutlineThickness + 0.5, 0.0, 1.0);
@@ -85,11 +93,11 @@ vec4 shapeCorner(vec2 coord0, vec4 tex, vec2 start, float angle, vec4 coord_shad
             float antialiasing = clamp(distance_from_center - radius + 0.5, 0.0, 1.0);
             if (hasPrimaryOutline()) {
                 // if the primary outline is present
-                vec4 outlineOverlay = vec4(mix(tex.rgb, outlineColor.rgb, outlineColor.a), 1.0);
+                vec4 outlineOverlay = overlayColor(tex, outlineColor);
                 return mix(outlineOverlay, outerOutlineOverlay, antialiasing);
             } else if (hasSecondOutline()) {
                 // if the second outline is present
-                vec4 secondOutlineOverlay = vec4(mix(tex.rgb, secondOutlineColor.rgb, secondOutlineColor.a), 1.0);
+                vec4 secondOutlineOverlay = overlayColor(tex, secondOutlineColor);
                 return mix(secondOutlineOverlay, outerOutlineOverlay, antialiasing);
             } else {
                 // if the no other outline is not present
@@ -102,11 +110,11 @@ vec4 shapeCorner(vec2 coord0, vec4 tex, vec2 start, float angle, vec4 coord_shad
             float antialiasing = clamp(distance_from_center - radius + 0.5, 0.0, 1.0);
             if (hasPrimaryOutline()) {
                 // if the primary outline is present
-                vec4 outlineOverlay = vec4(mix(tex.rgb, outlineColor.rgb, outlineColor.a), 1.0);
+                vec4 outlineOverlay = overlayColor(tex, outlineColor);
                 return mix(outlineOverlay, coord_shadowColor, antialiasing);
             } else if (hasSecondOutline()) {
                 // if the second outline is present
-                vec4 secondOutlineOverlay = vec4(mix(tex.rgb, secondOutlineColor.rgb, secondOutlineColor.a), 1.0);
+                vec4 secondOutlineOverlay = overlayColor(tex, secondOutlineColor);
                 return mix(secondOutlineOverlay, coord_shadowColor, antialiasing);
             } else {
                 // if the no other outline is not present
@@ -116,7 +124,7 @@ vec4 shapeCorner(vec2 coord0, vec4 tex, vec2 start, float angle, vec4 coord_shad
     }
 
     if (hasPrimaryOutline()) {
-        vec4 outlineOverlay = vec4(mix(tex.rgb, outlineColor.rgb, outlineColor.a), 1.0);
+        vec4 outlineOverlay = overlayColor(tex, outlineColor);
 
         if (outlineThickness >= radius && is_within(coord0, outlineStart, start)) {
             // when the outline is bigger than the roundness radius
@@ -127,7 +135,7 @@ vec4 shapeCorner(vec2 coord0, vec4 tex, vec2 start, float angle, vec4 coord_shad
             // from the window to the outline
             float antialiasing = clamp(distance_from_center - radius + outlineThickness + 0.5, 0.0, 1.0);
             if (hasSecondOutline()) {
-                vec4 secondOutlineOverlay = vec4(mix(tex.rgb, secondOutlineColor.rgb, secondOutlineColor.a), 1.0);
+                vec4 secondOutlineOverlay = overlayColor(tex, secondOutlineColor);
                 return mix(secondOutlineOverlay, outlineOverlay, antialiasing);
             } else {
                 return mix(tex, outlineOverlay, antialiasing);
@@ -136,7 +144,7 @@ vec4 shapeCorner(vec2 coord0, vec4 tex, vec2 start, float angle, vec4 coord_shad
     }
 
     if (hasSecondOutline()) {
-        vec4 secondOutlineOverlay = vec4(mix(tex.rgb, secondOutlineColor.rgb, secondOutlineColor.a), 1.0);
+        vec4 secondOutlineOverlay = overlayColor(tex, secondOutlineColor);
 
         if (outlineThickness + secondOutlineThickness >= radius && is_within(coord0, secondOutlineStart, start)) {
             // when the outline is bigger than the roundness radius

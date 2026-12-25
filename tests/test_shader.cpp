@@ -1,0 +1,121 @@
+// Render the production corner shader on a surfaceless EGL context.
+#include <EGL/egl.h>
+#include <EGL/eglext.h>
+#include <GLES2/gl2.h>
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+
+void require(bool ok, const std::string &message)
+{
+    if (!ok) throw std::runtime_error(message);
+}
+
+std::string source(const std::filesystem::path &path)
+{
+    std::ifstream file(path);
+    require(file.good(), "Missing shader: " + path.string());
+    std::string result, line;
+    while (std::getline(file, line)) {
+        if (line.starts_with("#include \"")) {
+            const auto end = line.find('"', 10);
+            result += source(path.parent_path() / line.substr(10, end - 10));
+        } else result += line + '\n';
+    }
+    return result;
+}
+
+GLuint compile(GLenum type, const std::string &text)
+{
+    GLuint shader = glCreateShader(type);
+    const char *data = text.c_str();
+    glShaderSource(shader, 1, &data, nullptr);
+    glCompileShader(shader);
+    GLint ok;
+    glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
+    char log[4096]{};
+    glGetShaderInfoLog(shader, sizeof(log), nullptr, log);
+    require(ok, log);
+    return shader;
+}
+
+int main(int argc, char **argv) try
+{
+    require(argc == 2, "Pass the production shader directory");
+    auto getDisplay = reinterpret_cast<PFNEGLGETPLATFORMDISPLAYEXTPROC>(eglGetProcAddress("eglGetPlatformDisplayEXT"));
+    require(getDisplay, "Surfaceless EGL unavailable");
+    EGLDisplay display = getDisplay(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, nullptr);
+    require(eglInitialize(display, nullptr, nullptr), "EGL initialization failed");
+    const EGLint attributes[] = {EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT,
+        EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8, EGL_NONE};
+    EGLConfig config;
+    EGLint count;
+    require(eglChooseConfig(display, attributes, &config, 1, &count) && count, "No RGBA EGL config");
+    const EGLint surfaceAttributes[] = {EGL_WIDTH, 1, EGL_HEIGHT, 1, EGL_NONE};
+    EGLSurface surface = eglCreatePbufferSurface(display, config, surfaceAttributes);
+    const EGLint contextAttributes[] = {EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE};
+    eglBindAPI(EGL_OPENGL_ES_API);
+    EGLContext context = eglCreateContext(display, config, EGL_NO_CONTEXT, contextAttributes);
+    require(eglMakeCurrent(display, surface, surface, context), "EGL context failed");
+    GLuint program = glCreateProgram();
+    glAttachShader(program, compile(GL_VERTEX_SHADER,
+        "attribute vec2 position; void main(){gl_Position=vec4(position,0.0,1.0);}"));
+    glAttachShader(program, compile(GL_FRAGMENT_SHADER,
+        "precision highp float;\n" + source(std::filesystem::path(argv[1]) / "shapecorners.glsl") +
+        "\nuniform vec4 testTex; uniform vec4 testShadow; uniform vec2 testPoint;\n"
+        "void main(){gl_FragColor=shapeCorner(testPoint,testTex,vec2(0.0),0.0,testShadow);}"));
+    glLinkProgram(program);
+    GLint linked;
+    glGetProgramiv(program, GL_LINK_STATUS, &linked);
+    require(linked, "Shader link failed");
+    glUseProgram(program);
+    const GLfloat triangle[] = {-1, -1, 3, -1, -1, 3};
+    GLint position = glGetAttribLocation(program, "position");
+    glEnableVertexAttribArray(position);
+    glVertexAttribPointer(position, 2, GL_FLOAT, GL_FALSE, 0, triangle);
+    auto uniform = [&](const char *name) { return glGetUniformLocation(program, name); };
+    glUniform2f(uniform("windowSize"), 100, 100);
+    glUniform2f(uniform("windowTopLeft"), 10, 10);
+    glUniform2f(uniform("testPoint"), 1, 0);
+    glUniform4f(uniform("testTex"), .1F, .05F, .025F, .25F);
+    auto checkPixel = [&](float r, float g, float b, float a) {
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        unsigned char pixel[4]{};
+        glReadPixels(0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel);
+        const float expected[] = {r, g, b, a};
+        for (int i = 0; i < 4; ++i) {
+            require(std::abs(pixel[i] - std::round(expected[i] * 255)) <= 2,
+                    "Shader channel " + std::to_string(i) + ": got " + std::to_string(pixel[i]) +
+                    ", expected " + std::to_string(std::round(expected[i] * 255)));
+        }
+        require(glGetError() == GL_NO_ERROR, "OpenGL error");
+    };
+    for (const std::string layer : {"outline", "secondOutline"}) {
+        glUniform1f(uniform((layer + "Thickness").c_str()), 2);
+        glUniform4f(uniform((layer + "Color1").c_str()), 1, 0, 0, .5F);
+        glUniform4f(uniform((layer + "Color2").c_str()), 1, 0, 0, .5F);
+        checkPixel(.55F, .025F, .0125F, .625F);
+        glUniform4f(uniform("testTex"), .4F, .2F, .1F, 1);
+        checkPixel(.7F, .1F, .05F, 1);
+        glUniform4f(uniform("testTex"), .1F, .05F, .025F, .25F);
+        glUniform1f(uniform((layer + "Thickness").c_str()), 0);
+    }
+    glUniform2f(uniform("testPoint"), -1, 0);
+    glUniform1f(uniform("outerOutlineThickness"), 2);
+    glUniform4f(uniform("outerOutlineColor1"), 1, 0, 0, .5F);
+    glUniform4f(uniform("outerOutlineColor2"), 1, 0, 0, .5F);
+    glUniform4f(uniform("testShadow"), .05F, .05F, .05F, .1F);
+    checkPixel(.525F, .025F, .025F, .55F);
+    eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+    eglDestroyContext(display, context);
+    eglDestroySurface(display, surface);
+    eglTerminate(display);
+    std::cout << "Rendered primary, secondary and outer outline alpha tests passed\n";
+} catch (const std::exception &error) {
+    std::cerr << error.what() << '\n';
+    return 1;
+}

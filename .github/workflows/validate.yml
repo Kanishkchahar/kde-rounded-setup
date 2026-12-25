@@ -13,6 +13,12 @@ jobs:
         run: |
           c++ -std=c++20 -Wall -Wextra -Werror -Ivendor/KDE-Rounded-Corners/src tests/test_transition.cpp -o /tmp/test-transition
           /tmp/test-transition
+      - name: Install offscreen renderer dependencies
+        run: sudo apt-get update && sudo apt-get install -y libegl1-mesa-dev libgles2-mesa-dev
+      - name: Test rendered outline transparency
+        run: |
+          c++ -std=c++20 -Wall -Wextra -Werror tests/test_shader.cpp -o /tmp/test-shader $(pkg-config --cflags --libs egl glesv2)
+          LIBGL_ALWAYS_SOFTWARE=1 /tmp/test-shader vendor/KDE-Rounded-Corners/src/shaders
       - name: Test installation and recovery
         run: python3 scripts/test-install.py
       - name: Check shell syntax
