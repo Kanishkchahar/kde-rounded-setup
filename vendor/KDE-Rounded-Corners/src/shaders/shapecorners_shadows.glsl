@@ -28,12 +28,14 @@ vec4 getShadowByDistance(vec2 coord0, vec2 center)
         distance_from_center = distance(coord0, center);
     }
 
-    float percent = 1.0 - distance_from_center / shadowSize;
-    percent       = clamp(percent, 0.0, 1.0);
-    percent       = parametricBlend(percent);
-    if (percent < 0.0) {
-        return vec4(0.0, 0.0, 0.0, 0.0);
+    if (shadowSize <= 0.0) {
+        return vec4(0.0);
     }
+    // A broad ambient falloff with a narrower contact shadow at the edge.
+    float t = distance_from_center / shadowSize;
+    float ambient = parametricBlend(clamp(1.0 - t, 0.0, 1.0));
+    float contact = parametricBlend(clamp(1.0 - t * 1.5, 0.0, 1.0));
+    float percent = mix(ambient, contact, 0.28);
     return vec4(shadowColor.rgb * shadowColor.a * percent, shadowColor.a * percent);
 }
 
