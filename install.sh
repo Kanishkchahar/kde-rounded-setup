@@ -14,7 +14,7 @@ usage() {
   cat <<'EOF'
 Usage: ./install.sh [options]
   --radius small|medium|large            Popup corner size
-  --accent system|lavender|blue|neutral   Popup accent
+  --accent system|lavender|blue|neutral|#RRGGBB
   --minimal-motion                       Set KDE animation speed to 0.75x
   --normal-motion                        Set KDE animation speed to 1.0x
   --window-settings JSON                 Validate and apply advanced window settings
@@ -44,7 +44,10 @@ while (( $# )); do
   shift
 done
 case "$RADIUS" in small|medium|large) ;; *) echo "Invalid radius" >&2; exit 2 ;; esac
-case "$ACCENT" in system|lavender|blue|neutral) ;; *) echo "Invalid accent" >&2; exit 2 ;; esac
+if [[ ! "$ACCENT" =~ ^(system|lavender|blue|neutral|#[[:xdigit:]]{6})$ ]]; then
+  echo "Invalid accent" >&2
+  exit 2
+fi
 if (( CHECK )); then
   missing=0
   for cmd in plasmashell plasma-apply-desktoptheme python3 kreadconfig6 kwriteconfig6; do

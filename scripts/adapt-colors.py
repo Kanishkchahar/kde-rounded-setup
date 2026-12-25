@@ -1,5 +1,6 @@
 """Scale popup SVGs and optionally apply a named accent preset."""
 import gzip
+import re
 from pathlib import Path
 import sys
 import xml.etree.ElementTree as ET
@@ -14,6 +15,8 @@ def hex_color(rgb):
 accent_preset = sys.argv[3]
 accent = {"lavender": (196, 167, 231), "blue": (100, 160, 235),
           "neutral": (150, 150, 150)}.get(accent_preset)
+if re.fullmatch(r"#[0-9a-fA-F]{6}", accent_preset):
+    accent = bytes.fromhex(accent_preset[1:])
 ET.register_namespace("xlink", "http://www.w3.org/1999/xlink")
 ET.register_namespace("", "http://www.w3.org/2000/svg")
 # Keep KDE's ColorScheme-Highlight roles intact in the default "system" mode.
