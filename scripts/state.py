@@ -32,7 +32,7 @@ if sys.argv[1] == "save":
     keys = set()
     if "effect" in sys.argv[2:]:
         keys.update(("kwinrc", "Round-Corners", key) for key in ("Size", "InactiveCornerRadius"))
-        keys.add(("kwinrc", "Plugins", "shapecornersEnabled"))
+        keys.add(("kwinrc", "Plugins", "kwin4_effect_shapecornersEnabled"))
     if "motion" in sys.argv[2:]:
         keys.add(("kdeglobals", "KDE", "AnimationDurationFactor"))
     existing = {tuple(row[:3]) for row in saved["values"]}

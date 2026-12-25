@@ -127,7 +127,7 @@ elif sys.argv[1] == "apply":
         state.parent.mkdir(parents=True, exist_ok=True)
         saved = {"theme": "default", "values": []}
     existing = {tuple(row[:3]) for row in saved["values"]}
-    plugin = ("kwinrc", "Plugins", "shapecornersEnabled")
+    plugin = ("kwinrc", "Plugins", "kwin4_effect_shapecornersEnabled")
     if plugin not in existing:
         result = subprocess.run(["kreadconfig6", "--file", str(config / "kwinrc"),
                                  "--group", plugin[1], "--key", plugin[2],
@@ -174,7 +174,7 @@ elif sys.argv[1] == "apply":
         subprocess.run(["kwriteconfig6", "--file", str(config / "kwinrc"),
                         "--group", "Round-Corners", "--key", key, str(value)], check=True)
     subprocess.run(["kwriteconfig6", "--file", str(config / "kwinrc"),
-                    "--group", "Plugins", "--key", "shapecornersEnabled", "true"], check=True)
+                    "--group", "Plugins", "--key", "kwin4_effect_shapecornersEnabled", "true"], check=True)
     if shutil.which("qdbus6"):
         load_result = subprocess.run(["qdbus6", "org.kde.KWin", "/Effects",
                         "org.kde.kwin.Effects.loadEffect", "kwin4_effect_shapecorners"],
@@ -182,7 +182,7 @@ elif sys.argv[1] == "apply":
         reconf_result = subprocess.run(["qdbus6", "org.kde.KWin", "/Effects",
                         "org.kde.kwin.Effects.reconfigureEffect", "kwin4_effect_shapecorners"],
                        capture_output=True, text=True)
-        if load_result.returncode != 0 and reconf_result.returncode != 0:
+        if reconf_result.returncode != 0 or reconf_result.stdout.strip() == "false":
             print("Warning: KWin settings were saved, but kwin4_effect_shapecorners could not be loaded or reconfigured.", file=sys.stderr)
 else:
     sys.exit("Use read or apply JSON")

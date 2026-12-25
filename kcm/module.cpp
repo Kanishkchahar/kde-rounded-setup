@@ -83,8 +83,13 @@ public:
         QProcess reader;
         reader.start(QStringLiteral("kreadconfig6"), {QStringLiteral("--file"), QStringLiteral("kwinrc"),
             QStringLiteral("--group"), QStringLiteral("Plugins"), QStringLiteral("--key"),
-            QStringLiteral("shapecornersEnabled"), QStringLiteral("--default"), QStringLiteral("false")});
-        return reader.waitForFinished(3000) && reader.readAllStandardOutput().trimmed() == "true";
+            QStringLiteral("kwin4_effect_shapecornersEnabled"), QStringLiteral("--default"), QStringLiteral("auto")});
+        if (!reader.waitForFinished(3000)) return false;
+        const auto enabled = reader.readAllStandardOutput().trimmed();
+        if (enabled != "auto") return enabled == "true";
+        reader.start(QStringLiteral("qdbus6"), {QStringLiteral("org.kde.KWin"), QStringLiteral("/Effects"),
+                     QStringLiteral("org.kde.kwin.Effects.loadedEffects")});
+        return reader.waitForFinished(3000) && reader.readAllStandardOutput().contains("kwin4_effect_shapecorners");
     }
     Q_INVOKABLE bool subtleMotion() const
     {

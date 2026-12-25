@@ -6,6 +6,8 @@ from pathlib import Path
 import subprocess
 import sys
 
+from scripts.compatibility import status as effect_status
+
 from PySide6.QtCore import Qt, QProcess, QRectF
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import (QApplication, QCheckBox, QColorDialog, QComboBox, QFormLayout,
@@ -81,13 +83,15 @@ class Settings(QMainWindow):
         layout.addLayout(row)
         self.motion = QCheckBox("Subtle motion")
         self.effect = QCheckBox("Write KWin rounding settings")
+        self.kwin_status = effect_status()
         try:
             motion = subprocess.run(["kreadconfig6", "--file", "kdeglobals", "--group", "KDE",
                 "--key", "AnimationDurationFactor", "--default", "1"], capture_output=True, text=True)
             self.motion.setChecked(motion.stdout.strip() == "0.75")
             enabled = subprocess.run(["kreadconfig6", "--file", "kwinrc", "--group", "Plugins",
-                "--key", "shapecornersEnabled", "--default", "false"], capture_output=True, text=True)
-            self.effect.setChecked(enabled.stdout.strip() == "true")
+                "--key", "kwin4_effect_shapecornersEnabled", "--default", "auto"], capture_output=True, text=True)
+            self.effect.setChecked(enabled.stdout.strip() == "true" or (
+                enabled.stdout.strip() == "auto" and self.kwin_status.endswith("running")))
         except FileNotFoundError:
             pass
         self.sync = QCheckBox("Automatically sync KDE colors")
@@ -290,12 +294,7 @@ class Settings(QMainWindow):
         if not missing:
             version = subprocess.run(["plasmashell", "--version"], capture_output=True, text=True)
             details.append(version.stdout.strip() or "Plasma version unknown")
-        if shutil.which("qdbus6"):
-            effect = subprocess.run(["qdbus6", "org.kde.KWin", "/Effects",
-                "org.kde.kwin.Effects.isEffectSupported", "shapecorners"],
-                capture_output=True, text=True)
-            details.append("ShapeCorners supported" if effect.stdout.strip() == "true"
-                           else "ShapeCorners unavailable or unsupported")
+        details.append(self.kwin_status)
         self.status.setText("Missing: " + ", ".join(missing) if missing else " · ".join(details))
         self.apply.setEnabled(not missing)
 

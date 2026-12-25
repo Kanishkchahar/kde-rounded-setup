@@ -50,12 +50,8 @@ if (( CHECK )); then
   for cmd in cmake c++ systemctl qdbus6; do
     if command -v "$cmd" >/dev/null; then echo "Optional: $cmd available"; else echo "Optional: $cmd missing"; fi
   done
-  if command -v qdbus6 >/dev/null; then
-    if [[ "$(qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.isEffectSupported shapecorners 2>/dev/null)" == "true" ]]; then
-      echo "Optional: ShapeCorners KWin effect supported"
-    else
-      echo "Optional: ShapeCorners KWin effect unavailable or unsupported"
-    fi
+  if command -v python3 >/dev/null; then
+    python3 "$ROOT/scripts/compatibility.py"
   fi
   if python3 -c "import PySide6" >/dev/null 2>&1; then
     echo "Optional: PySide6 available"
@@ -160,7 +156,7 @@ fi
 python3 "$ROOT/scripts/sync.py" record "$RADIUS" "$ACCENT"
 if (( EFFECT )); then
   command -v kwriteconfig6 >/dev/null
-  kwriteconfig6 --file "$CONFIG/kwinrc" --group Plugins --key shapecornersEnabled true
+  kwriteconfig6 --file "$CONFIG/kwinrc" --group Plugins --key kwin4_effect_shapecornersEnabled true
   case "$RADIUS" in small) SIZE=12 ;; medium) SIZE=18 ;; large) SIZE=20 ;; esac
   kwriteconfig6 --file "$CONFIG/kwinrc" --group Round-Corners --key Size "$SIZE"
   kwriteconfig6 --file "$CONFIG/kwinrc" --group Round-Corners --key InactiveCornerRadius "$SIZE"
