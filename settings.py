@@ -241,7 +241,7 @@ class Settings(QMainWindow):
             self.effect.setChecked(True)
 
     def sync_radius_preset(self):
-        px = {"small": 12, "medium": 18, "large": 20}[self.radius.currentText()]
+        px = {"small": 12, "medium": 18, "large": 24}[self.radius.currentText()]
         self.advanced.update(activeRadius=px, inactiveRadius=px)
 
     def save_profile(self):
@@ -281,7 +281,7 @@ class Settings(QMainWindow):
             self.advanced = values.get("advanced", self.advanced)
 
     def update_preview(self):
-        self.preview.radius = {"small": 12, "medium": 18, "large": 20}[self.radius.currentText()]
+        self.preview.radius = {"small": 12, "medium": 18, "large": 24}[self.radius.currentText()]
         self.preview.accent = QColor({"system": "#9985bb", "lavender": "#c4a7e7",
             "blue": "#64a0eb", "neutral": "#969696"}[self.accent.currentText()])
         self.preview.update()

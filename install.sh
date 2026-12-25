@@ -168,7 +168,7 @@ python3 "$ROOT/scripts/sync.py" record "$RADIUS" "$ACCENT"
 if (( EFFECT )); then
   command -v kwriteconfig6 >/dev/null
   kwriteconfig6 --file "$CONFIG/kwinrc" --group Plugins --key kwin4_effect_shapecornersEnabled true
-  case "$RADIUS" in small) SIZE=12 ;; medium) SIZE=18 ;; large) SIZE=20 ;; esac
+  case "$RADIUS" in small) SIZE=12 ;; medium) SIZE=18 ;; large) SIZE=24 ;; esac
   kwriteconfig6 --file "$CONFIG/kwinrc" --group Round-Corners --key Size "$SIZE"
   kwriteconfig6 --file "$CONFIG/kwinrc" --group Round-Corners --key InactiveCornerRadius "$SIZE"
   echo "Effect settings saved. Install the matching KWin effect and enable it in Desktop Effects."

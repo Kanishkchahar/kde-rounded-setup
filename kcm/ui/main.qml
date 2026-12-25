@@ -62,7 +62,7 @@ KCM.SimpleKCM {
             id: preview
             Layout.fillWidth: true
             Layout.preferredHeight: 90
-            radius: [12, 18, 20][radiusBox.currentIndex]
+            radius: [12, 18, 24][radiusBox.currentIndex]
             color: Kirigami.Theme.backgroundColor
             border.color: Kirigami.Theme.disabledTextColor
             Rectangle {
@@ -77,7 +77,7 @@ KCM.SimpleKCM {
             model: ["small", "medium", "large"]
             currentIndex: 1
             onActivated: {
-                const px = [12, 18, 20][currentIndex]
+                const px = [12, 18, 24][currentIndex]
                 activeRadius.value = px
                 inactiveRadius.value = px
             }

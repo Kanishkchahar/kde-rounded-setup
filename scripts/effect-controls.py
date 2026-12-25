@@ -13,7 +13,7 @@ state = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "
 # UI names, KConfig keys, and upstream defaults.
 FIELDS = {
     "activeRadius": ("Size", 18),
-    "inactiveRadius": ("InactiveCornerRadius", 20),
+    "inactiveRadius": ("InactiveCornerRadius", 18),
     "squircle": ("UseSquircleShape", True),
     "squircleness": ("Squircleness", 0.55),
     "duration": ("AnimationDuration", 250),
