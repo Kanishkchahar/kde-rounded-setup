@@ -16,6 +16,8 @@ ROOT = Path(__file__).resolve().parents[1]
 def run(*args, fail=False):
     result = subprocess.run(args, cwd=ROOT, capture_output=True, text=True)
     assert bool(result.returncode) == fail, (args, result.stdout, result.stderr)
+    if not fail:
+        assert "KWin could not load it" not in result.stderr, result.stderr
     return result.stdout.strip()
 
 
@@ -33,8 +35,12 @@ with tempfile.TemporaryDirectory(prefix="rounded test ") as tmp:
     os.environ.update(HOME=tmp, PATH=tmp + ":" + os.environ["PATH"], QT_QPA_PLATFORM="offscreen",
                       DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent", XDG_DATA_DIRS=tmp)
     fake("systemctl", "exit 1")
-    fake("qdbus6", """case "$3" in
+    fake("qdbus6", """echo "$*" >> "$XDG_CACHE_HOME/dbus-calls"
+    case "$3" in
         *.loadedEffects) echo kwin4_effect_shapecorners ;;
+        *.isEffectLoaded) echo "${TEST_BLUR_LOADED:-true}" ;;
+        *.loadEffect) [ "$4" = blur ] && echo true ;;
+        *.reconfigure) exit 0 ;;
         *) exit 1 ;;
     esac""")
     fake("plasmashell", "echo plasmashell 6.8")
@@ -80,6 +86,14 @@ END""")
     assert not dest.exists() and not state.exists()
     for look in LOOKS.values():
         run(sys.executable, "scripts/effect-controls.py", "validate", json.dumps(look["advanced"]))
+    calls = home / "CACHE/dbus-calls"
+    os.environ["TEST_BLUR_LOADED"] = "false"
+    run("./install.sh", "--glass")
+    assert "org.kde.kwin.Effects.loadEffect blur" in calls.read_text()
+    del os.environ["TEST_BLUR_LOADED"]
+    calls.write_text("")
+    run("./install.sh", "--glass")
+    assert "org.kde.kwin.Effects.loadEffect blur" not in calls.read_text()
     if "--mock-config" not in sys.argv:
         advanced = json.loads(run(sys.executable, "scripts/effect-controls.py", "read"))
         advanced.update(LOOKS["Glass"]["advanced"], includePopups=True)

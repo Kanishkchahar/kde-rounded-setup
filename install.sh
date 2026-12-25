@@ -187,7 +187,8 @@ if [[ "$FINISH" == glass ]]; then
   if command -v qdbus6 >/dev/null; then
     qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1 || \
       echo "Blur enabled in settings; KWin could not reload it in this session." >&2
-    if [[ "$(qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect blur 2>/dev/null || true)" != true ]]; then
+    if [[ "$(qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.isEffectLoaded blur 2>/dev/null || true)" != true ]] &&
+       [[ "$(qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect blur 2>/dev/null || true)" != true ]]; then
       echo "Blur enabled in settings, but KWin could not load it; check compositor support." >&2
     fi
   else
