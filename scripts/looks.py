@@ -9,6 +9,29 @@ ACCENTS = {"system": None, "lavender": "#c4a7e7", "blue": "#64a0eb", "neutral": 
 RADII = {"small": 12, "medium": 18, "large": 24}
 
 
+def look(size, accent, strength, duration, shadow, glass=False):
+    radius = RADII[size]
+    advanced = dict(activeRadius=radius, inactiveRadius=radius, duration=duration,
+                    squircle=True, squircleness=strength, nativeShadows=False,
+                    shadow=shadow, inactiveShadow=shadow-10, activeShadowAlpha=100,
+                    inactiveShadowAlpha=58, outline=1, inactiveOutline=1)
+    for side, alpha in (("active", 44), ("inactive", 25)):
+        advanced.update({side+"PrimaryAlpha": alpha, side+"PrimaryPalette": True,
+                         side+"PrimaryRole": 0, side+"PrimaryCustom": False,
+                         side+"PrimaryGradient": False, side+"SecondWidth": 0,
+                         side+"OuterWidth": 0, side+"ShadowColor": "#000000",
+                         side+"ShadowCustom": True, side+"ShadowPalette": False})
+    return dict(radius=size, accent=accent, glass=glass, advanced=advanced)
+
+
+LOOKS = {
+    "Minimal": look("small", "neutral", 0.25, 180, 42),
+    "Glass": look("large", "system", 0.55, 200, 68, True),
+    "Soft": look("medium", "lavender", 0.65, 220, 60),
+    "Extra Rounded": look("large", "system", 0.8, 200, 62),
+}
+
+
 def valid_preset(value):
     if not isinstance(value, dict) or value.get("radius") not in tuple(RADII):
         return False
@@ -46,4 +69,4 @@ def load_file(path):
 
 
 if __name__ == "__main__":
-    print(json.dumps(load_file(Path(sys.argv[1]))))
+    print(json.dumps(LOOKS if len(sys.argv) == 1 else load_file(Path(sys.argv[1]))))

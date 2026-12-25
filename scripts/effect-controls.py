@@ -111,9 +111,10 @@ def read(key, default):
 
 if sys.argv[1] == "fields":
     print(json.dumps(EXTRA))
-elif sys.argv[1] == "read":
-    if not shutil.which("kreadconfig6"):
-        print(json.dumps({name: default for name, (_, default) in FIELDS.items()}))
+elif sys.argv[1] in ("read", "defaults"):
+    if sys.argv[1] == "defaults" or not shutil.which("kreadconfig6"):
+        print(json.dumps({name: color_hex(default) if name in COLOR_NAMES else default
+                          for name, (_, default) in FIELDS.items()}))
     else:
         values = {name: read(key, default) for name, (key, default) in FIELDS.items()}
         for name in COLOR_NAMES:
