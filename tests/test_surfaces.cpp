@@ -1,0 +1,108 @@
+#include "SurfacePage.h"
+#include <QApplication>
+#include <QTemporaryDir>
+#include <QDir>
+#include <QFile>
+#include <QPushButton>
+#include <QLabel>
+#include <QJsonDocument>
+#include <QElapsedTimer>
+#include <QThread>
+#include <QProcess>
+#include <QDebug>
+#include <QMessageBox>
+#include <QTimer>
+using namespace Qt::StringLiterals;
+void write(const QString &path,const QByteArray &bytes) {QFile f(path);if(!f.open(QIODevice::WriteOnly))qFatal("Cannot write fixture");f.write(bytes);}
+QByteArray read(const QString &path) {QFile f(path);if(!f.open(QIODevice::ReadOnly))return {};return f.readAll();}
+int main(int argc,char **argv)
+{
+    QTemporaryDir home;
+    for(const char *name:{"HOME","XDG_CONFIG_HOME","XDG_STATE_HOME","XDG_DATA_HOME","XDG_CACHE_HOME"})qputenv(name,home.path().toUtf8());
+    qputenv("PATH",QByteArray(home.path().toUtf8()+":"+qgetenv("PATH")));qputenv("QT_QPA_PLATFORM","offscreen");qputenv("DBUS_SESSION_BUS_ADDRESS","unix:path=/nonexistent");
+    QApplication app(argc,argv);
+    if(qEnvironmentVariableIsSet("ROUNDED_TEST_DARK")) {
+        QPalette p;p.setColor(QPalette::Window,QColor("#23232b"));p.setColor(QPalette::WindowText,QColor("#eeeeef"));p.setColor(QPalette::Base,QColor("#292932"));p.setColor(QPalette::AlternateBase,QColor("#30303b"));p.setColor(QPalette::Text,QColor("#eeeeef"));p.setColor(QPalette::Button,QColor("#30303b"));p.setColor(QPalette::ButtonText,QColor("#eeeeef"));p.setColor(QPalette::Mid,QColor("#5c5968"));p.setColor(QPalette::Highlight,QColor("#b49cdd"));p.setColor(QPalette::HighlightedText,QColor("#21182e"));app.setPalette(p);
+    }
+    const auto state=home.path()+u"/kde-rounded-setup/"_s;QDir().mkpath(state);
+    write(state+u"settings.json"_s,R"({"theme":"default","values":[]})");
+    write(state+u"user-notifications.json"_s,R"({"separateStyle":true})");
+    write(state+u"preset.json"_s,R"({"radius":"large","accent":"system","finish":"glass","transparency":16})");
+    const auto theme=home.path()+u"/plasma/desktoptheme/Default-Rounded-Popups/"_s;
+    QDir().mkpath(theme+u"dialogs"_s);
+    QFile::copy(QString::fromUtf8(ROUNDED_SETUP_ROOT)+u"/plasma/Default-Rounded-Popups/dialogs/background.svgz"_s,theme+u"dialogs/background.svgz"_s);
+    const auto command=home.path()+u"/plasma-apply-desktoptheme"_s;
+    write(command,"#!/bin/sh\necho ' * Default-Rounded-Popups (current theme for this Plasma session)'\n");QFile::setPermissions(command,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner);
+    const auto dbus=home.path()+u"/qdbus6"_s;
+    write(dbus,"#!/bin/sh\necho true\n");QFile::setPermissions(dbus,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner);
+    QJsonObject windows{{u"activeRadius"_s,24},{u"inactiveRadius"_s,24},{u"squircle"_s,true},{u"squircleness"_s,0.55},{u"nativeShadows"_s,true},{u"shadow"_s,0},{u"inactiveShadow"_s,0},{u"includePopups"_s,false},{u"outline"_s,0}};
+    ShapeCorners::SurfacePage page;page.reload(windows);page.resize(900,800);page.show();app.processEvents();
+    auto button=[&](const QString &name){auto *b=page.findChild<QPushButton *>(name);if(!b)qFatal("Missing button");return b;};
+    auto click=[&](const QString &name){button(name)->click();app.processEvents();};
+    auto finish=[&]{QElapsedTimer timer;timer.start();while(page.busy() && timer.elapsed()<15000){app.processEvents();QThread::msleep(5);}app.processEvents();return !page.busy();};
+    if(page.changed() || button(u"surfaceApply"_s)->isEnabled())return 1;
+    click(u"surfaceCorner1"_s);if(!page.changed())return 2;
+    auto *preview=page.findChild<QWidget *>(u"surfacePreview"_s);page.grab();
+    if(preview->property("effectiveRadius").toDouble()!=12)return 3;
+    click(u"surfaceCompare0"_s);page.grab();if(preview->property("effectiveRadius").toDouble()!=24)return 4;
+    click(u"surfaceTab1"_s);click(u"surfaceFinish0"_s);click(u"surfaceCorner0"_s);
+    const auto popupBefore=read(theme+u"dialogs/background.svgz"_s);
+    click(u"surfaceApply"_s);if(!finish())return 5;
+    if(read(theme+u"dialogs/background.svgz"_s)!=popupBefore)return 6;
+    if(!page.changed() || button(u"surfaceApply"_s)->isEnabled())return 7; // Window draft survives.
+    const auto notification=read(theme+u"dialogs/rounded-notification.svgz"_s);if(notification.isEmpty())return 8;
+    click(u"surfaceTab2"_s);click(u"surfaceCorner1"_s);click(u"surfaceApply"_s);if(!finish())return 9;
+    if(read(theme+u"dialogs/rounded-notification.svgz"_s)!=notification)return 10;
+    click(u"surfaceTab0"_s);click(u"surfaceApply"_s);if(!finish() || page.changed())return 11;
+    if(read(theme+u"dialogs/rounded-notification.svgz"_s)!=notification)return 12;
+    if(!read(home.path()+u"/kwinrc"_s).contains("Size=12"))return 13;
+    click(u"surfaceCorner2"_s);click(u"surfaceReset"_s);if(page.changed())return 14;
+    // Failed activation must retain the draft and restore the previous files and settings.
+    click(u"surfaceTab1"_s);click(u"surfaceCorner2"_s);
+    const auto record=read(state+u"surfaces.json"_s);
+    write(command,"#!/bin/sh\nif [ \"$1\" = --list-themes ]; then echo ' * Default-Rounded-Popups (current theme for this Plasma session)'; else exit 1; fi\n");
+    click(u"surfaceApply"_s);if(!finish() || !page.changed())return 15;
+    if(read(state+u"surfaces.json"_s)!=record || read(theme+u"dialogs/rounded-notification.svgz"_s)!=notification)return 16;
+    click(u"surfaceReset"_s);
+    click(u"surfaceTab0"_s);
+    click(u"surfaceCorner3"_s);
+    if (!button(u"surfaceCorner3"_s)->isChecked() || !page.changed()) return 20;
+    click(u"surfaceReset"_s);
+    if (button(u"surfaceCorner3"_s)->isChecked()) return 21;
+    click(u"surfaceCorner3"_s);
+    click(u"surfaceTab2"_s);
+    if (button(u"surfaceCorner3"_s)->isVisible()) return 22;
+    const auto popup = read(theme+u"dialogs/background.svgz"_s);
+    click(u"surfaceTab0"_s);
+    click(u"surfaceApply"_s);
+    if (!finish() || page.changed()) return 23;
+    const auto config = read(home.path()+u"/kwinrc"_s);
+    for (const auto *entry : {"Size=24", "InactiveCornerRadius=24", "UseSquircleShape=false",
+                              "OutlineThickness=1", "InactiveOutlineThickness=1",
+                              "ActiveOutlineAlpha=36", "InactiveOutlineAlpha=36",
+                              "MarkWindowsTranslucent=true"})
+        if (!config.contains(entry)) return 24;
+    if (read(theme+u"dialogs/background.svgz"_s)!=popup ||
+        read(theme+u"dialogs/rounded-notification.svgz"_s)!=notification) return 25;
+    QProcess reader;
+    reader.start(u"python3"_s, {QString::fromUtf8(ROUNDED_SETUP_ROOT)+u"/scripts/effect-controls.py"_s, u"read"_s});
+    if (!reader.waitForFinished() || reader.exitCode() != 0) return 26;
+    page.reload(QJsonDocument::fromJson(reader.readAllStandardOutput()).object());
+    if (!button(u"surfaceCorner3"_s)->isChecked() || page.changed()) return 27;
+    if(argc>1){
+        page.grab().save(QString::fromLocal8Bit(argv[1])+u"-launcher.png"_s);
+        page.resize(760, 700);
+        page.grab().save(QString::fromLocal8Bit(argv[1])+u"-launcher-compact.png"_s);
+        page.resize(900, 800);
+        for(int i=0;i<3;++i){click(u"surfaceTab"_s+QString::number(i));page.defaults();if(i==1){click(u"surfaceCorner1"_s);click(u"surfaceFinish0"_s);}app.processEvents();page.grab().save(QString::fromLocal8Bit(argv[1])+QString::number(i)+u".png"_s);}
+        page.resize(760,700);page.grab().save(QString::fromLocal8Bit(argv[1])+u"-compact.png"_s);
+    }
+    windows[u"activeRadius"_s]=29;page.reload(windows);click(u"surfaceTab0"_s);
+    if(page.changed() || button(u"surfaceCorner2"_s)->isChecked())return 17;
+    click(u"surfaceCorner1"_s);
+    QTimer::singleShot(0,[&]{if(auto *dialog=qobject_cast<QMessageBox *>(app.activeModalWidget()))dialog->button(QMessageBox::Cancel)->click();});
+    page.close();if(!page.isVisible() || !page.changed())return 18;
+    QTimer::singleShot(0,[&]{if(auto *dialog=qobject_cast<QMessageBox *>(app.activeModalWidget()))dialog->button(QMessageBox::Discard)->click();});
+    page.close();if(page.isVisible() || page.changed())return 19;
+    qInfo()<<"Category previews, draft isolation, scoped Apply, rollback, reset and custom-value preservation passed";
+}

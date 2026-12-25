@@ -4,7 +4,11 @@
 #include <QVariantAnimation>
 #include <QWidget>
 
+class QPainterPath;
+
 namespace ShapeCorners {
+QPainterPath previewCornerPath(QRectF box, double radius, double squircleBlend);
+
 // A local illustration only: never changes KWin or desktop configuration.
 class Preview final : public QWidget {
 public:

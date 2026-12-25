@@ -87,7 +87,7 @@ def add_rim(document, tile, name, scale):
     tile.appendChild(rim)
 
 
-factor = {"small": 2, "medium": 3, "large": 4}[sys.argv[2]]
+factor = {"small": 2, "medium": 3, "large": 4, "square": 2}[sys.argv[2]]
 frames = [*theme.glob("**/dialogs/background.svg*"), *theme.glob("**/widgets/tooltip.svg*"), *theme.glob("widgets/plasmoidheading.svg*")]
 for path in frames:
     if path.suffix not in (".svg", ".svgz"):
@@ -136,3 +136,20 @@ for path in frames:
         element.setAttribute("transform", f"scale({sx} {sy}) {transform}".strip())
     output = document.toxml(encoding="utf-8")
     path.write_bytes(gzip.compress(output) if compressed else output)
+
+# Keep frame margins usable while replacing only the curved corner geometry.
+if sys.argv[2] == "square":
+    for path in frames:
+        if path.suffix not in (".svg", ".svgz") or path.stem == "plasmoidheading":
+            continue
+        compressed = path.suffix == ".svgz"
+        frame = ET.fromstring(gzip.decompress(path.read_bytes()) if compressed else path.read_bytes())
+        for element in frame:
+            name = element.get("id", "").removeprefix("mask-")
+            if name not in ("topleft", "topright", "bottomleft", "bottomright"):
+                continue
+            for child in list(element): element.remove(child)
+            ET.SubElement(element, "{http://www.w3.org/2000/svg}rect", x="0" if "left" in name else "48",
+                          y="0" if "top" in name else "48", width="16", height="16")
+        result = ET.tostring(frame)
+        path.write_bytes(gzip.compress(result) if compressed else result)

@@ -18,6 +18,17 @@ dest = data / "plasma/desktoptheme/Default-Rounded-Popups"
 
 if sys.argv[1] == "record":
     state.mkdir(parents=True, exist_ok=True)
+    # Keep the independent notification look when legacy popup controls are used.
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("surface_style", root / "scripts/surface-style.py")
+    surface = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(surface)
+    separate = surface.settings()
+    separate["popups"] = dict(radius=sys.argv[2], glass=(sys.argv[4] if len(sys.argv)>4 else "solid")=="glass", transparency=int(sys.argv[5]) if len(sys.argv)>5 else 16)
+    surface_record = state / "surfaces.json"
+    surface_temp = surface_record.with_suffix(".tmp")
+    surface_temp.write_text(json.dumps(separate,indent=2))
+    surface_temp.replace(surface_record)
     temp = preset.with_suffix(".tmp")
     temp.write_text(json.dumps({"radius": sys.argv[2], "accent": sys.argv[3],
                                 "finish": sys.argv[4] if len(sys.argv) > 4 else "solid",
@@ -43,9 +54,10 @@ elif sys.argv[1] == "refresh":
                         str(settings.get("transparency", 16))], check=True)
         subprocess.run([sys.executable, root / "scripts/check-theme.py", "--theme", theme,
                         "--assets-only", "--dialogs-only"], check=True)
+        subprocess.run([sys.executable, root / "scripts/surface-style.py", "overlay", theme], check=True)
         # Accent adaptation changes widget art too, and heading fills must stay
         # transparent to preserve the rounded popup contour after updates.
-        for path in [*theme.glob("**/dialogs/background.svg*"), *theme.glob("**/widgets/*.svg*")]:
+        for path in [*theme.glob("**/dialogs/*.svg*"), *theme.glob("**/widgets/*.svg*")]:
             if path.suffix not in (".svg", ".svgz"):
                 continue
             target = dest / path.relative_to(theme)

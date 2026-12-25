@@ -5,10 +5,12 @@
 #include <QScrollArea>
 #include <QTabBar>
 #include <QSplitter>
+#include <QMessageBox>
 
 #ifdef ROUNDED_SETUP_ROOT
 #include "SetupPage.h"
 #include "EasyControls.h"
+#include "SurfacePage.h"
 #endif
 
 ShapeCorners::KCM::KCM(QObject *parent, const KPluginMetaData &args) : KCModule(parent, args), ui(new Ui::Form)
@@ -124,12 +126,39 @@ ShapeCorners::KCM::KCM(QObject *parent, const KPluginMetaData &args) : KCModule(
     sections->setSizes({290,480});
     rightLayout->addWidget(sections,1);
     body->addWidget(right, 1);
-    ui->verticalLayout_4->addLayout(body);
+    details = new QWidget(widget());
+    details->setObjectName(QStringLiteral("detailedSettings"));
+    auto *detailsLayout=new QVBoxLayout(details);
+    auto *back=new QPushButton(i18n("Back to simple settings"),details);
+    back->setObjectName(QStringLiteral("backToSimple"));
+    detailsLayout->addWidget(back,0,Qt::AlignLeft);
+    detailsLayout->addLayout(body);
+    ui->verticalLayout_4->addWidget(details);
+    details->hide();
+    surfaces=new SurfacePage(widget());
+    ui->verticalLayout_4->addWidget(surfaces);
+    setButtons(NoAdditionalButton);
+    connect(surfaces,&SurfacePage::edited,this,[this]{unmanagedWidgetChangeState(surfaces->changed() || surfaces->busy());});
+    connect(surfaces,&SurfacePage::advancedRequested,this,[this]{
+        if(surfaces->changed()) {
+            QMessageBox::information(widget(),i18n("Unapplied changes"),i18n("Apply or reset your changes in each tab before opening detailed settings."));
+            return;
+        }
+        load();
+        simpleMode=false;surfaces->hide();details->show();setButtons(Apply | Default);
+    });
+    connect(back,&QPushButton::clicked,this,[this]{
+        if(needsSave()) {
+            QMessageBox::information(widget(),i18n("Unapplied changes"),i18n("Apply or reset your detailed changes before returning."));
+            return;
+        }
+        simpleMode=true;load();details->hide();surfaces->show();setButtons(NoAdditionalButton);
+    });
     connect(navigation, &QListWidget::currentRowChanged, ui->tabWidget, &QTabWidget::setCurrentIndex);
     connect(ui->tabWidget, &QTabWidget::currentChanged, navigation, qOverload<int>(&QListWidget::setCurrentRow));
     navigation->setCurrentRow(0);
-    widget()->setMinimumSize(820, 640);
-    widget()->resize(1000, 780);
+    widget()->setMinimumSize(760, 700);
+    widget()->resize(900, 800);
     ui->tabWidget->setCurrentIndex(0);
     connect(setup, &SetupPage::edited, this, [this] {
         if (easy) easy->refresh();
@@ -327,6 +356,9 @@ ShapeCorners::KCM::KCM(QObject *parent, const KPluginMetaData &args) : KCModule(
 void ShapeCorners::KCM::save()
 {
 #ifdef ROUNDED_SETUP_ROOT
+    if(simpleMode && surfaces) {surfaces->applyCurrent();return;}
+#endif
+#ifdef ROUNDED_SETUP_ROOT
     if (!setup->apply()) {
         markAsChanged();
         return;
@@ -513,6 +545,7 @@ void ShapeCorners::KCM::load()
 #ifdef ROUNDED_SETUP_ROOT
     setup->reload();
     if (easy) easy->refresh();
+    if (surfaces) surfaces->reload(setup->currentWindows());
     unmanagedWidgetDefaultState(setup->atDefaults());
 #endif
     unmanagedWidgetChangeState(false);
@@ -520,6 +553,9 @@ void ShapeCorners::KCM::load()
 
 void ShapeCorners::KCM::defaults()
 {
+#ifdef ROUNDED_SETUP_ROOT
+    if(simpleMode && surfaces) {surfaces->defaults();return;}
+#endif
     // Reset widgets to defaults, keeping the saved config as the baseline for Apply
     KCModule::defaults();
     load_ui();

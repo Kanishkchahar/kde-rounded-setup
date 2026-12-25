@@ -1,0 +1,46 @@
+#pragma once
+#include <QWidget>
+#include <QJsonObject>
+#include <array>
+#include <QPointer>
+class QButtonGroup;
+class QLabel;
+class QPushButton;
+class QProcess;
+namespace ShapeCorners {
+class SurfacePreview;
+class SurfacePage final : public QWidget {
+    Q_OBJECT
+public:
+    explicit SurfacePage(QWidget *parent=nullptr);
+    ~SurfacePage() override;
+    void reload(const QJsonObject &windows);
+    bool changed() const;
+    bool busy() const;
+    void defaults();
+    void applyCurrent();
+protected:
+    void showEvent(QShowEvent *event) override;
+    bool eventFilter(QObject *watched,QEvent *event) override;
+Q_SIGNALS:
+    void edited();
+    void advancedRequested();
+private:
+    std::array<QJsonObject,3> saved, draft;
+    QButtonGroup *tabs,*corners,*finish,*comparison;
+    QLabel *heading,*subtitle,*detail,*changes,*scope,*custom;
+    QPushButton *apply,*reset,*more;
+    SurfacePreview *preview;
+    QProcess *process;
+    QPointer<QWidget> host;
+    int selected=0,applying=-1;
+    bool available=false;
+    QString error;
+    QJsonObject submitted;
+    void refresh();
+    void setCorner(int index);
+    void setFinish(int index);
+    QString cornerName(const QJsonObject &value) const;
+    QString finishName(const QJsonObject &value) const;
+};
+}

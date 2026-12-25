@@ -6,7 +6,7 @@ from pathlib import Path
 import time
 
 ACCENTS = {"system": None, "lavender": "#c4a7e7", "blue": "#64a0eb", "neutral": "#969696"}
-RADII = {"small": 12, "medium": 18, "large": 24}
+RADII = {"small": 12, "medium": 18, "large": 24, "square": 0}
 
 
 def look(size, accent, strength, duration, shadow, glass=False):

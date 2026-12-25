@@ -1,0 +1,129 @@
+--- a/applets/notifications/notificationwindow.cpp
++++ b/applets/notifications/notificationwindow.cpp
+@@ -6,12 +6,40 @@
+ #include "notificationwindow.h"
+ 
+ #include <KWindowSystem>
++#include <KSharedConfig>
++#include <KConfigGroup>
++#include <QStandardPaths>
++#include <Plasma/Theme>
++#include <QQuickItem>
+ #include <KX11Extras>
+ #include <PlasmaQuick/PlasmaShellWaylandIntegration>
+ 
++static QString roundedNotificationFrame()
++{
++    const auto config = KSharedConfig::openConfig(QStringLiteral("plasmarc"));
++    config->reparseConfiguration();
++    const auto theme = config->group(QStringLiteral("Theme")).readEntry("name", QStringLiteral("default"));
++    const auto asset = QStringLiteral("plasma/desktoptheme/%1/dialogs/rounded-notification.svgz").arg(theme);
++    return theme == QStringLiteral("Default-Rounded-Popups") && !QStandardPaths::locate(QStandardPaths::GenericDataLocation, asset).isEmpty()
++        ? QStringLiteral("dialogs/rounded-notification") : QStringLiteral("dialogs/background");
++}
++
++QString NotificationWindow::frameImagePath() const { return roundedNotificationFrame(); }
++
+ NotificationWindow::NotificationWindow()
+-    : PlasmaQuick::PlasmaWindow()
++    : PlasmaQuick::PlasmaWindow(roundedNotificationFrame())
+ {
++    // Existing notification windows are pooled by Plasma. Update their frame too
++    // when the user switches away from our theme; never leave a missing background.
++    auto *theme = new Plasma::Theme(this);
++    connect(theme, &Plasma::Theme::themeChanged, this, [this] {
++        for (auto *item : contentItem()->childItems()) {
++            if (item->property("imagePath").isValid()) {
++                item->setProperty("imagePath", roundedNotificationFrame());
++            }
++        }
++        Q_EMIT frameImagePathChanged();
++    }, Qt::QueuedConnection);
+     PlasmaShellWaylandIntegration::get(this)->setRole(QtWayland::org_kde_plasma_surface::role_notification);
+     PlasmaShellWaylandIntegration::get(this)->setTakesFocus(false);
+ 
+--- a/applets/notifications/notificationwindow.h
++++ b/applets/notifications/notificationwindow.h
+@@ -11,9 +11,11 @@
+ {
+     Q_OBJECT
+     QML_ELEMENT
++    Q_PROPERTY(QString frameImagePath READ frameImagePath NOTIFY frameImagePathChanged)
+     Q_PROPERTY(bool takeFocus READ takeFocus WRITE setTakeFocus NOTIFY takeFocusChanged)
+     Q_PROPERTY(bool isCritical READ isCritical WRITE setIsCritical NOTIFY isCriticalChanged FINAL)
+ public:
++    QString frameImagePath() const;
+     NotificationWindow();
+     ~NotificationWindow() override;
+ 
+@@ -27,6 +29,7 @@
+     bool event(QEvent *e) override;
+     void moveEvent(QMoveEvent *) override;
+ Q_SIGNALS:
++    void frameImagePathChanged();
+     void takeFocusChanged();
+     void isCriticalChanged();
+ 
+--- a/applets/notifications/NotificationPopup.qml
++++ b/applets/notifications/NotificationPopup.qml
+@@ -132,7 +132,7 @@
+                 maskSource: KSvg.FrameSvgItem {
+                     width: notificationPopup.width
+                     height: notificationPopup.height
+-                    imagePath: "dialogs/background"
++                    imagePath: notificationPopup.frameImagePath
+                     prefix: "mask"
+                 }
+             }
+--- a/applets/notifications/notificationapplet.h
++++ b/applets/notifications/notificationapplet.h
+@@ -26,6 +26,7 @@
+ class NotificationApplet : public Plasma::Applet
+ {
+     Q_OBJECT
++    Q_CLASSINFO("D-Bus Interface", "org.kde.roundedsetup")
+ 
+     Q_PROPERTY(QWindow *focussedPlasmaDialog READ focussedPlasmaDialog NOTIFY focussedPlasmaDialogChanged)
+     Q_PROPERTY(QQuickItem *systemTrayRepresentation READ systemTrayRepresentation CONSTANT)
+@@ -44,6 +45,9 @@
+ 
+     Q_INVOKABLE void forceActivateWindow(QWindow *window);
+ 
++public Q_SLOTS:
++    Q_SCRIPTABLE bool refreshRoundedStyles();
++
+ Q_SIGNALS:
+     void focussedPlasmaDialogChanged();
+ };
+--- a/applets/notifications/notificationapplet.cpp
++++ b/applets/notifications/notificationapplet.cpp
+@@ -7,6 +7,8 @@
+ #include "notificationapplet.h"
+ 
+ #include <QGuiApplication>
++#include <QDBusConnection>
++#include <QEvent>
+ #include <QJSEngine>
+ #include <QJSValue>
+ #include <QQuickWindow>
+@@ -32,10 +34,20 @@
+ NotificationApplet::NotificationApplet(QObject *parent, const KPluginMetaData &data, const QVariantList &args)
+     : Plasma::Applet(parent, data, args)
+ {
++    QDBusConnection::sessionBus().registerObject(QStringLiteral("/RoundedSetup"), this, QDBusConnection::ExportScriptableSlots);
+     connect(qApp, &QGuiApplication::focusWindowChanged, this, &NotificationApplet::focussedPlasmaDialogChanged);
+ }
+ 
+ NotificationApplet::~NotificationApplet() = default;
++
++bool NotificationApplet::refreshRoundedStyles()
++{
++    // Invalidate KSvg artwork caches with the existing palette. No color/theme
++    // settings change; all surfaces re-read their own unchanged or edited assets.
++    QEvent event(QEvent::ApplicationPaletteChange);
++    QCoreApplication::sendEvent(qApp, &event);
++    return true;
++}
+ 
+ void NotificationApplet::init()
+ {

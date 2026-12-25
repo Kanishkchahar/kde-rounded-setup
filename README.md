@@ -51,19 +51,19 @@ The default install copies your current Plasma style, applies the Glass appearan
 
 Go to **System Settings → Window Management → Desktop Effects**. Search for **Rounded Setup**, enable it and click the **sliders** on the right.
 
-The bundled plugin opens on **Looks**. If you only see the original effect tabs, [install the combined plugin](#install-the-combined-plugin).
+The bundled plugin opens on **App windows**. If you only see the original effect tabs, [install the combined plugin](#install-the-combined-plugin).
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="screenshots/combined-settings-dark.png">
-    <img src="screenshots/combined-settings.png" width="700" alt="Unified Rounded Setup panel with sidebar navigation, persistent window and popup previews, comparison and change review">
+    <img src="screenshots/combined-settings.png" width="700" alt="Rounded Setup panel with three surface tabs, a focused preview and simple choices">
   </picture>
 </p>
 
-1. Choose a preset or select **Popup corners** and click **Match window corners**.
-2. Toggle **Show saved appearance** to compare your changes with the saved settings.
-3. Open **Window corners** to adjust active and inactive windows separately or change how tiled, maximized and fullscreen windows behave.
-4. Click **Apply** to save across all sections. **Reset** discards pending changes. **Defaults** loads the default values for review.
+1. In **App windows**, choose **Launcher-style** for 24 px circular corners, a subtle one-pixel rim, and repainting behind the corners.
+2. Switch between **Before** and **After** to compare your changes with the saved settings.
+3. Click **Apply changes** to save the current tab. **Reset** discards its pending changes.
+4. Open **More settings → Detailed settings** to adjust focused and unfocused windows separately or change how tiled, maximized and fullscreen windows behave.
 
 **Save as…** stores a named profile immediately, even before you apply it. **App rules** lets you make exceptions for individual window classes.
 
@@ -159,9 +159,10 @@ rounding with fewer extra effects, use:
 This applies 24 px popup and window corners through the normal installer. The
 default [lightweight profile](profiles/lightweight-effect.json) uses native
 shadows, zero custom shadow sizes, no outline layers, and no focus-transition
-animation. It also disables `MarkWindowsTranslucent`, avoiding the effect's
-forced repaint of content behind rounded windows. The default installation sets global animation duration to 0.75×; use
-`--keep-motion` to preserve it. Applying only the lightweight JSON leaves it unchanged. These are settings changes, not a replacement shader.
+animation. Both the default and lightweight profiles enable **Repaint behind
+rounded corners** to prevent dark wedges around windows such as Brave. The
+default installation sets global animation duration to 0.75×. Use
+`--keep-motion` to keep your current desktop animation speed.
 
 The profile overrides those fields in `--window-settings` regardless of argument
 order; radius and other settings are retained. Explicit `--window-settings` are respected unless `--lightweight-effect` is also
@@ -175,12 +176,8 @@ your current radii and popup appearance:
 python3 scripts/effect-controls.py apply "$(cat profiles/lightweight-effect.json)"
 ```
 
-Changed settings use the existing restore record; `./uninstall.sh` restores the
-saved setup. Performance still needs to be checked on your hardware. Test window
-dragging, Overview, and overlapping window corners. If corner rendering leaves
-artifacts, re-enable **Mark rounded windows translucent** in the effect controls
-(or apply `'{"markTranslucent":true}'` with `effect-controls.py`). This may restore
-some rendering cost. Applying another appearance preset can replace these settings.
+Changed settings use the existing restore record. Run `./uninstall.sh` to restore
+the saved setup.
 
 ### Popup transparency
 
@@ -256,27 +253,40 @@ for `image`, `text`, `actions`, `critical`, and `job`.
 ### One settings panel
 
 Open **Desktop Effects → Rounded Setup → sliders**, or run `./settings.py`.
-Both open the same native panel, with a sidebar and one Apply/Reset/Defaults workflow:
+The main panel has three tabs, each with two control rows:
 
-- **Looks**: one-click styles, popup roundness, color and see-through amount.
-- **Corners**: Square, A little round, Rounded or Very rounded; match background windows with one checkbox.
-- **Shadows**: desktop theme, none, soft or strong.
-- **Borders**: none, thin, medium or thick; choose your desktop accent or a color.
-- **Apps**: choose an open app and keep it square; remove exceptions with one button.
-- **Speed**: lightweight setup, instant/quick/gentle focus changes and quicker desktop animations.
-- **Saved looks**: save a look or use one you saved earlier.
+| Tab | Controls | Changes |
+| --- | --- | --- |
+| **App windows** | Corners; Shadow | Application window shape and shadows |
+| **Notifications** | Corners; Background | Notification alerts only |
+| **Menus & popups** | Corners; Background | Volume, calendar, menus and tooltips |
 
-Detailed controls remain under **Advanced options**, collapsed by default. Choosing
-Custom opens the relevant details. Simple controls edit the same native settings;
-opening the panel does not overwrite custom values.
+Choose **Square**, **Soft** or **Round** corners. For windows, keep **Theme** shadows,
+turn them **Off**, or choose **Soft**. For notification and popup backgrounds, choose
+**Solid** or **Glass**. Glass uses 16% transparency and keeps your existing global blur setting.
 
-**Use the lightweight setup** keeps your corners and popup appearance while
-turning off extra borders, custom shadows, and focus animations. Click Apply to save.
-Blur uses KDE's global blur effect. The shared live preview stays visible on every page; compositor-specific rendering still needs checking on your desktop.
+The large preview shows only the selected category. **Before / After** compares saved
+settings and the draft. A sentence below the controls explains the change. Dots mark
+tabs with unapplied edits. **Apply changes** saves only the selected tab; **Reset**
+undoes only that tab's draft. Closing with drafts asks before discarding them.
+
+**More settings…** contains recommended defaults and the detailed editor for borders,
+app exceptions, exact values, motion and saved looks. Apply or reset drafts before
+entering the detailed editor. Existing custom values stay intact until you choose a
+replacement. The detailed editor retains its broader Apply workflow.
+
+Independent notification and popup styling needs the updated notification applet
+built by `build-notifications.sh`. After installing it, sign out and back in once.
+The panel blocks independent surface Apply while an older applet is still loaded.
+Window controls remain available. The installation copies existing frame artwork
+and preserves your current appearance. Subsequent Apply actions refresh SVG caches
+through the applet without changing the desktop theme, global blur or animation speed.
+
+[Implemented screens and behavior](docs/simple-settings-implemented.md)
 
 #### Preview before applying
 
-The shared preview responds to all native controls without changing your desktop.
+In **More settings → Detailed settings**, the shared preview responds to all native controls without changing your desktop.
 It illustrates focused/unfocused radii, squircle strength, native/custom shadows,
 shadow colors and opacity, all three outline layers, palette colors, gradients,
 popup accent, transparency, and blur. Controls for unused layers remain collapsed.
@@ -359,6 +369,8 @@ Log out and back in after removing the effect.
 | Symptom | What to check |
 | --- | --- |
 | Popups are rounded but apps are square | Run `./install.sh --check` inside your Plasma session. Verify that Rounded Corners is enabled and try a floating window. |
+| One floating app still has square corners | Check **Apps** in Rounded Setup and remove the app from the exclusion list. |
+| Dark wedges appear around window corners | Enable **Repaint behind rounded corners** in the effect controls, especially after loading an older saved look. |
 | The sliders open only the original tabs | Check the user plugin path, install the combined build and start a new session. |
 | Colors stopped refreshing | Read the watcher log with `journalctl --user -u kde-rounded-colors.service`. |
 | A profile disappeared | Look for timestamped `.damaged-*.json` backups in `${XDG_STATE_HOME:-$HOME/.local/state}/kde-rounded-setup`. Valid profiles are retained. |

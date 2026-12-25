@@ -36,7 +36,7 @@ const QString root = QStringLiteral(ROUNDED_SETUP_ROOT);
 const QString state =
     qEnvironmentVariable("XDG_STATE_HOME", QDir::homePath() + u"/.local/state"_s) + u"/kde-rounded-setup/"_s;
 const QString profilesFile = state + u"profiles.json"_s;
-const QStringList sizes{u"small"_s, u"medium"_s, u"large"_s};
+const QStringList sizes{u"small"_s, u"medium"_s, u"large"_s, u"square"_s};
 const QStringList accents{u"system"_s, u"lavender"_s, u"blue"_s, u"neutral"_s};
 const QJsonObject defaults{{u"radius"_s, sizes[2]},
                            {u"accent"_s, accents[0]},
@@ -189,7 +189,7 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
     layout->addWidget(popupGroup);
     radius = new QComboBox(this);
     radius->setObjectName(u"popupRadius"_s);
-    radius->addItems({i18n("A little round"), i18n("Rounded"), i18n("Very rounded")});
+    radius->addItems({i18n("A little round"), i18n("Rounded"), i18n("Very rounded"), i18n("Square")});
     auto *sizeRow = new QHBoxLayout;
     sizeRow->addWidget(radius, 1);
     auto *match = new QPushButton(i18n("Use this for app windows too"), this);
@@ -344,7 +344,7 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
                 [this, values = presets.value(name).toObject()] { selectLook(values); });
     }
     connect(match, &QPushButton::clicked, this, [this] {
-        const int px = (radius->currentIndex() + 2) * 6;
+        const int px = sizes.value(radius->currentIndex())==u"square"_s ? 0 : (radius->currentIndex() + 2) * 6;
         ui.kcfg_Size->setValue(px);
         ui.kcfg_InactiveCornerRadius->setValue(px);
     });
@@ -482,6 +482,9 @@ void SetupPage::reload()
         baseline[u"glass"_s] = saved.value(u"finish"_s) == u"glass"_s;
         baseline[u"transparency"_s] = saved.value(u"transparency"_s).toInt(16);
     }
+    const auto surfaces = readJson(u"surface-style.py"_s,{u"read"_s});
+    const auto popups = surfaces.value(u"popups"_s).toObject();
+    for (auto it=popups.begin();it!=popups.end();++it) baseline.insert(it.key(),it.value());
     const auto global = KSharedConfig::openConfig(u"kdeglobals"_s);
     global->reparseConfiguration();
     baseline[u"motion"_s] = global->group(u"KDE"_s).readEntry("AnimationDurationFactor", 1.0) == 0.75;

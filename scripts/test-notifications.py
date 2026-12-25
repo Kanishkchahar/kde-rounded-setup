@@ -12,7 +12,7 @@ import sys
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QUICK_BACKEND", "opengl")
-from PySide6.QtCore import QObject, QTimer, QUrl, Slot
+from PySide6.QtCore import QObject, QTimer, QUrl, Slot, QCoreApplication, QEvent
 from PySide6.QtWidgets import QApplication
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickWindow
@@ -73,9 +73,27 @@ def check():
         window = wrapInstance(getCppPointer(engine.rootObjects()[0])[0], QQuickWindow)
         image = window.grabWindow()
         assert not image.isNull()
+        live_theme = os.environ.pop("ROUNDED_LIVE_REFRESH_THEME", None)
+        if live_theme:
+            assert image.pixelColor(0, 0).alpha() == 0
+            import importlib.util
+            spec = importlib.util.spec_from_file_location("surface_style", Path(__file__).with_name("surface-style.py"))
+            surface = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(surface)
+            surface.render(Path(live_theme), "notifications", dict(radius="square", glass=False, transparency=16))
+            QCoreApplication.sendEvent(app, QEvent(QEvent.ApplicationPaletteChange))
+            os.environ["ROUNDED_EXPECT_SQUARE"] = "1"
+            QTimer.singleShot(600, check)
+            return
+        expected_frame = os.environ.get("ROUNDED_EXPECT_FRAME")
+        if expected_frame:
+            assert window.property("frameImagePath") == expected_frame, window.property("frameImagePath")
+        if os.environ.get("ROUNDED_NOTIFICATION_SCREENSHOT"):
+            image.save(os.environ["ROUNDED_NOTIFICATION_SCREENSHOT"])
         for x, y in [(0, 0), (image.width()-1, 0), (0, image.height()-1),
                      (image.width()-1, image.height()-1)]:
-            assert image.pixelColor(x, y).alpha() == 0, (variant, x, y)
+            alpha = image.pixelColor(x, y).alpha()
+            assert (alpha > 0 if os.environ.get("ROUNDED_EXPECT_SQUARE") else alpha == 0), (variant, x, y, alpha)
         # Look away from the application icon and text, at the timer's blue fill.
         rows = []
         for y in range(min(50, image.height())):
@@ -90,7 +108,7 @@ def check():
         else:
             assert not rows, (variant, "critical timeout should be hidden")
         assert image.pixelColor(100, 50).alpha() > 0
-        print(f"{variant}: transparent corners and aligned divider passed")
+        print(f"{variant}: {'square' if os.environ.get('ROUNDED_EXPECT_SQUARE') else 'transparent'} corners and aligned divider passed")
         app.exit(0)
     except Exception as error:
         print(error, file=sys.stderr)

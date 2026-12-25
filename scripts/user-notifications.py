@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import shutil
 import sys
+import subprocess
 import tempfile
 
 state = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "kde-rounded-setup"
@@ -28,12 +29,13 @@ if sys.argv[1] == "--remove":
     manifest.unlink()
 else:
     source = Path(sys.argv[1]).resolve(strict=True)
+    subprocess.run([sys.executable,str(Path(__file__).with_name('surface-style.py')),'prepare'],check=True)
     state.mkdir(parents=True, exist_ok=True)
     target.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=target.parent) as temporary:
         staged = Path(temporary) / target.name
         shutil.copy2(source, staged)
-        record = {"target": str(target), "sha256": digest(staged)}
+        record = {"target": str(target), "sha256": digest(staged), "separateStyle": True}
         staged.replace(target)
     manifest.write_text(json.dumps(record, indent=2))
 print("Notification applet updated. Restart Plasma Shell or log out and back in to load it.")

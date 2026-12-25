@@ -31,6 +31,7 @@ class SetupPage final : public QWidget
     bool atDefaults() const;
     QWidget *previewWidget() const { return previewPanel; }
     void watchControls();
+    QJsonObject currentWindows() const { return windowValues(); }
 
   Q_SIGNALS:
     void edited();

@@ -14,7 +14,7 @@ include(KDECMakeSettings)
 include(KDECompilerSettings NO_POLICY_SCOPE)
 include(ECMQmlModule)
 include(ECMQtDeclareLoggingCategory)
-find_package(Qt6 REQUIRED COMPONENTS Gui Quick WaylandClient)
+find_package(Qt6 REQUIRED COMPONENTS Gui Quick WaylandClient DBus)
 find_package(KF6 REQUIRED COMPONENTS Config I18n CoreAddons GlobalAccel KIO Notifications Service)
 find_package(Plasma REQUIRED)
 find_package(PlasmaQuick REQUIRED)
@@ -22,3 +22,9 @@ find_package(LibNotificationManager REQUIRED)
 find_package(PlasmaWaylandProtocols REQUIRED)
 find_package(Wayland REQUIRED COMPONENTS Client)
 add_subdirectory("${PLASMA_WORKSPACE_SOURCE}/applets/notifications" notifications)
+
+# PlasmaMacros reads this after KDE settings may have reset the global directory.
+set_target_properties(org.kde.plasma.notifications PROPERTIES
+    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/plasma/applets")
+
+target_link_libraries(org.kde.plasma.notifications PRIVATE Qt6::DBus)

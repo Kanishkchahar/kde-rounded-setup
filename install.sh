@@ -16,7 +16,7 @@ CHECK=0
 usage() {
   cat <<'EOF'
 Usage: ./install.sh [options]
-  --radius small|medium|large            Popup corner size
+  --radius small|medium|large|square            Popup corner size
   --accent system|lavender|blue|neutral|#RRGGBB
   --glass                               Translucent popups (default, 16%)
   --blur                                Enable background blur (default: off)
@@ -70,7 +70,7 @@ if [[ ! "$TRANSPARENCY" =~ ^(0|[1-9][0-9]?|100)$ ]]; then
   echo "Transparency must be an integer from 0 to 100." >&2
   exit 2
 fi
-case "$RADIUS" in small|medium|large) ;; *) echo "Invalid radius" >&2; exit 2 ;; esac
+case "$RADIUS" in small|medium|large|square) ;; *) echo "Invalid radius" >&2; exit 2 ;; esac
 if [[ ! "$ACCENT" =~ ^(system|lavender|blue|neutral|#[[:xdigit:]]{6})$ ]]; then
   echo "Invalid accent" >&2
   exit 2
@@ -142,7 +142,7 @@ if [[ "$LIGHTWEIGHT_EFFECT" == auto ]]; then
   if [[ -z "$WINDOW_SETTINGS" ]]; then LIGHTWEIGHT_EFFECT=1; fi
 fi
 if (( EFFECT )); then
-  case "$RADIUS" in small) SIZE=12 ;; medium) SIZE=18 ;; large) SIZE=24 ;; esac
+  case "$RADIUS" in small) SIZE=12 ;; medium) SIZE=18 ;; large) SIZE=24 ;; square) SIZE=0 ;; esac
   if [[ -z "$WINDOW_SETTINGS" ]]; then
     WINDOW_SETTINGS="$(python3 - "$ROOT/profiles/default.json" "$SIZE" <<'PYDEFAULT'
 import json
@@ -205,6 +205,7 @@ STAGING="$(mktemp -d)"
 trap 'python3 -c "import shutil,sys; shutil.rmtree(sys.argv[1], ignore_errors=True)" "$STAGING"' EXIT
 python3 "$ROOT/scripts/stage-theme.py" "$STAGING/theme"
 python3 "$ROOT/scripts/adapt-colors.py" "$STAGING/theme" "$RADIUS" "$ACCENT" "$FINISH" "$TRANSPARENCY"
+python3 "$ROOT/scripts/surface-style.py" install-overlay "$STAGING/theme"
 python3 "$ROOT/scripts/check-theme.py" --theme "$STAGING/theme" --assets-only --dialogs-only
 PREVIOUS_STYLE="$(LC_ALL=C plasma-apply-desktoptheme --list-themes | sed -n 's/^[[:space:]]*\*[[:space:]]*\([^[:space:]]*\) (current theme for this Plasma session).*/\1/p')"
 PREVIOUS_STYLE="${PREVIOUS_STYLE:-default}"

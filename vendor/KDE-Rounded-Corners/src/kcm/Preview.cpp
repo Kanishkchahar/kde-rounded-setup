@@ -13,8 +13,9 @@ QColor mix(const QColor &a, const QColor &b, double t)
     return QColor::fromRgbF(a.redF() * (1-t) + b.redF()*t, a.greenF()*(1-t) + b.greenF()*t,
                            a.blueF()*(1-t) + b.blueF()*t, a.alphaF()*(1-t) + b.alphaF()*t);
 }
+}
 
-QPainterPath shape(QRectF box, double radius, double blend)
+QPainterPath ShapeCorners::previewCornerPath(QRectF box, double radius, double blend)
 {
     QPainterPath path;
     if (box.width() <= 0 || box.height() <= 0) return path;
@@ -37,6 +38,7 @@ QPainterPath shape(QRectF box, double radius, double blend)
     path.closeSubpath();
     return path;
 }
+namespace {
 bool matches(const QString &entries, const QString &sample)
 {
     for (const auto &part : entries.split(u',', Qt::SkipEmptyParts))
@@ -156,7 +158,7 @@ void Preview::paintEvent(QPaintEvent *)
         shade.setAlpha(42); b.setPen(QPen(shade, 2));
         for (int x = 0; x < width(); x += 22) b.drawLine(x, 0, x+80, height());
     }
-    p.setClipPath(shape(rect(), 14, 0));
+    p.setClipPath(previewCornerPath(rect(), 14, 0));
     p.drawImage(0, 0, backdrop);
     const double cardWidth = (width()-84)/2.0;
     const QRectF card(28+(1-motion)*40, 27, cardWidth, height()-54);
@@ -169,9 +171,9 @@ void Preview::paintEvent(QPaintEvent *)
     QColor shadow = native ? QColor(0,0,0,80) : mix(color(u"Shadow"_s,false),color(u"Shadow"_s,true),focus);
     for (int i = qCeil(spread); i > 0; --i) {
         auto shade = shadow; shade.setAlphaF(shadow.alphaF()*0.06*(1-i/(spread+1)));
-        p.fillPath(shape(card.adjusted(-i,-i/2.0,i,i),radius+i,blend),shade);
+        p.fillPath(previewCornerPath(card.adjusted(-i,-i/2.0,i,i),radius+i,blend),shade);
     }
-    const auto windowPath = shape(card,radius,blend);
+    const auto windowPath = previewCornerPath(card,radius,blend);
     p.fillPath(windowPath,palette().base());
     if (enabled && !skipOutline()) {
         double inset = 0;
@@ -190,11 +192,11 @@ void Preview::paintEvent(QPaintEvent *)
             gradient.setColorAt(0,c1); gradient.setColorAt(1,c2);
             QPainterPath ring;
             if (layer == u"Outer"_s)
-                ring = shape(card.adjusted(-thickness,-thickness,thickness,thickness),radius+thickness,blend).subtracted(windowPath);
+                ring = previewCornerPath(card.adjusted(-thickness,-thickness,thickness,thickness),radius+thickness,blend).subtracted(windowPath);
             else {
-                const auto outside = shape(card.adjusted(inset,inset,-inset,-inset),qMax(0.0,radius-inset),blend);
+                const auto outside = previewCornerPath(card.adjusted(inset,inset,-inset,-inset),qMax(0.0,radius-inset),blend);
                 inset += thickness;
-                const auto inside = shape(card.adjusted(inset,inset,-inset,-inset),qMax(0.0,radius-inset),blend);
+                const auto inside = previewCornerPath(card.adjusted(inset,inset,-inset,-inset),qMax(0.0,radius-inset),blend);
                 ring = outside.subtracted(inside);
             }
             p.fillPath(ring,gradient);
@@ -211,8 +213,8 @@ void Preview::paintEvent(QPaintEvent *)
     p.drawRoundedRect(card.adjusted(18,card.height()-31,-18,-24),3,3);
     p.restore();
 
-    const int popupRadius = (QStringList{u"small"_s,u"medium"_s,u"large"_s}.indexOf(popups.value(u"radius"_s).toString())+2)*6;
-    const auto popupPath = shape(popup,popupRadius*zoom,0);
+    const int popupRadius = popups.value(u"radius"_s)==u"square"_s ? 0 : (QStringList{u"small"_s,u"medium"_s,u"large"_s}.indexOf(popups.value(u"radius"_s).toString())+2)*6;
+    const auto popupPath = previewCornerPath(popup,popupRadius*zoom,0);
     p.save(); p.setClipPath(popupPath,Qt::IntersectClip);
     if (popups.value(u"blur"_s).toBool() && popups.value(u"glass"_s).toBool()) {
         const auto blurred = backdrop.scaled(qMax(1,width()/16),qMax(1,height()/16),Qt::IgnoreAspectRatio,Qt::SmoothTransformation)

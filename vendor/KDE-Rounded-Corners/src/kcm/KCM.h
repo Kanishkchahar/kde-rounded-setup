@@ -11,6 +11,7 @@ namespace Ui {
 namespace ShapeCorners {
     class SetupPage;
     class EasyControls;
+    class SurfacePage;
 
     /**
      * @class KCM
@@ -80,6 +81,9 @@ namespace ShapeCorners {
 #ifdef ROUNDED_SETUP_ROOT
         SetupPage *setup = nullptr;
         EasyControls *easy = nullptr;
+        SurfacePage *surfaces = nullptr;
+        QWidget *details = nullptr;
+        bool simpleMode = true;
 #endif
 
         /**

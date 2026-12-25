@@ -36,6 +36,7 @@ cmake --build "$BUILD" --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-3}"
 if [[ "$TESTS" == ON ]]; then
   "$BUILD/bin/test_transition"
   "$BUILD/bin/test_preview"
+  "$BUILD/bin/test_surfaces"
   QT_PLUGIN_PATH="$BUILD/bin" "$BUILD/bin/test_setup"
 fi
 if (( USER_EFFECT )); then

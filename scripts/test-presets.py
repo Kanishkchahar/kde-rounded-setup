@@ -16,7 +16,7 @@ if "--render" in sys.argv:
     app = QGuiApplication([])
 
 
-def render_corners(path, radius, opacity):
+def render_corners(path, radius, opacity, square=False):
     renderer = QSvgRenderer(str(path))
     assert renderer.isValid(), path
     for scale in (1, 1.25, 1.5, 2):
@@ -35,7 +35,11 @@ def render_corners(path, radius, opacity):
             def pixel(image, x, y):
                 return image.pixelColor(size - 1 - x if "right" in corner else x,
                                         size - 1 - y if "bottom" in corner else y).alpha()
-            assert pixel(visible, 0, 0) == pixel(mask, 0, 0) == 0, (path, corner, scale)
+            if square:
+                assert pixel(mask, 0, 0) == 255
+                assert abs(pixel(visible, 0, 0)-round(255*opacity)) <= 1
+            else:
+                assert pixel(visible, 0, 0) == pixel(mask, 0, 0) == 0, (path, corner, scale)
             assert pixel(mask, size - 2, size - 2) == 255
             assert abs(pixel(visible, size - 2, size - 2) - round(255 * opacity)) <= 1
             for y in range(size):
@@ -94,3 +98,19 @@ with tempfile.TemporaryDirectory() as tmp:
             if "--render" in sys.argv:
                 render_corners(path, 24, opacity)
         print(f"{transparency}% transparency: alpha, opaque variants and masks passed")
+
+with tempfile.TemporaryDirectory() as tmp:
+    theme = Path(tmp) / "square"
+    shutil.copytree(source, theme)
+    subprocess.run([sys.executable, root / "scripts/adapt-colors.py", theme,
+                    "square", "system", "glass"], check=True)
+    for path in [*theme.glob("**/dialogs/background.svgz"), *theme.glob("**/widgets/tooltip.svgz")]:
+        svg = ET.fromstring(gzip.decompress(path.read_bytes()))
+        tiles = {item.get("id"): item for item in svg}
+        for corner in ("topleft", "topright", "bottomleft", "bottomright"):
+            assert tiles[corner][0].tag.endswith("rect")
+            assert tiles["mask-"+corner][0].attrib == tiles[corner][0].attrib
+        if "--render" in sys.argv:
+            opacity = 1 if path.relative_to(theme).parts[0] in ("solid", "opaque") else 0.84
+            render_corners(path, 12, opacity, square=True)
+    print("square: all dialog/tooltip masks and opacity passed")
