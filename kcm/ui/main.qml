@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
+import QtQuick.Dialogs as Dialogs
 import org.kde.kcmutils as KCM
 import org.kde.kirigami as Kirigami
 
@@ -8,6 +9,23 @@ KCM.SimpleKCM {
     id: page
     property var savedProfiles: kcm.profiles()
     property var effectFields: kcm.effectFields()
+    property var looks: kcm.looks()
+    property var initial: ({radius: "medium", accent: "system", glass: false, windowRadius: 18})
+    property string customAccent: "#9985bb"
+    readonly property string accentValue: accentBox.currentIndex === 4 ? customAccent : accentBox.currentText
+    function chooseAccent(name) {
+        if (/^#[a-fA-F0-9]{6}$/.test(name)) {
+            customAccent = name
+            accentBox.currentIndex = 4
+        } else accentBox.currentIndex = Math.max(0, accentBox.model.indexOf(name))
+    }
+    function loadLook(v) {
+        before.checked = false
+        radiusBox.currentIndex = Math.max(0, radiusBox.model.indexOf(v.radius))
+        chooseAccent(v.accent)
+        glass.checked = !!v.glass
+        loadAdvanced(v.advanced)
+    }
     function advancedValues() {
         const values = {"activeRadius": activeRadius.value, "inactiveRadius": inactiveRadius.value, "squircle": squircle.checked,
             "squircleness": squircleAmount.value / 100, "duration": duration.value,
@@ -58,18 +76,64 @@ KCM.SimpleKCM {
             wrapMode: Text.WordWrap
             Layout.fillWidth: true
         }
+        GridLayout {
+            columns: page.width > 520 ? 4 : 2
+            Repeater {
+                model: Object.keys(page.looks)
+                Controls.Button {
+                    required property string modelData
+                    text: modelData
+                    Layout.fillWidth: true
+                    onClicked: page.loadLook(page.looks[modelData])
+                }
+            }
+        }
+        RowLayout {
+            Controls.ComboBox { id: mode; model: [i18n("Popup"), i18n("Window"), i18n("Notification")] }
+            Controls.CheckBox { id: before; text: i18n("Show before") }
+        }
         Rectangle {
             id: preview
+            readonly property string selected: before.checked ? page.initial.accent : page.accentValue
+            readonly property color accent: ({"system": Kirigami.Theme.highlightColor, "lavender": "#c4a7e7",
+                "blue": "#64a0eb", "neutral": "#969696"})[selected] || selected || Kirigami.Theme.highlightColor
+            readonly property color line: Qt.alpha(Kirigami.Theme.textColor, 0.14)
+            Layout.preferredHeight: 144
             Layout.fillWidth: true
-            Layout.preferredHeight: 90
-            radius: [12, 18, 24][radiusBox.currentIndex]
-            color: Kirigami.Theme.backgroundColor
-            border.color: Kirigami.Theme.disabledTextColor
+            radius: 24
+            color: Qt.alpha(accent, 0.14)
             Rectangle {
-                x: 12; y: 12; width: 70; height: 18; radius: 8
-                color: ["#9985bb", "#c4a7e7", "#64a0eb", "#969696"][accentBox.currentIndex]
+                anchors.centerIn: parent
+                width: Math.min(350, parent.width - 40)
+                height: 104
+                radius: mode.currentIndex === 1 ? (before.checked ? page.initial.windowRadius : activeRadius.value)
+                    : [12, 18, 24][Math.max(0, before.checked ? radiusBox.model.indexOf(page.initial.radius) : radiusBox.currentIndex)]
+                color: Qt.alpha(Kirigami.Theme.backgroundColor,
+                    mode.currentIndex !== 1 && (before.checked ? page.initial.glass : glass.checked) ? 0.84 : 1)
+                border.color: preview.line
+                RowLayout {
+                    x: 20; y: 14; width: parent.width - 40; height: 32
+                    Controls.Label {
+                        text: [i18n("Volume"), i18n("Documents"), i18n("Download complete")][mode.currentIndex]
+                        font.bold: true
+                        Layout.fillWidth: true
+                    }
+                    Controls.Label { visible: mode.currentIndex === 0; text: Math.round(level.value) + "%" }
+                }
+                Controls.Slider {
+                    id: level
+                    visible: mode.currentIndex === 0
+                    x: 16; y: 50; width: parent.width - 32
+                    to: 100; value: 68
+                    palette.highlight: preview.accent
+                }
+                RowLayout {
+                    visible: mode.currentIndex !== 0
+                    x: 20; y: 56
+                    Rectangle { width: 12; height: 12; radius: 6; color: preview.accent }
+                    Controls.Label { text: mode.currentIndex === 1 ? i18n("Home / Documents") : "Wallpaper.png" }
+                }
             }
-            Controls.Label { x: 12; y: 40; text: i18n("Popup preview") }
         }
         Controls.Label { text: i18n("Corner size") }
         Controls.ComboBox {
@@ -85,7 +149,22 @@ KCM.SimpleKCM {
         Controls.Label { text: i18n("Accent") }
         Controls.ComboBox {
             id: accentBox
-            model: ["system", "lavender", "blue", "neutral"]
+            model: ["system", "lavender", "blue", "neutral", page.customAccent]
+        }
+        Dialogs.ColorDialog {
+            id: picker
+            onAccepted: page.chooseAccent(selectedColor.toString())
+        }
+        RowLayout {
+            Controls.Button { text: i18n("Choose color…"); onClicked: { picker.selectedColor = preview.accent; picker.open() } }
+            Controls.CheckBox { id: glass; text: i18n("Glass popups") }
+        }
+        Controls.Button {
+            text: i18n("Reset defaults")
+            onClicked: {
+                page.loadLook({radius: "medium", accent: "system", advanced: kcm.defaults()})
+                motion.checked = effect.checked = sync.checked = false
+            }
         }
         Controls.CheckBox { id: motion; text: i18n("Subtle motion") }
         Controls.CheckBox { id: effect; text: i18n("Write KWin rounding settings") }
@@ -193,12 +272,10 @@ KCM.SimpleKCM {
                 enabled: profiles.currentIndex >= 0
                 onClicked: {
                     const v = page.savedProfiles[profiles.currentText]
-                    radiusBox.currentIndex = Math.max(0, radiusBox.model.indexOf(v.radius))
-                    accentBox.currentIndex = Math.max(0, accentBox.model.indexOf(v.accent))
+                    page.loadLook(v)
                     motion.checked = !!v.motion
                     effect.checked = !!v.effect
                     sync.checked = !!v.sync
-                    page.loadAdvanced(v.advanced)
                 }
             }
             Controls.Button { text: i18n("Save profile"); onClicked: saveDialog.open() }
@@ -212,7 +289,7 @@ KCM.SimpleKCM {
             Controls.Button {
                 text: i18n("Apply")
                 enabled: !kcm.busy
-                onClicked: kcm.apply(radiusBox.currentText, accentBox.currentText, motion.checked, effect.checked, sync.checked, page.advancedValues())
+                onClicked: kcm.apply(radiusBox.currentText, page.accentValue, motion.checked, effect.checked, sync.checked, glass.checked, page.advancedValues())
             }
             Controls.Button {
                 text: i18n("Restore previous settings")
@@ -233,7 +310,7 @@ KCM.SimpleKCM {
         standardButtons: Controls.Dialog.Save | Controls.Dialog.Cancel
         Controls.TextField { id: profileName; placeholderText: i18n("Profile name") }
         onAccepted: kcm.saveProfile(profileName.text, {
-            "radius": radiusBox.currentText, "accent": accentBox.currentText,
+            "radius": radiusBox.currentText, "accent": page.accentValue, "glass": glass.checked,
             "motion": motion.checked, "effect": effect.checked, "sync": sync.checked,
             "advanced": page.advancedValues()
         })
@@ -245,12 +322,16 @@ KCM.SimpleKCM {
         onAccepted: kcm.restore()
     }
     Component.onCompleted: {
+        kcm.check()
         const saved = kcm.savedPreset()
         if (saved.radius) radiusBox.currentIndex = Math.max(0, radiusBox.model.indexOf(saved.radius))
-        if (saved.accent) accentBox.currentIndex = Math.max(0, accentBox.model.indexOf(saved.accent))
+        if (saved.accent) page.chooseAccent(saved.accent)
+        glass.checked = saved.finish === "glass"
         sync.checked = kcm.syncActive()
         motion.checked = kcm.subtleMotion()
         effect.checked = kcm.effectEnabled()
         page.loadAdvanced(kcm.effectSettings())
+        page.initial = {radius: radiusBox.currentText, accent: page.accentValue,
+                        glass: glass.checked, windowRadius: activeRadius.value}
     }
 }

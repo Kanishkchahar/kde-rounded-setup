@@ -61,6 +61,11 @@ public:
     {
         return readMap(QStringLiteral("looks.py"), {stateFile(QStringLiteral("preset.json"))});
     }
+    Q_INVOKABLE QVariantMap looks() const { return readMap(QStringLiteral("looks.py")); }
+    Q_INVOKABLE QVariantMap defaults() const
+    {
+        return readMap(QStringLiteral("effect-controls.py"), {QStringLiteral("defaults")});
+    }
     Q_INVOKABLE QVariantMap effectSettings() const
     {
         QProcess reader;
@@ -96,7 +101,7 @@ public:
             QStringLiteral("AnimationDurationFactor"), QStringLiteral("--default"), QStringLiteral("1")});
         return reader.waitForFinished(3000) && reader.readAllStandardOutput().trimmed().toDouble() == 0.75;
     }
-    Q_INVOKABLE void apply(const QString &radius, const QString &accent, bool motion, bool effect, bool sync, const QVariantMap &advanced)
+    Q_INVOKABLE void apply(const QString &radius, const QString &accent, bool motion, bool effect, bool sync, bool glass, const QVariantMap &advanced)
     {
         if (busy()) return;
         QStringList args{QStringLiteral("--radius"), radius, QStringLiteral("--accent"), accent};
@@ -105,6 +110,7 @@ public:
 
         syncPending = true;
         syncEnabled = sync;
+        if (glass) args << QStringLiteral("--glass");
         if (effect) args << QStringLiteral("--window-settings")
                          << QString::fromUtf8(QJsonDocument::fromVariant(advanced).toJson(QJsonDocument::Compact));
         start(QStringLiteral("/install.sh"), args);
