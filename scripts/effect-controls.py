@@ -68,6 +68,7 @@ for side, inactive in [("Active", False), ("Inactive", True)]:
 for name, key, label, default in [
     ("markTranslucent", "MarkWindowsTranslucent", "Mark rounded windows translucent", True),
     ("includeNormal", "IncludeNormalWindows", "Round normal windows", True),
+    ("includePopups", "IncludePopups", "Round menus, tooltips and notifications", False),
     ("includeDialogs", "IncludeDialogs", "Round dialogs", True),
     ("skipTileOutline", "DisableOutlineTile", "Hide outlines on tiled windows", True),
     ("skipMaxOutline", "DisableOutlineMaximize", "Hide outlines on maximized windows", True),

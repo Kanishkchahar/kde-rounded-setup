@@ -18,7 +18,9 @@ bool ShapeCorners::Window::hasEffect(const bool isPainting) const
     if (!w->expandedGeometry().isValid()) {
         return false;
     }
-    if (!(w->isNormalWindow() && Config::includeNormalWindows()) && !(w->isDialog() && Config::includeDialogs()) &&
+    const bool popup = Config::includePopups() &&
+                       (w->isPopupMenu() || w->isDropdownMenu() || w->isMenu() || w->isTooltip() || w->isNotification());
+    if (!popup && !(w->isNormalWindow() && Config::includeNormalWindows()) && !(w->isDialog() && Config::includeDialogs()) &&
         !isIncluded) {
         return false;
     }
