@@ -139,7 +139,7 @@ trap 'python3 -c "import shutil,sys; shutil.rmtree(sys.argv[1], ignore_errors=Tr
 python3 "$ROOT/scripts/stage-theme.py" "$STAGING/theme"
 python3 "$ROOT/scripts/adapt-colors.py" "$STAGING/theme" "$RADIUS" "$ACCENT"
 python3 "$ROOT/scripts/check-theme.py" --theme "$STAGING/theme" --assets-only --dialogs-only
-PREVIOUS_STYLE="$(plasma-apply-desktoptheme --list-themes | sed -n 's/^[[:space:]]*\*[[:space:]]*\([^[:space:]]*\) (current theme for this Plasma session).*/\1/p')"
+PREVIOUS_STYLE="$(LC_ALL=C plasma-apply-desktoptheme --list-themes | sed -n 's/^[[:space:]]*\*[[:space:]]*\([^[:space:]]*\) (current theme for this Plasma session).*/\1/p')"
 PREVIOUS_STYLE="${PREVIOUS_STYLE:-default}"
 if [[ -e "$DEST" ]]; then
   mv "$DEST" "$STAGING/previous"

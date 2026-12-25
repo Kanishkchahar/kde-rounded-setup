@@ -23,7 +23,7 @@ if sys.argv[1] == "save":
     if record.exists():
         saved = json.loads(record.read_text())
     else:
-        listing = run("plasma-apply-desktoptheme", "--list-themes")
+        listing = run("env", "LC_ALL=C", "plasma-apply-desktoptheme", "--list-themes")
         match = re.search(r"^\s*\*\s*(\S+)\s+\(current theme for this Plasma session\)", listing, re.M)
         previous = match.group(1) if match else "default"
         if theme.exists() and not original.exists():

@@ -20,7 +20,7 @@ if sys.argv[1] == "record":
 elif sys.argv[1] == "refresh":
     if not preset.exists() or not dest.exists():
         sys.exit(0)
-    current = subprocess.check_output(["plasma-apply-desktoptheme", "--list-themes"], text=True)
+    current = subprocess.check_output(["plasma-apply-desktoptheme", "--list-themes"], text=True, env=dict(os.environ, LC_ALL="C"))
     if not any("Default-Rounded-Popups" in line and "current theme" in line for line in current.splitlines()):
         sys.exit(0)
     settings = json.loads(preset.read_text())
