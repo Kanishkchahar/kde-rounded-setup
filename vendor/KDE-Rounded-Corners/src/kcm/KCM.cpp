@@ -94,6 +94,15 @@ ShapeCorners::KCM::KCM(QObject *parent, const KPluginMetaData &args) : KCModule(
     ui->currentWindowList->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
     addConfig(&config, KCModule::widget());
 
+    for (auto *radius : {ui->kcfg_Size, ui->kcfg_InactiveCornerRadius}) {
+        radius->setDecimals(0);
+        radius->setMaximum(100);
+    }
+    for (auto *shadow : {ui->kcfg_ShadowSize, ui->kcfg_InactiveShadowSize}) {
+        shadow->setDecimals(0);
+        shadow->setMaximum(200);
+    }
+
     // Initialize color previews and window list
     update_colors();
     update_windows();
@@ -420,8 +429,9 @@ void ShapeCorners::KCM::outline_group_toggled(const bool value) const
 void ShapeCorners::KCM::load()
 {
     // Load settings from config and update UI
-    KCModule::load();
+    config.config()->reparseConfiguration();
     config.load();
+    KCModule::load();
     load_ui();
 }
 
@@ -442,10 +452,13 @@ void ShapeCorners::KCM::load_ui() const
     ui->InclusionList->addItems(config.inclusions());
     ui->ExclusionList->addItems(config.exclusions());
 
-    // Set outline group checkboxes based on thickness values
-    ui->primaryOutline->setChecked(ui->kcfg_OutlineThickness->value() > 0);
-    ui->secondaryOutline->setChecked(ui->kcfg_SecondOutlineThickness->value() > 0);
-    ui->outerOutline->setChecked(ui->kcfg_OuterOutlineThickness->value() > 0);
+    // Loading must not replace custom thicknesses or durations with defaults.
+    const QSignalBlocker primary(ui->primaryOutline), second(ui->secondaryOutline),
+        outer(ui->outerOutline), animation(ui->AnimationCheckbox);
+    ui->kcfg_AnimationDuration->setEnabled(ui->kcfg_AnimationDuration->value() > 0);
+    ui->primaryOutline->setChecked(ui->kcfg_OutlineThickness->value() > 0 || ui->kcfg_InactiveOutlineThickness->value() > 0);
+    ui->secondaryOutline->setChecked(ui->kcfg_SecondOutlineThickness->value() > 0 || ui->kcfg_InactiveSecondOutlineThickness->value() > 0);
+    ui->outerOutline->setChecked(ui->kcfg_OuterOutlineThickness->value() > 0 || ui->kcfg_InactiveOuterOutlineThickness->value() > 0);
 
     // Set animation checkboxes based on its duration
     ui->AnimationCheckbox->setChecked(ui->kcfg_AnimationDuration->value() > 0);
