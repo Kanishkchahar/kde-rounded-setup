@@ -41,7 +41,11 @@ elif sys.argv[1] == "refresh":
                         settings["radius"], settings["accent"], settings.get("finish", "solid")], check=True)
         subprocess.run([sys.executable, root / "scripts/check-theme.py", "--theme", theme,
                         "--assets-only", "--dialogs-only"], check=True)
-        for path in [*theme.glob("**/dialogs/background.svg*"), *theme.glob("**/widgets/tooltip.svg*")]:
+        # Accent adaptation changes widget art too, and heading fills must stay
+        # transparent to preserve the rounded popup contour after updates.
+        for path in [*theme.glob("**/dialogs/background.svg*"), *theme.glob("**/widgets/*.svg*")]:
+            if path.suffix not in (".svg", ".svgz"):
+                continue
             target = dest / path.relative_to(theme)
             target.parent.mkdir(parents=True, exist_ok=True)
             temporary = target.with_suffix(".new")

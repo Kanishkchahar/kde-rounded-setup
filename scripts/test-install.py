@@ -105,7 +105,14 @@ END""")
         else
             [ "$1" != "$FAIL" ]
         fi""")
+    refreshed = {}
+    for relative in ("widgets/plasmoidheading.svgz", "widgets/tabbar.svgz"):
+        file = dest / relative
+        refreshed[relative] = gzip.decompress(file.read_bytes())
+        file.write_bytes(gzip.compress(b"stale artwork"))
     run(sys.executable, "scripts/sync.py", "refresh")
+    for relative, expected in refreshed.items():
+        assert gzip.decompress((dest / relative).read_bytes()) == expected, relative
     assert b"opacity:0.84" in gzip.decompress((dest / "dialogs/background.svgz").read_bytes())
     run(sys.executable, "scripts/effect-controls.py", "apply", invalid, fail=True)
     assert run("kreadconfig6", *size_key) == "24"
