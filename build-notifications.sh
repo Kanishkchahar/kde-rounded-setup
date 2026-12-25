@@ -15,6 +15,7 @@ mkdir -p "$BUILD/source/applets"
 rm -rf -- "$BUILD/source/applets/notifications"
 cp -a "$SOURCE/applets/notifications" "$BUILD/source/applets/notifications"
 patch --batch -d "$BUILD/source" -p1 < "$ROOT/patches/plasma-workspace-notification-corners.patch"
+patch --batch -d "$BUILD/source" -p1 < "$ROOT/patches/plasma-workspace-notification-timeout-offset.patch"
 cmake -S "$ROOT/notifications" -B "$BUILD/build" \
     -DPLASMA_WORKSPACE_SOURCE="$BUILD/source" -DBUILD_TESTING=OFF
 cmake --build "$BUILD/build" --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-3}"

@@ -1,10 +1,35 @@
 --- a/applets/notifications/delegates/DelegatePopup.qml
 +++ b/applets/notifications/delegates/DelegatePopup.qml
-@@ -58,7 +58,7 @@
-         Layout.columnSpan: delegateRoot.__firstColumn + 2
-         // Hug the top, left, and right
+@@ -54,15 +54,14 @@
+
+     // Horizontal timeout indicator
+     Item {
+-        Layout.fillWidth: true
+-        Layout.row: 1
+-        Layout.columnSpan: delegateRoot.__firstColumn + 2
+-        // Hug the top, left, and right
 -        Layout.topMargin: -((delegateRoot.rowSpacing * 2) + height)
-+        Layout.topMargin: -((delegateRoot.rowSpacing * 2) + height + 3)
-         Layout.leftMargin: -delegateRoot.modelInterface.popupLeftPadding
-         Layout.rightMargin: -delegateRoot.modelInterface.popupRightPadding
-         implicitHeight: 2
+-        Layout.leftMargin: -delegateRoot.modelInterface.popupLeftPadding
+-        Layout.rightMargin: -delegateRoot.modelInterface.popupRightPadding
+-        implicitHeight: 2
+-        implicitWidth: -1
++        // Share the actual divider geometry instead of guessing a layout offset.
++        // Parenting to the background keeps this out of GridLayout's rows.
++        parent: heading.background
++        anchors.left: parent.left
++        anchors.right: parent.right
++        anchors.bottom: parent.bottom
++        // The rounded theme preserves a one-logical-pixel header divider.
++        height: 1
+         visible: !criticalNotificationIndicator.visible && Notifications.Globals.notificationSettings.showPopupTimeout
+
+         Rectangle {
+@@ -71,7 +70,7 @@
+                     return 0
+                 }
+
+-                return delegateRoot.modelInterface.remainingTime / delegateRoot.modelInterface.timeout
++                return Math.max(0, Math.min(1, delegateRoot.modelInterface.remainingTime / delegateRoot.modelInterface.timeout))
+             }
+
+             height: parent.height

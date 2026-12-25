@@ -58,7 +58,7 @@ NotificationPopup {
         applicationName: "Popup test"
         applicationIconSource: "spectacle"
         summary: "Test notification"
-        body: "Corner clipping"
+        body: "Corner clipping and aligned progress bar"
         configurable: true
         EXTRA
     }
@@ -76,8 +76,21 @@ def check():
         for x, y in [(0, 0), (image.width()-1, 0), (0, image.height()-1),
                      (image.width()-1, image.height()-1)]:
             assert image.pixelColor(x, y).alpha() == 0, (variant, x, y)
+        # Look away from the application icon and text, at the timer's blue fill.
+        rows = []
+        for y in range(min(50, image.height())):
+            color = image.pixelColor(200, y)
+            if color.blue() > color.red()+40 and color.green() > color.red()+30:
+                rows.append(y)
+        if variant != "critical":
+            assert len(rows) == 1, (variant, rows)
+            track = image.pixelColor(image.width()-3, rows[0])
+            above = image.pixelColor(image.width()-3, rows[0]-1)
+            assert track != above, (variant, "track not aligned")
+        else:
+            assert not rows, (variant, "critical timeout should be hidden")
         assert image.pixelColor(100, 50).alpha() > 0
-        print(f"{variant}: transparent corners passed")
+        print(f"{variant}: transparent corners and aligned divider passed")
         app.exit(0)
     except Exception as error:
         print(error, file=sys.stderr)

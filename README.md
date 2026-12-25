@@ -133,11 +133,12 @@ For large corners and a custom accent, quote the hex color so the shell passes i
 
 </details>
 
-### Notification corners
+### Notification corners and timeout line
 
 Plasma 6.8 embeds notification QML inside its applet plugin. Theme SVGs alone
-cannot clip full-bleed image previews.
-The optional notification patch clips every popup's content to the theme mask.
+cannot clip full-bleed image previews or reposition the timeout indicator.
+The optional notification patch clips every popup's content to the theme mask
+and anchors a one-pixel timeout line directly over the header divider.
 It covers text, image, action, critical and job notification layouts; critical
 notifications retain their existing urgency indicator and timeout behavior.
 
