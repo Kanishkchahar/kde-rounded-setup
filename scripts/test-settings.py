@@ -54,8 +54,11 @@ with tempfile.TemporaryDirectory() as tmp:
     window.load_profile()
     assert window.transparency.value() == 63
     window.reset_defaults()
-    assert window.transparency.value() == 16 and not window.transparency.isEnabled()
-    assert window.values()["accent"] == "system" and window.values()["radius"] == "medium"
+    assert window.transparency.value() == 16 and window.transparency.isEnabled()
+    assert window.values()["accent"] == "system" and window.values()["radius"] == "large"
+    assert window.values()["effect"] and window.values()["glass"] and window.values()["motion"]
+    assert window.advanced == settings.LOOKS["Glass"]["advanced"]
+    assert window.advanced["nativeShadows"] and not window.advanced["markTranslucent"]
     QTimer.singleShot(100, lambda: app.activeModalWidget().accept())
     window.edit_advanced()
     assert window.advanced["includePopups"] is False

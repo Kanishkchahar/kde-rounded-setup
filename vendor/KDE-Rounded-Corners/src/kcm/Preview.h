@@ -1,0 +1,32 @@
+#pragma once
+
+#include <QJsonObject>
+#include <QVariantAnimation>
+#include <QWidget>
+
+namespace ShapeCorners {
+// A local illustration only: never changes KWin or desktop configuration.
+class Preview final : public QWidget {
+public:
+    explicit Preview(QWidget *parent = nullptr);
+    void setState(const QJsonObject &windows, const QJsonObject &popups, bool inactive,
+                  int state, int type, const QString &application, double zoom);
+    void replayFocus();
+    void replayMotion();
+    QString explanation() const;
+protected:
+    void paintEvent(QPaintEvent *) override;
+private:
+    QJsonObject windows, popups;
+    QString application;
+    int state = 0, type = 0;
+    double zoom = 1, focus = 0, motion = 1;
+    bool inactive = false;
+    QVariantAnimation focusAnimation, motionAnimation;
+    bool eligible() const;
+    bool skipRound() const;
+    bool skipOutline() const;
+    double number(const QString &active, const QString &inactive) const;
+    QColor color(const QString &stem, bool inactive, bool second = false) const;
+};
+}

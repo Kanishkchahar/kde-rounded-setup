@@ -8,6 +8,9 @@ class QComboBox;
 class QLabel;
 class QProcess;
 class QSlider;
+class QLineEdit;
+class QPushButton;
+class QTimer;
 namespace Ui
 {
 class Form;
@@ -15,6 +18,7 @@ class Form;
 
 namespace ShapeCorners
 {
+class Preview;
 class SetupPage final : public QWidget
 {
     Q_OBJECT
@@ -25,16 +29,27 @@ class SetupPage final : public QWidget
     bool apply();
     bool changed() const;
     bool atDefaults() const;
+    QWidget *previewWidget() const { return previewPanel; }
+    void watchControls();
 
   Q_SIGNALS:
     void edited();
     void restored();
+    void previewHeightChanged(int height);
 
   private:
     Ui::Form &ui;
     QComboBox *radius, *accent, *profiles;
-    QCheckBox *glass, *motion, *sync, *before;
-    QLabel *preview, *status;
+    QComboBox *previewState = nullptr;
+    QCheckBox *glass, *motion, *sync, *before, *blur;
+    QLabel *status, *summary;
+    Preview *preview;
+    QWidget *previewPanel;
+    QComboBox *windowState, *sampleType, *previewZoom;
+    QLineEdit *sampleApp;
+    QPushButton *review;
+    QTimer *refreshTimer;
+    void reviewChanges();
     QSlider *transparency;
     QJsonObject baseline, baselineWindows, schema, savedProfiles;
     bool updating = false;

@@ -1,4 +1,5 @@
 #include "SetupPage.h"
+#include "Preview.h"
 #include "ui_KCM.h"
 
 #include <KConfigGroup>
@@ -15,7 +16,16 @@
 #include <QProcess>
 #include <QSaveFile>
 #include <QSlider>
+#include <QSpinBox>
+#include <QScrollArea>
+#include <QGroupBox>
+#include <QLineEdit>
+#include <QApplication>
+#include <QTimer>
+#include <QDialogButtonBox>
+#include <QRegularExpression>
 #include <QScopedValueRollback>
+#include <QToolButton>
 
 using namespace ShapeCorners;
 using namespace Qt::StringLiterals;
@@ -28,12 +38,13 @@ const QString state =
 const QString profilesFile = state + u"profiles.json"_s;
 const QStringList sizes{u"small"_s, u"medium"_s, u"large"_s};
 const QStringList accents{u"system"_s, u"lavender"_s, u"blue"_s, u"neutral"_s};
-const QJsonObject defaults{{u"radius"_s, sizes[1]},
+const QJsonObject defaults{{u"radius"_s, sizes[2]},
                            {u"accent"_s, accents[0]},
-                           {u"glass"_s, false},
+                           {u"glass"_s, true},
                            {u"transparency"_s, 16},
-                           {u"motion"_s, false},
-                           {u"sync"_s, false}};
+                           {u"motion"_s, true},
+                           {u"sync"_s, false},
+                           {u"blur"_s, false}};
 
 QString listText(QListWidget *list)
 {
@@ -58,35 +69,141 @@ const char *propertyFor(QWidget *control)
 
 SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
 {
-    auto *layout = new QVBoxLayout(this);
+    auto *outer = new QVBoxLayout(this);
+    outer->setContentsMargins(0, 0, 0, 0);
+    auto *scroll = new QScrollArea(this);
+    scroll->setObjectName(u"appearanceScroll"_s);
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    auto *content = new QWidget(scroll);
+    scroll->setWidget(content);
+    outer->addWidget(scroll);
+    auto *layout = new QVBoxLayout(content);
     layout->setContentsMargins(16, 12, 16, 12);
     layout->setSpacing(10);
-    auto *looks = new QHBoxLayout;
-    layout->addLayout(looks);
-    preview = new QLabel(this);
-    preview->setAlignment(Qt::AlignCenter);
-    preview->setFixedHeight(112);
-    layout->addWidget(preview);
-    before = new QCheckBox(i18n("Show saved appearance"), this);
-    layout->addWidget(before);
-    auto *fields = new QFormLayout;
-    layout->addLayout(fields);
+    auto *heading = new QLabel(i18n("Pick a look you like"), this);
+    auto headingFont = heading->font();
+    headingFont.setPointSize(headingFont.pointSize() + 4);
+    headingFont.setBold(true);
+    heading->setFont(headingFont);
+    layout->addWidget(heading);
+    auto *hint = new QLabel(i18n("Start with a style below. You can change any part of it later."), this);
+    hint->setWordWrap(true);
+    layout->addWidget(hint);
+    auto *presetGroup = new QGroupBox(i18n("One-click styles"), this);
+    auto *looks = new QGridLayout(presetGroup);
+
+    previewPanel = new QGroupBox(i18n("See how it will look"), this);
+    previewPanel->setObjectName(u"previewPanel"_s);
+    previewPanel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    previewPanel->setMinimumHeight(280);
+    auto *previewLayout = new QVBoxLayout(previewPanel);
+    previewLayout->setContentsMargins(12, 8, 12, 8);
+    preview = new Preview(previewPanel);
+    preview->setFixedHeight(160);
+    previewLayout->addWidget(preview);
+    before = new QCheckBox(i18n("Show before"), previewPanel);
+    before->setObjectName(u"compareSaved"_s);
+    summary = new QLabel(previewPanel);
+    summary->setObjectName(u"appearanceSummary"_s);
+    summary->setWordWrap(true);
+    auto *morePreview = new QWidget(previewPanel);
+    morePreview->setObjectName(u"advancedPreview"_s);
+    auto *moreLayout = new QVBoxLayout(morePreview);
+    moreLayout->setContentsMargins(0,0,0,0);
+    auto *previewOptions = new QHBoxLayout;
+    previewState = new QComboBox(previewPanel);
+    previewState->setObjectName(u"previewWindowState"_s);
+    previewState->addItems({i18n("Focused"), i18n("Unfocused")});
+    previewState->setAccessibleName(i18n("Preview focus state"));
+    windowState = new QComboBox(previewPanel);
+    windowState->setObjectName(u"previewGeometry"_s);
+    windowState->addItems({i18n("Floating"),i18n("Tiled"),i18n("Maximized"),i18n("Fullscreen")});
+    windowState->setAccessibleName(i18n("Preview window geometry"));
+    sampleType = new QComboBox(previewPanel);
+    sampleType->setObjectName(u"previewType"_s);
+    sampleType->addItems({i18n("Normal window"),i18n("Dialog"),i18n("Menu"),i18n("Tooltip"),i18n("Notification")});
+    sampleType->setAccessibleName(i18n("Preview surface type"));
+    previewZoom = new QComboBox(previewPanel);
+    previewZoom->setObjectName(u"previewZoom"_s);
+    previewZoom->addItems({i18n("1× detail"),i18n("2× detail"),i18n("3× detail")});
+    previewZoom->setAccessibleName(i18n("Preview detail scale"));
+    for (auto *box : {previewState,windowState,sampleType,previewZoom})
+        previewOptions->addWidget(box, 1);
+    auto *play = new QPushButton(i18n("Play focus"), previewPanel);
+    play->setObjectName(u"replayFocus"_s);
+    play->setToolTip(i18n("Replay the selected active/inactive transition duration. Zero duration is instant."));
+    previewOptions->addWidget(play);
+    connect(play,&QPushButton::clicked,preview,&Preview::replayFocus);
+    moreLayout->addLayout(previewOptions);
+    auto *simulation = new QHBoxLayout;
+    simulation->addWidget(before);
+    sampleApp = new QLineEdit(u"org.kde.dolphin"_s,previewPanel);
+    sampleApp->setObjectName(u"previewApp"_s);
+    sampleApp->setPlaceholderText(i18n("Sample app class or title"));
+    sampleApp->setAccessibleName(i18n("Sample app class or title for rules"));
+    sampleApp->setToolTip(i18n("Try an app class or title against your inclusion and exclusion rules."));
+    auto *sampleRow=new QFormLayout;
+    sampleRow->addRow(i18n("App to try"),sampleApp);
+    moreLayout->addLayout(sampleRow);
+    auto *motionDemo = new QPushButton(i18n("Try animation"),previewPanel);
+    motionDemo->setObjectName(u"replayMotion"_s);
+    motionDemo->setToolTip(i18n("Illustrates the desktop animation speed factor; individual KDE animations differ."));
+    connect(motionDemo,&QPushButton::clicked,preview,&Preview::replayMotion);
+    simulation->addWidget(motionDemo);
+    review = new QPushButton(i18n("Review changes"),previewPanel);
+    review->setObjectName(u"reviewChanges"_s);
+    connect(review,&QPushButton::clicked,this,&SetupPage::reviewChanges);
+    simulation->addWidget(review);
+    auto *previewMore = new QToolButton(previewPanel);
+    previewMore->setObjectName(u"showPreviewOptions"_s);
+    previewMore->setText(i18n("More options"));
+    previewMore->setCheckable(true);
+    previewMore->setArrowType(Qt::RightArrow);
+    previewMore->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    simulation->addWidget(previewMore);
+    previewLayout->addLayout(simulation);
+    auto *previewHelp=new QLabel(i18n("Nothing changes on your desktop until you press Apply."),previewPanel);
+    previewHelp->setWordWrap(true);
+    previewLayout->addWidget(previewHelp);
+    moreLayout->addWidget(summary);
+    auto *limits = new QLabel(i18n("Illustrative preview: compositor blur, decoration shadows and animation curves may differ."),previewPanel);
+    limits->setWordWrap(true);
+    moreLayout->addWidget(limits);
+    previewLayout->addWidget(morePreview);
+    morePreview->hide();
+    connect(previewMore,&QToolButton::toggled,this,[this,morePreview,previewMore](bool open) {
+        morePreview->setVisible(open);
+        previewMore->setArrowType(open?Qt::DownArrow:Qt::RightArrow);
+        previewPanel->setMinimumHeight(open?410:280);
+        Q_EMIT previewHeightChanged(open?420:290);
+    });
+    refreshTimer = new QTimer(this);
+    refreshTimer->setSingleShot(true);
+    connect(refreshTimer,&QTimer::timeout,this,&SetupPage::updatePreview);
+    layout->addWidget(presetGroup);
+    auto *popupGroup = new QGroupBox(i18n("Menus and popups"), this);
+    auto *fields = new QFormLayout(popupGroup);
+    fields->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
+    fields->setRowWrapPolicy(QFormLayout::WrapLongRows);
+    layout->addWidget(popupGroup);
     radius = new QComboBox(this);
     radius->setObjectName(u"popupRadius"_s);
-    radius->addItems({i18n("Small (12 px)"), i18n("Medium (18 px)"), i18n("Large (24 px)")});
+    radius->addItems({i18n("A little round"), i18n("Rounded"), i18n("Very rounded")});
     auto *sizeRow = new QHBoxLayout;
     sizeRow->addWidget(radius, 1);
-    auto *match = new QPushButton(i18n("Match window corners"), this);
+    auto *match = new QPushButton(i18n("Use this for app windows too"), this);
     sizeRow->addWidget(match);
-    fields->addRow(i18n("Popup corners"), sizeRow);
+    fields->addRow(i18n("How round?"), sizeRow);
     auto *colors = new QHBoxLayout;
     accent = new QComboBox(this);
-    accent->addItems(accents);
+    const QStringList accentLabels{i18n("My desktop color"),i18n("Purple"),i18n("Blue"),i18n("Gray")};
+    for(int i=0;i<accents.size();++i) accent->addItem(accentLabels[i],accents[i]);
     colors->addWidget(accent, 1);
     auto *pick = new QPushButton(i18n("Choose color…"), this);
     colors->addWidget(pick);
-    fields->addRow(i18n("Accent"), colors);
-    glass = new QCheckBox(i18n("Glass popups and tooltips"), this);
+    fields->addRow(i18n("Highlight color"), colors);
+    glass = new QCheckBox(i18n("Make popups see-through"), this);
     glass->setObjectName(u"glassPopups"_s);
     transparency = new QSlider(Qt::Horizontal, this);
     transparency->setObjectName(u"popupTransparency"_s);
@@ -94,39 +211,111 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
     transparency->setValue(16);
     transparency->setEnabled(false);
     transparency->setToolTip(i18n("0% = solid background; 100% = transparent background. Text stays visible."));
-    auto *amount = new QLabel(i18n("%1%", 16), this);
+    fields->addRow(glass);
+    auto *amount = new QSpinBox(this);
+    amount->setObjectName(u"transparencyPercent"_s);
+    amount->setRange(0, 100);
+    amount->setSuffix(u"%"_s);
+    amount->setValue(16);
+    amount->setEnabled(false);
+    amount->setAccessibleName(i18n("Popup transparency percent"));
+    transparency->setAccessibleName(i18n("Popup transparency"));
+    connect(amount, &QSpinBox::valueChanged, transparency, &QSlider::setValue);
+    connect(glass, &QCheckBox::toggled, amount, &QSpinBox::setEnabled);
     auto *transparencyRow = new QHBoxLayout;
     transparencyRow->addWidget(transparency, 1);
     transparencyRow->addWidget(amount);
-    fields->addRow(i18n("Popup transparency"), transparencyRow);
-    connect(transparency, &QSlider::valueChanged, this, [amount](int value) { amount->setText(i18n("%1%", value)); });
+    fields->addRow(i18n("How see-through?"), transparencyRow);
+    connect(transparency, &QSlider::valueChanged, amount, &QSpinBox::setValue);
     connect(glass, &QCheckBox::toggled, transparency, &QSlider::setEnabled);
-    motion = new QCheckBox(i18n("Shorten desktop animations"), this);
+    blur = new QCheckBox(i18n("Soften the background behind popups"), this);
+    blur->setObjectName(u"popupBlur"_s);
+    blur->setToolTip(i18n("Uses KDE's global blur effect. Leave off for lower rendering cost."));
+    fields->addRow(blur);
+    auto *behaviorGroup = new QGroupBox(i18n("Motion and performance"), this);
+    auto *behavior = new QVBoxLayout(behaviorGroup);
+    auto *performancePage = new QWidget(ui.tabWidget);
+    performancePage->setObjectName(u"performancePage"_s);
+    auto *performanceLayout = new QVBoxLayout(performancePage);
+    performanceLayout->setContentsMargins(18, 16, 18, 16);
+    auto *performanceIntro = new QLabel(i18n("Keep the shape you like, with less rendering work."), performancePage);
+    performanceIntro->setWordWrap(true);
+    performanceLayout->addWidget(performanceIntro);
+    performanceLayout->addWidget(behaviorGroup);
+    ui.tabWidget->addTab(performancePage, i18n("Performance"));
+    motion = new QCheckBox(i18n("Make desktop animations quicker"), this);
+    motion->setObjectName(u"desktopMotion"_s);
     sync = new QCheckBox(i18n("Sync KDE colors and check compatibility after updates"), this);
     auto *popups = new QCheckBox(i18n("Round menus, tooltips and notifications (bundled effect)"), this);
     popups->setObjectName(u"kcfg_IncludePopups"_s);
-    for (auto *box : {glass, motion, sync, popups})
-        layout->addWidget(box);
+    for (auto *box : {motion, sync, popups})
+        behavior->addWidget(box);
+    auto *lightweight = new QPushButton(i18n("Use lightweight window rendering"), this);
+    lightweight->setObjectName(u"lightweightWindows"_s);
+    lightweight->setToolTip(i18n("Keep your corners and popup appearance; use native shadows, disable extra outlines and focus animations."));
+    behavior->addWidget(lightweight);
+    connect(lightweight, &QPushButton::clicked, this, [this] {
+        auto values = popupValues();
+        auto windows = windowValues();
+        const auto light = readJson(u"looks.py"_s).value(u"Glass"_s).toObject().value(u"advanced"_s).toObject();
+        for (const auto &key : {u"nativeShadows"_s, u"markTranslucent"_s, u"shadow"_s,
+                               u"inactiveShadow"_s, u"outline"_s, u"inactiveOutline"_s,
+                               u"activeSecondWidth"_s, u"inactiveSecondWidth"_s,
+                               u"activeOuterWidth"_s, u"inactiveOuterWidth"_s, u"duration"_s})
+            windows[key] = light.value(key);
+        values[u"advanced"_s] = windows;
+        selectLook(values);
+        status->setText(i18n("Lightweight window settings selected. Click Apply to save."));
+    });
+    auto *profileGroup = new QGroupBox(i18n("Your saved looks"), this);
+    auto *profileLayout = new QVBoxLayout(profileGroup);
+    auto *profilesPage = new QWidget(ui.tabWidget);
+    profilesPage->setObjectName(u"profilesPage"_s);
+    auto *profilesLayout = new QVBoxLayout(profilesPage);
+    profilesLayout->setContentsMargins(18, 16, 18, 16);
+    auto *profileIntro = new QLabel(i18n("Save a look you like so you can return to it later."), profilesPage);
+    profileIntro->setWordWrap(true);
+    profilesLayout->addWidget(profileIntro);
+    profilesLayout->addWidget(profileGroup);
+    auto *profileHint = new QLabel(i18n("Saving remembers this look immediately. To use a saved look, choose it, then press Apply."), profilesPage);
+    profileHint->setWordWrap(true);
+    profilesLayout->addWidget(profileHint);
+    ui.tabWidget->addTab(profilesPage, i18n("Saved looks"));
     auto *row = new QHBoxLayout;
     profiles = new QComboBox(this);
-    profiles->setPlaceholderText(i18n("Saved profiles"));
+    profiles->setPlaceholderText(i18n("Choose a saved look"));
     row->addWidget(profiles, 1);
-    auto *load = new QPushButton(i18n("Load"), this);
-    auto *save = new QPushButton(i18n("Save as…"), this);
+    auto *load = new QPushButton(i18n("Use this look"), this);
+    auto *save = new QPushButton(i18n("Save this look…"), this);
     auto *remove = new QPushButton(i18n("Delete"), this);
-    for (auto *button : {load, save, remove})
+    for (auto *button : {load, save})
         row->addWidget(button);
-    layout->addLayout(row);
-    auto *actions = new QHBoxLayout;
+    profileLayout->addLayout(row);
+    auto *moreSaved = new QToolButton(profilesPage);
+    moreSaved->setText(i18n("Advanced options"));
+    moreSaved->setCheckable(true);
+    moreSaved->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    moreSaved->setArrowType(Qt::RightArrow);
+    profilesLayout->addWidget(moreSaved,0,Qt::AlignLeft);
+    auto *savedTools = new QWidget(profilesPage);
+    auto *actions = new QVBoxLayout(savedTools);
+    savedTools->hide();
+    connect(moreSaved,&QToolButton::toggled,savedTools,[savedTools,moreSaved](bool open) {
+        savedTools->setVisible(open);
+        moreSaved->setArrowType(open?Qt::DownArrow:Qt::RightArrow);
+    });
+    actions->addWidget(remove);
     auto *check = new QPushButton(i18n("Check compatibility"), this);
     auto *restore = new QPushButton(i18n("Restore previous setup…"), this);
     actions->addWidget(check);
     actions->addWidget(restore);
-    layout->addLayout(actions);
+    profilesLayout->addWidget(savedTools);
+    profilesLayout->addStretch();
+    performanceLayout->addStretch();
     status = new QLabel(this);
     status->setTextFormat(Qt::PlainText);
     status->setWordWrap(true);
-    layout->addWidget(status);
+    outer->addWidget(status);
     profiles->setObjectName(u"setupProfiles"_s);
     load->setObjectName(u"loadProfile"_s);
     auto available = [this, load, remove] {
@@ -139,11 +328,18 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
 
     schema = readJson(u"effect-controls.py"_s, {u"schema"_s});
     const auto presets = readJson(u"looks.py"_s);
+    int presetIndex = 0;
+    const QStringList descriptions{i18n("Simple and subtle"), i18n("See-through popups · fast"),
+                                   i18n("Gentle curves · purple"), i18n("A rounder, bolder look")};
     for (const auto &name : {u"Minimal"_s, u"Glass"_s, u"Soft"_s, u"Extra Rounded"_s}) {
         auto *button = new QPushButton(name, this);
         button->setObjectName(name);
         button->setEnabled(presets.contains(name));
-        looks->addWidget(button);
+        button->setText(name + u"\n"_s + descriptions[presetIndex]);
+        button->setMinimumHeight(54);
+        button->setToolTip(i18n("Load %1 into the preview. Click Apply to save it.", name));
+        looks->addWidget(button, presetIndex / 2, presetIndex % 2);
+        ++presetIndex;
         connect(button, &QPushButton::clicked, this,
                 [this, values = presets.value(name).toObject()] { selectLook(values); });
     }
@@ -156,13 +352,13 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
         const auto color = QColorDialog::getColor(palette().highlight().color(), this);
         if (!color.isValid())
             return;
-        if (accent->findText(color.name()) < 0)
-            accent->addItem(color.name());
-        accent->setCurrentText(color.name());
+        if (accent->findData(color.name()) < 0)
+            accent->addItem(color.name(),color.name());
+        accent->setCurrentIndex(accent->findData(color.name()));
     });
     connect(check, &QPushButton::clicked, this, [this] {
         QByteArray output;
-        if (run(root + u"/install.sh"_s, {u"--check"_s}, &output))
+        if (run(root + u"/install.sh"_s, {u"--check"_s, u"--no-build-effect"_s}, &output))
             QMessageBox::information(this, i18n("Compatibility"), QString::fromUtf8(output));
     });
     connect(restore, &QPushButton::clicked, this, [this] {
@@ -178,10 +374,15 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
     connect(save, &QPushButton::clicked, this, [this] { saveProfile(false); });
     connect(remove, &QPushButton::clicked, this, [this] { saveProfile(true); });
     connect(load, &QPushButton::clicked, this, [this] {
-        if (profiles->currentIndex() >= 0)
+        if (profiles->currentIndex() >= 0) {
             selectLook(savedProfiles.value(profiles->currentText()).toObject());
+            ui.tabWidget->setCurrentWidget(this);
+        }
     });
     connect(before, &QCheckBox::toggled, this, &SetupPage::updatePreview);
+    for (auto *box : {previewState,windowState,sampleType,previewZoom})
+        connect(box,&QComboBox::currentIndexChanged,this,&SetupPage::updatePreview);
+    connect(sampleApp,&QLineEdit::textChanged,this,&SetupPage::updatePreview);
     connect(ui.kcfg_Size, &QDoubleSpinBox::valueChanged, this, &SetupPage::updatePreview);
     connect(ui.kcfg_InactiveCornerRadius, &QDoubleSpinBox::valueChanged, this, &SetupPage::updatePreview);
     auto change = [this] {
@@ -192,7 +393,7 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
         Q_EMIT edited();
     };
     connect(transparency, &QSlider::valueChanged, this, change);
-    for (auto *box : {glass, motion, sync})
+    for (auto *box : {glass, motion, sync, blur})
         connect(box, &QCheckBox::toggled, this, change);
     for (auto *box : {radius, accent})
         connect(box, &QComboBox::currentIndexChanged, this, change);
@@ -225,18 +426,19 @@ QJsonObject SetupPage::readJson(const QString &script, const QStringList &args)
 QJsonObject SetupPage::popupValues() const
 {
     return {{u"radius"_s, sizes.value(radius->currentIndex())},
-            {u"accent"_s, accent->currentText()},
+            {u"accent"_s, accent->currentData().toString()},
             {u"glass"_s, glass->isChecked()},
             {u"transparency"_s, transparency->value()},
             {u"motion"_s, motion->isChecked()},
-            {u"sync"_s, sync->isChecked()}};
+            {u"sync"_s, sync->isChecked()},
+            {u"blur"_s, blur->isChecked()}};
 }
 
 QJsonObject SetupPage::windowValues() const
 {
     QJsonObject result;
     for (auto it = schema.begin(); it != schema.end(); ++it) {
-        auto *field = ui.tabWidget->parentWidget()->findChild<QWidget *>(u"kcfg_"_s + it.value().toString());
+        auto *field = ui.tabWidget->findChild<QWidget *>(u"kcfg_"_s + it.value().toString());
         if (!field)
             continue;
         QVariant value = field->property(propertyFor(field));
@@ -255,11 +457,13 @@ void SetupPage::setPopup(const QJsonObject &v)
     before->setChecked(false);
     radius->setCurrentIndex(sizes.indexOf(v.value(u"radius"_s).toString()));
     const auto color = v.value(u"accent"_s).toString();
-    if (accent->findText(color) < 0)
-        accent->addItem(color);
-    accent->setCurrentText(color);
+    if (accent->findData(color) < 0)
+        accent->addItem(color,color);
+    accent->setCurrentIndex(accent->findData(color));
     glass->setChecked(v.value(u"glass"_s).toBool());
     transparency->setValue(v.value(u"transparency"_s).toInt(16));
+    if (v.contains(u"blur"_s))
+        blur->setChecked(v.value(u"blur"_s).toBool());
     if (v.contains(u"motion"_s))
         motion->setChecked(v.value(u"motion"_s).toBool());
     if (v.contains(u"sync"_s))
@@ -284,6 +488,9 @@ void SetupPage::reload()
     baseline[u"sync"_s] =
         QFileInfo::exists(qEnvironmentVariable("XDG_CONFIG_HOME", QDir::homePath() + u"/.config"_s) +
                           u"/systemd/user/default.target.wants/kde-rounded-colors.path"_s);
+    const auto kwin = KSharedConfig::openConfig(u"kwinrc"_s);
+    kwin->reparseConfiguration();
+    baseline[u"blur"_s] = kwin->group(u"Plugins"_s).readEntry("blurEnabled", false);
     baselineWindows = windowValues();
     setPopup(baseline);
 }
@@ -298,6 +505,7 @@ bool SetupPage::atDefaults() const { return popupValues() == defaults; }
 
 void SetupPage::resetDefaults()
 {
+    selectLook(readJson(u"looks.py"_s).value(u"Glass"_s).toObject());
     setPopup(defaults);
     Q_EMIT edited();
 }
@@ -309,7 +517,8 @@ bool SetupPage::apply()
     if (current == baseline && !QFileInfo::exists(state + u"settings.json"_s))
         return true;
     if (current != baseline) {
-        QStringList args{u"--radius"_s, sizes.value(radius->currentIndex()), u"--accent"_s, accent->currentText()};
+        QStringList args{u"--keep-motion"_s, u"--theme-only"_s, u"--solid"_s, u"--radius"_s, sizes.value(radius->currentIndex()), u"--accent"_s, accent->currentData().toString()};
+        args << (blur->isChecked() ? u"--blur"_s : u"--no-blur"_s);
         if (glass->isChecked())
             args << u"--transparency"_s << QString::number(transparency->value());
         if (motion->isChecked() != baseline.value(u"motion"_s).toBool())
@@ -345,7 +554,7 @@ void SetupPage::selectLook(const QJsonObject &values)
         outer(ui.outerOutline);
     for (auto it = advanced.begin(); it != advanced.end(); ++it) {
         auto *field =
-            ui.tabWidget->parentWidget()->findChild<QWidget *>(u"kcfg_"_s + schema.value(it.key()).toString());
+            ui.tabWidget->findChild<QWidget *>(u"kcfg_"_s + schema.value(it.key()).toString());
         if (!field)
             continue;
         QVariant value = it.value().toVariant();
@@ -368,7 +577,11 @@ void SetupPage::selectLook(const QJsonObject &values)
                                     ui.kcfg_InactiveSecondOutlineThickness->value() > 0);
     ui.outerOutline->setChecked(ui.kcfg_OuterOutlineThickness->value() > 0 ||
                                 ui.kcfg_InactiveOuterOutlineThickness->value() > 0);
+    for (auto *group : {ui.primaryOutline, ui.secondaryOutline, ui.outerOutline})
+        for (auto *child : group->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly))
+            child->setVisible(group->isChecked());
     updatePreview();
+    status->clear();
     Q_EMIT edited();
 }
 
@@ -409,50 +622,98 @@ void SetupPage::saveProfile(bool remove)
         return;
     }
     updateProfiles(name);
+    status->setText(remove ? i18n("Profile deleted.") : i18n("Profile saved."));
+    ui.tabWidget->setCurrentWidget(this);
+}
+
+void SetupPage::watchControls()
+{
+    // Coalesce multi-field preset/loading changes and update for every native control.
+    auto schedule = [this] { refreshTimer->start(0); };
+    auto *rootWidget = ui.tabWidget;
+    for (auto *field : rootWidget->findChildren<QWidget *>()) {
+        if (!field->objectName().startsWith(u"kcfg_"_s)) continue;
+        auto changedField = [this,field] {
+            // Follow the setting currently being edited, without moving the preview during loads.
+            if (field->hasFocus() || field->isAncestorOf(QApplication::focusWidget())) {
+                before->setChecked(false);
+                const auto name = field->objectName();
+                if (name.contains(u"Inactive"_s)) previewState->setCurrentIndex(1);
+                else if (name.contains(u"Active"_s) || name.contains(u"Shadow"_s) || name.contains(u"Outline"_s) || name == u"kcfg_Size"_s)
+                    previewState->setCurrentIndex(0);
+                if (name.contains(u"FullScreen"_s)) windowState->setCurrentIndex(3);
+                else if (name.contains(u"Maximize"_s)) windowState->setCurrentIndex(2);
+                else if (name.contains(u"Tile"_s)) windowState->setCurrentIndex(1);
+                if (name == u"kcfg_IncludeNormalWindows"_s) sampleType->setCurrentIndex(0);
+                if (name == u"kcfg_IncludeDialogs"_s) sampleType->setCurrentIndex(1);
+                if (name == u"kcfg_IncludePopups"_s) sampleType->setCurrentIndex(2);
+            }
+            refreshTimer->start(0);
+        };
+        if (auto *v = qobject_cast<QDoubleSpinBox *>(field)) connect(v,&QDoubleSpinBox::valueChanged,this,changedField);
+        else if (auto *v = qobject_cast<QSpinBox *>(field)) connect(v,&QSpinBox::valueChanged,this,changedField);
+        else if (auto *v = qobject_cast<QComboBox *>(field)) connect(v,&QComboBox::currentIndexChanged,this,changedField);
+        else if (auto *v = qobject_cast<KColorButton *>(field)) connect(v,&KColorButton::changed,this,changedField);
+        else if (auto *v = qobject_cast<QAbstractButton *>(field)) connect(v,&QAbstractButton::toggled,this,changedField);
+        else if (auto *v = qobject_cast<QAbstractSlider *>(field)) connect(v,&QAbstractSlider::valueChanged,this,changedField);
+    }
+    for (auto *list : {ui.InclusionList,ui.ExclusionList}) {
+        connect(list->model(),&QAbstractItemModel::rowsInserted,this,schedule);
+        connect(list->model(),&QAbstractItemModel::rowsRemoved,this,schedule);
+        connect(list->model(),&QAbstractItemModel::dataChanged,this,schedule);
+        connect(list->model(),&QAbstractItemModel::modelReset,this,schedule);
+    }
 }
 
 void SetupPage::updatePreview()
 {
     const bool saved = before->isChecked();
-    const auto values = saved ? baseline : popupValues();
-    const auto name = values.value(u"accent"_s).toString();
-    const int index = accents.indexOf(name);
-    const QList<QColor> colors{palette().highlight().color(), QColor(196, 167, 231), QColor(100, 160, 235),
-                               QColor(150, 150, 150)};
-    const auto tint = index < 0 ? QColor(name) : colors[index];
-    const int px = (sizes.indexOf(values.value(u"radius"_s).toString()) + 2) * 6;
-    const int win = saved ? baselineWindows.value(u"activeRadius"_s).toInt() : qRound(ui.kcfg_Size->value());
-    const qreal scale = devicePixelRatioF();
-    QPixmap pix(qRound(440 * scale), qRound(110 * scale));
-    pix.setDevicePixelRatio(scale);
-    pix.fill(Qt::transparent);
-    QPainter p(&pix);
-    p.setRenderHint(QPainter::Antialiasing);
-    p.setPen(Qt::NoPen);
-    QColor backdrop(tint);
-    backdrop.setAlpha(42);
-    p.setBrush(backdrop);
-    p.drawRoundedRect(QRectF(0, 0, 440, 110), 22, 22);
-    for (int i = 0; i < 2; ++i) {
-        const int x = 16 + i * 210;
-        const int r = i ? px : win;
-        auto fill = palette().base().color();
-        if (i && values.value(u"glass"_s).toBool())
-            fill.setAlphaF((100 - values.value(u"transparency"_s).toInt(16)) / 100.0);
-        p.setPen(Qt::NoPen);
-        p.setBrush(QColor(0, 0, 0, 22));
-        p.drawRoundedRect(QRectF(x, 19, 198, 78), r, r);
-        p.setBrush(fill);
-        p.drawRoundedRect(QRectF(x, 15, 198, 78), r, r);
-        p.setPen(palette().text().color());
-        p.drawText(QRect(x + 16, 23, 166, 30), Qt::AlignVCenter,
-                   i ? i18n("Popup · %1 px", r) : i18n("Window · %1 px", r));
-        p.setPen(Qt::NoPen);
-        p.setBrush(backdrop);
-        p.drawRoundedRect(QRectF(x + 16, 62, 166, 8), 4, 4);
-        p.setBrush(tint);
-        p.drawRoundedRect(QRectF(x + 16, 62, i ? 115 : 78, 8), 4, 4);
-    }
-    p.end();
-    preview->setPixmap(pix);
+    const auto popups = saved ? baseline : popupValues();
+    const auto windows = saved ? baselineWindows : windowValues();
+    preview->setState(windows,popups,previewState->currentIndex()==1,windowState->currentIndex(),
+                      sampleType->currentIndex(),sampleApp->text(),previewZoom->currentIndex()+1);
+    const auto now = windowValues();
+    const auto popupNow = popupValues();
+    int changes = 0;
+    for (auto it = now.begin(); it != now.end(); ++it) changes += it.value()!=baselineWindows.value(it.key());
+    for (auto it = popupNow.begin(); it != popupNow.end(); ++it) changes += it.value()!=baseline.value(it.key());
+    review->setText(i18n("What will change? (%1)",changes));
+    review->setEnabled(changes>0);
+    summary->setText((saved ? i18n("Saved") : i18n("Pending")) + u" · "_s +
+        i18n("Window %1 px",preview->property("effectiveRadius").toDouble()) + u" · "_s + preview->explanation());
+}
+
+void SetupPage::reviewChanges()
+{
+    QDialog dialog(this);
+    dialog.setWindowTitle(i18n("Review pending changes"));
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *table = new QTableWidget(0,3,&dialog);
+    table->setObjectName(u"pendingChangesTable"_s);
+    table->setHorizontalHeaderLabels({i18n("Setting"),i18n("Saved"),i18n("Pending")});
+    table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    const auto label = [](const QJsonValue &v) {
+        if (v.isBool()) return v.toBool() ? i18n("On") : i18n("Off");
+        if (v.isString()) return v.toString().isEmpty() ? i18n("None") : v.toString();
+        return QString::number(v.toDouble());
+    };
+    const auto rows = [&](const QJsonObject &now,const QJsonObject &old,const QString &section) {
+        for (auto it=now.begin();it!=now.end();++it) {
+            if (it.value()==old.value(it.key())) continue;
+            auto name=it.key(); name.replace(QRegularExpression(u"([a-z])([A-Z])"_s),u"\\1 \\2"_s);
+            const int row=table->rowCount(); table->insertRow(row);
+            table->setItem(row,0,new QTableWidgetItem(section+u" · "_s+name));
+            table->setItem(row,1,new QTableWidgetItem(label(old.value(it.key()))));
+            table->setItem(row,2,new QTableWidgetItem(label(it.value())));
+        }
+    };
+    rows(popupValues(),baseline,i18n("Desktop"));
+    rows(windowValues(),baselineWindows,i18n("Window"));
+    layout->addWidget(table);
+    auto *buttons=new QDialogButtonBox(QDialogButtonBox::Close,&dialog);
+    connect(buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
+    layout->addWidget(buttons);
+    dialog.resize(720,440);
+    dialog.exec();
 }

@@ -10,6 +10,7 @@ namespace Ui {
 
 namespace ShapeCorners {
     class SetupPage;
+    class EasyControls;
 
     /**
      * @class KCM
@@ -30,6 +31,7 @@ namespace ShapeCorners {
          * @param args Plugin metadata.
          */
         explicit KCM(QObject *parent, const KPluginMetaData &args);
+        ~KCM() override;
 
         /**
          * @brief Resets the settings to their default values.
@@ -56,6 +58,7 @@ namespace ShapeCorners {
          * @brief Updates the list of currently open windows in the UI.
          */
         void update_windows() const;
+        void filter_windows() const;
 
         /**
          * @brief Handles toggling of the outline group boxes.
@@ -76,6 +79,7 @@ namespace ShapeCorners {
         bool rulesChanged = false;
 #ifdef ROUNDED_SETUP_ROOT
         SetupPage *setup = nullptr;
+        EasyControls *easy = nullptr;
 #endif
 
         /**

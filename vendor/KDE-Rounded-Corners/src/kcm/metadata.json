@@ -1,7 +1,6 @@
 {
     "KPlugin": {
-        "Name": "Rounded Corners (formerly ShapeCorners)",
-        "Name[ru]": "Закругленные углы",
+        "Name": "Rounded Setup",
         "ServiceTypes": [
             "KCModule"
         ]

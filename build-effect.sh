@@ -35,10 +35,14 @@ cmake -S "$ROOT/vendor/KDE-Rounded-Corners" -B "$BUILD" \
 cmake --build "$BUILD" --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-3}"
 if [[ "$TESTS" == ON ]]; then
   "$BUILD/bin/test_transition"
+  "$BUILD/bin/test_preview"
   QT_PLUGIN_PATH="$BUILD/bin" "$BUILD/bin/test_setup"
 fi
 if (( USER_EFFECT )); then
   python3 "$ROOT/scripts/user-effect.py" "$BUILD"
+  # Make the user-local plugin discoverable in the next Plasma session.
+  python3 "$ROOT/scripts/plugin-path.py"
+  python3 "$ROOT/scripts/migrate-panel.py"
 elif (( INSTALL )); then
   cmake --install "$BUILD"
 else

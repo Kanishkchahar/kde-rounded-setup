@@ -1,0 +1,13 @@
+{
+  "nativeShadows": true,
+  "markTranslucent": false,
+  "shadow": 0,
+  "inactiveShadow": 0,
+  "outline": 0,
+  "inactiveOutline": 0,
+  "activeSecondWidth": 0,
+  "inactiveSecondWidth": 0,
+  "activeOuterWidth": 0,
+  "inactiveOuterWidth": 0,
+  "duration": 0
+}

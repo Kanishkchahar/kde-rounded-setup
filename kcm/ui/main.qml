@@ -10,7 +10,7 @@ KCM.SimpleKCM {
     property var savedProfiles: kcm.profiles()
     property var effectFields: kcm.effectFields()
     property var looks: kcm.looks()
-    property var initial: ({radius: "medium", accent: "system", glass: false, transparency: 16, windowRadius: 18})
+    property var initial: ({radius: "large", accent: "system", glass: true, transparency: 16, windowRadius: 24})
     property string customAccent: "#9985bb"
     readonly property string accentValue: accentBox.currentIndex === 4 ? customAccent : accentBox.currentText
     function chooseAccent(name) {
@@ -174,8 +174,11 @@ KCM.SimpleKCM {
         Controls.Button {
             text: i18n("Reset defaults")
             onClicked: {
-                page.loadLook({radius: "medium", accent: "system", advanced: kcm.defaults()})
-                motion.checked = effect.checked = sync.checked = false
+                page.loadAdvanced(kcm.defaults())
+                page.loadLook(page.looks.Glass)
+                motion.checked = true
+                sync.checked = false
+                effect.checked = true
             }
         }
         Controls.CheckBox { id: motion; text: i18n("Subtle motion") }
@@ -344,6 +347,11 @@ KCM.SimpleKCM {
         motion.checked = kcm.subtleMotion()
         effect.checked = kcm.effectEnabled()
         page.loadAdvanced(kcm.effectSettings())
+        if (!saved.radius) {
+            page.loadLook(page.looks.Glass)
+            motion.checked = true
+            effect.checked = true
+        }
         page.initial = {radius: radiusBox.currentText, accent: page.accentValue,
                         glass: glass.checked, transparency: transparency.value, windowRadius: activeRadius.value}
     }

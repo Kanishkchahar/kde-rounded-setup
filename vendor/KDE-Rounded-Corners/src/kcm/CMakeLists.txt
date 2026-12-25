@@ -13,7 +13,7 @@ kcoreaddons_add_plugin(kwin_shapecorners_config INSTALL_NAMESPACE "${KWIN_NAMESP
 # KI18N Translation Domain for this library
 target_compile_definitions(kwin_shapecorners_config PRIVATE TRANSLATION_DOMAIN=\"kcmcorners\")
 if(ROUNDED_SETUP_ROOT)
-    target_sources(kwin_shapecorners_config PRIVATE SetupPage.cpp SetupPage.h)
+    target_sources(kwin_shapecorners_config PRIVATE SetupPage.cpp SetupPage.h Preview.cpp Preview.h EasyControls.cpp EasyControls.h)
     target_compile_definitions(kwin_shapecorners_config PRIVATE ROUNDED_SETUP_ROOT="${ROUNDED_SETUP_ROOT}")
 endif()
 
@@ -30,4 +30,8 @@ if(ROUNDED_SETUP_ROOT AND ROUNDED_SETUP_TESTS)
     add_executable(test_setup "${ROUNDED_SETUP_ROOT}/tests/test_setup.cpp")
     target_link_libraries(test_setup PRIVATE Qt6::Widgets KF6::KCMUtils)
     add_dependencies(test_setup kwin_shapecorners_config)
+    add_executable(test_preview "${ROUNDED_SETUP_ROOT}/tests/test_preview.cpp" Preview.cpp)
+    target_include_directories(test_preview PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_compile_definitions(test_preview PRIVATE ROUNDED_SETUP_ROOT="${ROUNDED_SETUP_ROOT}")
+    target_link_libraries(test_preview PRIVATE Qt6::Widgets KF6::I18n)
 endif()

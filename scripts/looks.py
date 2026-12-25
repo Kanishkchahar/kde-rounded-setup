@@ -32,6 +32,10 @@ LOOKS = {
 }
 
 
+# Glass is the default appearance, with the same lighter window settings as the installer.
+LIGHTWEIGHT = json.loads((Path(__file__).resolve().parents[1] / "profiles/lightweight-effect.json").read_text())
+LOOKS["Glass"] = json.loads((Path(__file__).resolve().parents[1] / "profiles/default.json").read_text())
+
 def valid_preset(value):
     if not isinstance(value, dict) or value.get("radius") not in tuple(RADII):
         return False

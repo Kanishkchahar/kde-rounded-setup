@@ -14,8 +14,18 @@
 #include <QPushButton>
 #include <QTabWidget>
 #include <QSlider>
+#include <QSpinBox>
+#include <QScrollArea>
+#include <QListWidget>
+#include <QLineEdit>
+#include <QTableWidget>
+#include <QScrollBar>
+#include <QVBoxLayout>
+#include <QGroupBox>
+#include <QEventLoop>
 #include <QTemporaryDir>
 #include <QTimer>
+#include <QToolButton>
 using namespace Qt::StringLiterals;
 
 int main(int argc, char **argv)
@@ -40,6 +50,19 @@ int main(int argc, char **argv)
     theme.close();
     theme.setPermissions(QFile::ReadOwner | QFile::ExeOwner);
     QApplication app(argc, argv);
+    if (qEnvironmentVariableIsSet("ROUNDED_TEST_DARK")) {
+        QPalette dark;
+        dark.setColor(QPalette::Window, QColor("#202126"));
+        dark.setColor(QPalette::WindowText, QColor("#eeeeef"));
+        dark.setColor(QPalette::Base, QColor("#18191e"));
+        dark.setColor(QPalette::AlternateBase, QColor("#2c2d34"));
+        dark.setColor(QPalette::Text, QColor("#eeeeef"));
+        dark.setColor(QPalette::Button, QColor("#30313a"));
+        dark.setColor(QPalette::ButtonText, QColor("#eeeeef"));
+        dark.setColor(QPalette::Highlight, QColor("#8c72ba"));
+        dark.setColor(QPalette::HighlightedText, Qt::white);
+        app.setPalette(dark);
+    }
     const auto meta = KPluginMetaData::findPluginById(u"kwin/effects/configs"_s, u"kwin_shapecorners_config"_s);
     qInfo() << meta.fileName();
     if (!meta.isValid())
@@ -62,18 +85,90 @@ int main(int argc, char **argv)
         R"({"Custom":{"radius":"small","accent":"#12ac42","advanced":{"duration":190,"activeRadius":15}}})");
     profiles.close();
     module->load();
-    form->resize(715, 700);
+    form->setParent(&parent, Qt::Widget);
+    auto *hostLayout = parent.layout();
+    if (!hostLayout) hostLayout = new QVBoxLayout(&parent);
+    hostLayout->setContentsMargins(0, 0, 0, 0);
+    hostLayout->addWidget(form);
+    parent.resize(1000, 780);
+    parent.show();
     form->show();
     app.processEvents();
     qInfo() << tabs->count() << tabs->tabText(0) << "radius" << radius->value();
     if (tabs->count() < 5 || tabs->currentIndex() != 0)
         return 5;
+    auto *navigation = form->findChild<QListWidget *>(u"settingsNavigation"_s);
+    auto *search = form->findChild<QLineEdit *>(u"windowSearch"_s);
+    auto *windows = form->findChild<QTableWidget *>(u"currentWindowList"_s);
+    auto *match = form->findChild<QPushButton *>(u"matchInactiveCorners"_s);
+    auto *inactiveRadius = form->findChild<QDoubleSpinBox *>(u"kcfg_InactiveCornerRadius"_s);
+    auto *previewState = form->findChild<QComboBox *>(u"previewWindowState"_s);
+    if (!navigation || navigation->count() != 7 || !search || !windows || !match || !previewState)
+        return 25;
+    navigation->setCurrentRow(1);
+    if (tabs->currentIndex() != 1) return 26;
+    radius->setValue(32);
+    inactiveRadius->setValue(15);
+    match->click();
+    if (inactiveRadius->value() != 32) return 27;
+    windows->setRowCount(2);
+    windows->setItem(0, 0, new QTableWidgetItem(u"org.kde.dolphin"_s));
+    windows->setItem(1, 0, new QTableWidgetItem(u"kitty"_s));
+    search->setText(u"DOLPHIN"_s);
+    if (windows->isRowHidden(0) || !windows->isRowHidden(1)) return 28;
+    search->clear();
+    if (windows->isRowHidden(1)) return 29;
+    windows->setItem(0, 2, new QTableWidgetItem(u"Documents folder"_s));
+    windows->setCurrentCell(0, 2);
+    form->findChild<QPushButton *>(u"includeButton"_s)->click();
+    auto *included = form->findChild<QListWidget *>(u"InclusionList"_s);
+    if (included->count() != 1 || included->item(0)->text() != u"org.kde.dolphin"_s) return 34;
+    included->setCurrentRow(0);
+    form->findChild<QPushButton *>(u"deleteIncludeButton"_s)->click();
+    navigation->setCurrentRow(0);
+    previewState->setCurrentIndex(1);
+    if (!form->findChild<QLabel *>(u"appearanceSummary"_s)->text().contains(u"32"_s)) return 30;
+    previewState->setCurrentIndex(0);
     auto *duration = form->findChild<QDoubleSpinBox *>(u"kcfg_AnimationDuration"_s);
     form->findChild<QPushButton *>(u"loadProfile"_s)->click();
     if (duration->value() != 190 || radius->value() != 15)
         return 13;
+    auto activate=[&](const QString &name,int index) {
+        auto *box=form->findChild<QComboBox *>(name);
+        if(!box) return false;
+        box->setCurrentIndex(index);
+        QMetaObject::invokeMethod(box,"activated",Q_ARG(int,index));
+        app.processEvents();
+        return true;
+    };
+    auto *advancedCorners=form->findChild<QToolButton *>(u"advanced_roundnessTab"_s);
+    auto *previewOptions=form->findChild<QToolButton *>(u"showPreviewOptions"_s);
+    if(!advancedCorners || advancedCorners->isChecked() || !previewOptions || previewOptions->isChecked()) return 45;
+    form->findChild<QCheckBox *>(u"easySameCorners"_s)->click();
+    // Link both radii explicitly before using a simple preset.
+    if(!form->findChild<QCheckBox *>(u"easySameCorners"_s)->isChecked()) form->findChild<QCheckBox *>(u"easySameCorners"_s)->click();
+    if(!activate(u"easyCornerStyle"_s,2) || radius->value()!=18 || inactiveRadius->value()!=18) return 46;
+    if(!activate(u"easyShadowStyle"_s,1) || form->findChild<QDoubleSpinBox *>(u"kcfg_ShadowSize"_s)->value()!=0 || form->findChild<QAbstractButton *>(u"kcfg_UseNativeDecorationShadows"_s)->isChecked()) return 47;
+    if(!activate(u"easyBorderStyle"_s,3) || form->findChild<QDoubleSpinBox *>(u"kcfg_OutlineThickness"_s)->value()!=4) return 48;
+    if(!activate(u"easyBorderStyle"_s,0) || form->findChild<QDoubleSpinBox *>(u"kcfg_OutlineThickness"_s)->value()!=0) return 49;
+    if(!activate(u"easyFocusAnimation"_s,2) || duration->value()!=300) return 50;
+    if(!activate(u"easyCornerStyle"_s,4) || !advancedCorners->isChecked()) return 51;
+    advancedCorners->setChecked(false);
+    radius->setValue(29); app.processEvents();
+    if(form->findChild<QComboBox *>(u"easyCornerStyle"_s)->currentIndex()!=4 || radius->value()!=29) return 52;
+    auto *picker=form->findChild<QComboBox *>(u"easyAppPicker"_s);
+    picker->setCurrentIndex(0);
+    form->findChild<QPushButton *>(u"easyExcludeApp"_s)->click();
+    auto *exceptions=form->findChild<QListWidget *>(u"easyExcludedApps"_s);
+    if(exceptions->count()!=1 || exceptions->item(0)->text()!=u"org.kde.dolphin"_s) return 53;
+    exceptions->setCurrentRow(0);
+    form->findChild<QPushButton *>(u"easyRemoveException"_s)->click();
+    if(exceptions->count()!=0) return 54;
+    previewOptions->setChecked(true); app.processEvents();
+    if(!previewState->isVisible()) return 55;
+    previewOptions->setChecked(false);
     glass->click();
-    if (duration->value() != 200)
+    if (duration->value() != 0)
         return 14;
     app.processEvents();
     if (!module->needsSave() || !check->isChecked() || radius->value() != 24)
@@ -81,10 +176,92 @@ int main(int argc, char **argv)
     auto *transparency = form->findChild<QSlider *>(u"popupTransparency"_s);
     if (!transparency || transparency->value() != 16 || !transparency->isEnabled())
         return 16;
+    auto *percent = form->findChild<QSpinBox *>(u"transparencyPercent"_s);
+    auto *blur = form->findChild<QCheckBox *>(u"popupBlur"_s);
+    auto *light = form->findChild<QPushButton *>(u"lightweightWindows"_s);
+    if (!percent || !blur || !light || !form->findChild<QScrollArea *>(u"appearanceScroll"_s))
+        return 19;
+    radius->setValue(31);
+    duration->setValue(200);
+    light->click();
+    if (radius->value() != 31 || duration->value() != 0 || !module->needsSave())
+        return 20;
+    glass->click();
+    auto *primary = form->findChild<QGroupBox *>(u"primaryOutline"_s);
+    auto *thickness = form->findChild<QDoubleSpinBox *>(u"kcfg_OutlineThickness"_s);
+    if (!primary || !thickness || thickness->isVisibleTo(primary)) return 31;
+    primary->setChecked(true);
+    if (!thickness->isVisibleTo(primary)) return 32;
+    primary->setChecked(false);
+    if (thickness->isVisibleTo(primary)) return 33;
+    percent->setValue(63);
+    if (transparency->value() != 63)
+        return 21;
+    transparency->setValue(62);
+    if (percent->value() != 62)
+        return 22;
     transparency->setValue(63);
+    blur->setChecked(true);
     popup->setChecked(true);
-    if (argc > 1)
-        form->grab().save(QString::fromLocal8Bit(argv[1]));
+    app.processEvents();
+    auto *scene = form->findChild<QWidget *>(u"previewScene"_s);
+    auto *geometry = form->findChild<QComboBox *>(u"previewGeometry"_s);
+    auto *compare = form->findChild<QCheckBox *>(u"compareSaved"_s);
+    if (!scene || !geometry || !compare) return 36;
+    geometry->setCurrentIndex(1);
+    if (scene->property("effectiveRadius").toDouble() != 0) return 37;
+    geometry->setCurrentIndex(0);
+    compare->setChecked(true);
+    const auto savedRadius = scene->property("effectiveRadius").toDouble();
+    compare->setChecked(false);
+    if (scene->property("effectiveRadius").toDouble() == savedRadius) return 38;
+    const int revision = scene->property("revision").toInt();
+    form->findChild<QDoubleSpinBox *>(u"kcfg_ShadowSize"_s)->setValue(14);
+    app.processEvents();
+    if (scene->property("revision").toInt() == revision) return 39;
+    form->findChild<QDoubleSpinBox *>(u"kcfg_ShadowSize"_s)->setValue(0);
+    app.processEvents();
+    bool reviewed = false;
+    QTimer::singleShot(0,[&] {
+        auto *dialog = app.activeModalWidget();
+        auto *table = dialog ? dialog->findChild<QTableWidget *>(u"pendingChangesTable"_s) : nullptr;
+        if (table) for (int row = 0; row < table->rowCount(); ++row)
+            if (table->item(row,0)->text().contains(u"transparency"_s) && table->item(row,2)->text() == u"63"_s)
+                reviewed = true;
+        if (dialog) dialog->close();
+    });
+    form->findChild<QPushButton *>(u"reviewChanges"_s)->click();
+    if (!reviewed) return 40;
+    if (QFile::exists(home.filePath(u"kde-rounded-setup/preset.json"_s))) return 41;
+    if (argc > 1) {
+        const auto destination = QString::fromLocal8Bit(argv[1]);
+        for (int section = 0; section < navigation->count(); ++section) {
+            navigation->setCurrentRow(section);
+            app.processEvents();
+            if (!scene->isVisible()) return 42;
+            form->grab().save(destination + QString::number(section) + u".png"_s);
+        }
+        navigation->setCurrentRow(0);
+        parent.resize(820, 660);
+        QEventLoop settle;
+        QTimer::singleShot(50,&settle,&QEventLoop::quit);
+        settle.exec();
+        if (form->width() > 820 || form->height() > 660) {
+            fprintf(stderr,"form=%dx%d min=%dx%d hint=%dx%d parent=%dx%d min=%dx%d\n",
+                    form->width(),form->height(),form->minimumWidth(),form->minimumHeight(),
+                    form->minimumSizeHint().width(),form->minimumSizeHint().height(),
+                    parent.width(),parent.height(),parent.minimumWidth(),parent.minimumHeight());
+            fprintf(stderr,"parentMatch=%d isWindow=%d layoutCount=%d layoutMatch=%d\n",form->parentWidget()==&parent,form->isWindow(),hostLayout->count(),parent.layout()==hostLayout);
+            return 35;
+        }
+        if (scene->mapToGlobal(QPoint(0,scene->height())).y() > form->findChild<QCheckBox *>(u"compareSaved"_s)->mapToGlobal(QPoint(0,0)).y()) return 43;
+        auto *previewViewport = form->findChild<QWidget *>(u"sharedPreviewViewport"_s);
+        if (previewViewport->mapToGlobal(QPoint(0,previewViewport->height())).y() > tabs->mapToGlobal(QPoint(0,0)).y()) return 44;
+        form->grab().save(destination + u"-compact.png"_s);
+        parent.resize(1000, 780);
+        app.processEvents();
+        form->grab().save(destination);
+    }
     module->save();
     app.processEvents();
     if (!QFile::exists(home.filePath(u"kde-rounded-setup/preset.json"_s)) || !popup->isChecked() ||
@@ -96,13 +273,14 @@ int main(int argc, char **argv)
         return 7;
     }
     QFile saved(home.filePath(u"kde-rounded-setup/preset.json"_s));
-    saved.open(QIODevice::ReadOnly);
+    if (!saved.open(QIODevice::ReadOnly)) return 24;
     if (QJsonDocument::fromJson(saved.readAll()).object().value(u"transparency"_s).toInt() != 63)
         return 17;
-    if (duration->value() != 200)
+    if (duration->value() != 0 || !blur->isChecked())
         return 15;
     module->defaults();
-    if (check->isChecked() || popup->isChecked() || transparency->value() != 16 || transparency->isEnabled())
+    if (blur->isChecked()) return 23;
+    if (!check->isChecked() || popup->isChecked() || transparency->value() != 16 || !transparency->isEnabled() || radius->value() != 24 || duration->value() != 0)
         return 8;
     module->load();
     if (!check->isChecked() || !popup->isChecked() || radius->value() != 24)
@@ -115,6 +293,7 @@ int main(int argc, char **argv)
     module->load();
     if (!check->isChecked())
         return 11;
+    delete form; // Exercise the real host teardown order, including model reset signals.
     qInfo() << "Combined settings passed";
     return 0;
 }

@@ -89,7 +89,7 @@
          <item>
           <widget class="QGroupBox" name="activeBox">
            <property name="title">
-            <string>Active Window</string>
+            <string>Focused window</string>
            </property>
            <layout class="QVBoxLayout" name="verticalLayout">
             <item>
@@ -97,7 +97,7 @@
               <item row="0" column="0">
                <widget class="QLabel" name="label_6">
                 <property name="text">
-                 <string>Corner Roundness Radius</string>
+                 <string>Corner radius</string>
                 </property>
                </widget>
               </item>
@@ -112,7 +112,7 @@
          <item>
           <widget class="QGroupBox" name="inactiveBox">
            <property name="title">
-            <string>Inactive Window</string>
+            <string>Unfocused window</string>
            </property>
            <layout class="QVBoxLayout" name="verticalLayout_3">
             <item>
@@ -120,7 +120,7 @@
               <item row="0" column="0">
                <widget class="QLabel" name="label_2">
                 <property name="text">
-                 <string>Corner Roundness Radius</string>
+                 <string>Corner radius</string>
                 </property>
                </widget>
               </item>
@@ -146,7 +146,7 @@
           <item row="0" column="0">
            <widget class="QLabel" name="squirclenessLabel">
             <property name="text">
-             <string>Squircleness</string>
+             <string>Squircle strength</string>
             </property>
            </widget>
           </item>
@@ -171,7 +171,7 @@
         <item>
          <widget class="QCheckBox" name="kcfg_DisableRoundTile">
           <property name="text">
-           <string>Disable Roundness on Tile</string>
+           <string>Keep tiled windows square</string>
          </property>
          <property name="checked">
           <bool>true</bool>
@@ -181,7 +181,7 @@
        <item>
         <widget class="QCheckBox" name="kcfg_DisableRoundMaximize">
          <property name="text">
-          <string>Disable Roundness on Maximize</string>
+          <string>Keep maximized windows square</string>
          </property>
          <property name="checked">
           <bool>true</bool>
@@ -191,7 +191,7 @@
        <item>
         <widget class="QCheckBox" name="kcfg_DisableRoundFullScreen">
          <property name="text">
-          <string>Disable Roundness on FullScreen</string>
+          <string>Keep fullscreen windows square</string>
          </property>
          <property name="checked">
           <bool>true</bool>
@@ -237,7 +237,7 @@
        <item>
         <widget class="QRadioButton" name="kcfg_UseNativeDecorationShadows">
          <property name="text">
-          <string>Use Native Decoration Shadows</string>
+          <string>Use window decoration shadows (recommended)</string>
          </property>
          <property name="checked">
           <bool>true</bool>
@@ -247,7 +247,7 @@
        <item>
         <widget class="QRadioButton" name="UseCustomShadows">
          <property name="text">
-          <string>Use Custom Shadows</string>
+          <string>Customize shadows</string>
          </property>
         </widget>
        </item>
@@ -259,7 +259,7 @@
             <bool>false</bool>
            </property>
            <property name="title">
-            <string>Active Shadow</string>
+            <string>Focused window shadow</string>
            </property>
            <layout class="QHBoxLayout" name="activeShadowBox">
             <item>
@@ -281,7 +281,7 @@
               <item row="1" column="0">
                <widget class="QLabel" name="label_9">
                 <property name="text">
-                 <string>Initial Transparency</string>
+                 <string>Opacity</string>
                 </property>
                </widget>
               </item>
@@ -492,7 +492,7 @@
             <bool>false</bool>
            </property>
            <property name="title">
-            <string>Inactive Shadow</string>
+            <string>Unfocused window shadow</string>
            </property>
            <layout class="QHBoxLayout" name="horizontalLayout_7">
             <item>
@@ -514,7 +514,7 @@
               <item row="1" column="0">
                <widget class="QLabel" name="label_5">
                 <property name="text">
-                 <string>Initial Transparency</string>
+                 <string>Opacity</string>
                 </property>
                </widget>
               </item>
@@ -786,7 +786,7 @@
              <item>
               <widget class="QCheckBox" name="kcfg_DisableOutlineFullScreen">
                <property name="text">
-                <string>Disable Outline on FullScreen</string>
+                <string>Hide outlines on fullscreen windows</string>
                </property>
                <property name="checked">
                 <bool>true</bool>
@@ -796,7 +796,7 @@
              <item>
               <widget class="QCheckBox" name="kcfg_DisableOutlineTile">
                <property name="text">
-                <string>Disable Outline on Tile</string>
+                <string>Hide outlines on tiled windows</string>
                </property>
                <property name="checked">
                 <bool>true</bool>
@@ -806,7 +806,7 @@
              <item>
               <widget class="QCheckBox" name="kcfg_DisableOutlineMaximize">
                <property name="text">
-                <string>Disable Outline on Maximize</string>
+                <string>Hide outlines on maximized windows</string>
                </property>
                <property name="checked">
                 <bool>true</bool>
@@ -827,7 +827,7 @@
               <item>
                <widget class="QGroupBox" name="groupBox">
                 <property name="title">
-                 <string>Active Window</string>
+                 <string>Focused window</string>
                 </property>
                 <layout class="QHBoxLayout" name="horizontalLayout_4">
                  <item>
@@ -1091,7 +1091,7 @@
               <item>
                <widget class="QGroupBox" name="groupBox_2">
                 <property name="title">
-                 <string>Inactive Window</string>
+                 <string>Unfocused window</string>
                 </property>
                 <layout class="QHBoxLayout" name="horizontalLayout_5">
                  <item>
@@ -1358,7 +1358,7 @@
            <item>
             <widget class="QGroupBox" name="secondaryOutline">
              <property name="title">
-              <string>Secondary Outline</string>
+              <string>Secondary outline</string>
              </property>
              <property name="checkable">
               <bool>true</bool>
@@ -1370,7 +1370,7 @@
               <item>
                <widget class="QGroupBox" name="groupBox_6">
                 <property name="title">
-                 <string>Active Window</string>
+                 <string>Focused window</string>
                 </property>
                 <layout class="QHBoxLayout" name="horizontalLayout_8">
                  <item>
@@ -1634,7 +1634,7 @@
               <item>
                <widget class="QGroupBox" name="groupBox_5">
                 <property name="title">
-                 <string>Inactive Window</string>
+                 <string>Unfocused window</string>
                 </property>
                 <layout class="QHBoxLayout" name="horizontalLayout_6">
                  <item>
@@ -1913,7 +1913,7 @@
               <item>
                <widget class="QGroupBox" name="groupBox_7">
                 <property name="title">
-                 <string>Active Window</string>
+                 <string>Focused window</string>
                 </property>
                 <layout class="QHBoxLayout" name="horizontalLayout_12">
                  <item>
@@ -2177,7 +2177,7 @@
               <item>
                <widget class="QGroupBox" name="groupBox_8">
                 <property name="title">
-                 <string>Inactive Window</string>
+                 <string>Unfocused window</string>
                 </property>
                 <layout class="QHBoxLayout" name="horizontalLayout_13">
                  <item>

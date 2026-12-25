@@ -1,10 +1,20 @@
 #!/usr/bin/env python3
-"""KDE Rounded Setup control center. Requires PySide6."""
+"""Open the combined native panel; preview classes below support rendering tests."""
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
+
+if __name__ == "__main__":
+    import shutil
+    launcher = shutil.which("kcmshell6")
+    if not launcher:
+        sys.exit("Missing kcmshell6. Install KDE's settings tools first.")
+    plugin_path = str(Path.home() / ".local/lib/qt6/plugins")
+    os.environ["QT_PLUGIN_PATH"] = plugin_path + (":" + os.environ["QT_PLUGIN_PATH"] if os.environ.get("QT_PLUGIN_PATH") else "")
+    os.execv(launcher, [launcher, "--caption", "Rounded Setup",
+                       "kwin/effects/configs/kwin_shapecorners_config"])
 
 from scripts.compatibility import status as effect_status
 from scripts.looks import ACCENTS, LOOKS, RADII, load_file
@@ -146,7 +156,7 @@ class Settings(QMainWindow):
         form = QFormLayout()
         self.radius = PresetBox()
         self.radius.addItems(["small", "medium", "large"])
-        self.radius.setCurrentText("medium")
+        self.radius.setCurrentText("large")
         self.accent = PresetBox()
         self.accent.addItems(list(ACCENTS))
         form.addRow("Corners", self.radius)
@@ -157,11 +167,12 @@ class Settings(QMainWindow):
         colors.addWidget(picker)
         form.addRow("Accent", colors)
         self.glass = QCheckBox("Glass popups")
+        self.glass.setChecked(True)
         form.addRow("", self.glass)
         self.transparency = QSlider(Qt.Horizontal)
         self.transparency.setRange(0, 100)
         self.transparency.setValue(16)
-        self.transparency.setEnabled(False)
+        self.transparency.setEnabled(True)
         amount = QLabel("16%")
         transparency_row = QHBoxLayout()
         transparency_row.addWidget(self.transparency, 1)
@@ -218,6 +229,10 @@ class Settings(QMainWindow):
             options.addWidget(item)
         layout.addWidget(card)
         self.advanced = self.read_advanced()
+        if not preset.exists():
+            self.advanced.update(LOOKS["Glass"]["advanced"])
+            self.effect.setChecked(True)
+            self.motion.setChecked(True)
         advanced_button = QPushButton("Window effect controls…")
         advanced_button.clicked.connect(self.edit_advanced)
         layout.addWidget(advanced_button)
@@ -282,11 +297,11 @@ class Settings(QMainWindow):
     def reset_defaults(self):
         self.advanced = json.loads(subprocess.check_output(
             [sys.executable, ROOT / "scripts/effect-controls.py", "defaults"], text=True))
-        self.use_look(dict(radius="medium", accent="system", glass=False, advanced={}))
-        self.motion.setChecked(False)
+        self.use_look(LOOKS["Glass"])
+        self.motion.setChecked(True)
         self.sync.setChecked(False)
-        self.effect.setChecked(False)
-        self.status.setText("Defaults selected. Apply to save. Window settings are optional.")
+        self.effect.setChecked(True)
+        self.status.setText("Glass and lightweight rounding selected. Apply to save.")
 
     def refresh_profiles(self):
         self.profile.clear()
@@ -483,7 +498,7 @@ class Settings(QMainWindow):
 
     def install(self):
         v = self.values()
-        args = ["--radius", v["radius"], "--accent", v["accent"]]
+        args = ["--no-build-effect", "--keep-motion", "--theme-only", "--solid", "--radius", v["radius"], "--accent", v["accent"]]
         if v["glass"]:
             args.extend(["--transparency", str(v["transparency"])])
         if v["effect"]:
@@ -535,10 +550,3 @@ class Settings(QMainWindow):
                 "Restore the settings saved before installation?") != QMessageBox.Yes:
             return
         self.run_script("uninstall.sh", [])
-
-
-if __name__ == "__main__":
-    app = QApplication(sys.argv)
-    window = Settings()
-    window.show()
-    sys.exit(app.exec())

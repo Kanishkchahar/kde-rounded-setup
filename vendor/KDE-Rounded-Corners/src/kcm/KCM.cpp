@@ -1,9 +1,14 @@
 #include "KCM.h"
 #include "kwineffects_interface.h"
 #include "ui_KCM.h"
+#include <QLineEdit>
+#include <QScrollArea>
+#include <QTabBar>
+#include <QSplitter>
 
 #ifdef ROUNDED_SETUP_ROOT
 #include "SetupPage.h"
+#include "EasyControls.h"
 #endif
 
 ShapeCorners::KCM::KCM(QObject *parent, const KPluginMetaData &args) : KCModule(parent, args), ui(new Ui::Form)
@@ -12,9 +17,122 @@ ShapeCorners::KCM::KCM(QObject *parent, const KPluginMetaData &args) : KCModule(
     ui->setupUi(KCModule::widget());
 #ifdef ROUNDED_SETUP_ROOT
     setup = new SetupPage(*ui);
-    ui->tabWidget->insertTab(0, setup, i18n("Rounded Setup"));
+    ui->tabWidget->insertTab(0, setup, i18n("Looks"));
+    ui->tabWidget->setTabText(ui->tabWidget->indexOf(ui->roundnessTab), i18n("Window corners"));
+    ui->tabWidget->setTabText(ui->tabWidget->indexOf(ui->inclusionsTab), i18n("App rules"));
+    // Focus animation belongs with the other window controls, not above every page.
+    ui->verticalLayout_4->removeItem(ui->formLayout);
+    auto *windowLayout = qobject_cast<QBoxLayout *>(ui->roundnessTab->layout());
+    if (windowLayout)
+        windowLayout->insertLayout(windowLayout->count() - 1, ui->formLayout);
+    ui->AnimationCheckbox->setText(i18n("Animate focus changes"));
+    ui->AnimationCheckbox->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+    ui->formLayout->setFormAlignment(Qt::AlignTop);
+    auto *matchInactive = new QPushButton(i18n("Match unfocused corners to focused"), ui->roundnessTab);
+    matchInactive->setObjectName(QStringLiteral("matchInactiveCorners"));
+    matchInactive->setToolTip(i18n("Copy the focused window radius without changing shadows or outlines."));
+    if (windowLayout) windowLayout->insertWidget(0, matchInactive);
+    connect(matchInactive, &QPushButton::clicked, this, [this] {
+        ui->kcfg_InactiveCornerRadius->setValue(ui->kcfg_Size->value());
+    });
+    auto *windowSearch = new QLineEdit(ui->inclusionsTab);
+    windowSearch->setObjectName(QStringLiteral("windowSearch"));
+    windowSearch->setPlaceholderText(i18n("Find an open app by name or window title…"));
+    windowSearch->setClearButtonEnabled(true);
+    windowSearch->setAccessibleName(i18n("Find an open app"));
+    ui->windowListColumn->insertWidget(1, windowSearch);
+    connect(windowSearch, &QLineEdit::textChanged, this, &KCM::filter_windows);
+    ui->currentWindowList->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    ui->currentWindowList->setSelectionBehavior(QAbstractItemView::SelectRows);
+
+    auto *shadowHint = new QLabel(i18n("Native shadows follow your window decoration and use less custom rendering. Choose custom shadows to adjust their size and color."), ui->shadowsTab);
+    shadowHint->setWordWrap(true);
+    ui->verticalLayout_7->insertWidget(0, shadowHint);
+    ui->verticalLayout_7->setAlignment(Qt::AlignTop);
+    ui->activeShadowGroupBox->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    ui->inactiveShadowGroupBox->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    ui->kcfg_MarkWindowsTranslucent->setText(i18n("Repaint behind rounded corners"));
+    for (auto *group : {ui->primaryOutline, ui->secondaryOutline, ui->outerOutline}) {
+        group->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+        connect(group, &QGroupBox::toggled, this, [group](bool enabled) {
+            for (auto *child : group->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly))
+                child->setVisible(enabled);
+        });
+    }
+    easy = new EasyControls(*ui,this);
+    // Stop proxy callbacks before the form's models emit reset signals during teardown.
+    connect(widget(),&QObject::destroyed,this,[this] { delete easy; easy=nullptr; });
+    // Each detailed page can scroll independently on smaller displays.
+    for (int i = 1; i < ui->tabWidget->count(); ++i) {
+        auto *page = ui->tabWidget->widget(i);
+        if (page == ui->outlineTab) continue;
+        const auto title = ui->tabWidget->tabText(i);
+        ui->tabWidget->removeTab(i);
+        auto *scroll = new QScrollArea(ui->tabWidget);
+        scroll->setFrameShape(QFrame::NoFrame);
+        scroll->setWidgetResizable(true);
+        scroll->setWidget(page);
+        ui->tabWidget->insertTab(i, scroll, title);
+    }
+    ui->tabWidget->tabBar()->hide();
+    ui->tabWidget->setDocumentMode(true);
+    ui->tabWidget->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+    auto *navigation = new QListWidget(widget());
+    navigation->setObjectName(QStringLiteral("settingsNavigation"));
+    navigation->setAccessibleName(i18n("Settings sections"));
+    navigation->setFixedWidth(174);
+    navigation->setFrameShape(QFrame::NoFrame);
+    navigation->setSpacing(4);
+    navigation->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    const QStringList icons{QStringLiteral("preferences-desktop-theme"), QStringLiteral("preferences-system-windows"),
+                            QStringLiteral("view-preview"), QStringLiteral("draw-rectangle"),
+                            QStringLiteral("view-list-details"), QStringLiteral("speedometer"),
+                            QStringLiteral("document-save")};
+    const QStringList hints{i18n("Presets, popups and transparency"), i18n("Focused and unfocused window shape"),
+                            i18n("Native and custom shadows"), i18n("Border colors and layers"),
+                            i18n("Per-application exceptions"), i18n("Motion and rendering cost"),
+                            i18n("Save, load and restore looks")};
+    for (int i = 0; i < ui->tabWidget->count(); ++i) {
+        auto *item = new QListWidgetItem(QIcon::fromTheme(icons.value(i)), ui->tabWidget->tabText(i), navigation);
+        item->setSizeHint(QSize(160, 44));
+        item->setToolTip(hints.value(i));
+    }
+    ui->verticalLayout_4->removeWidget(ui->tabWidget);
+    auto *body = new QHBoxLayout;
+    body->setSpacing(12);
+    body->addWidget(navigation);
+    auto *right = new QWidget(widget());
+    right->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Expanding);
+    auto *rightLayout = new QVBoxLayout(right);
+    rightLayout->setContentsMargins(0,0,0,0);
+    // Give the preview its own viewport so narrow layouts cannot overlap the editor.
+    auto *previewArea = new QScrollArea(right);
+    previewArea->setObjectName(QStringLiteral("sharedPreviewViewport"));
+    previewArea->setFrameShape(QFrame::NoFrame);
+    previewArea->setWidgetResizable(true);
+    previewArea->setFixedHeight(290);
+    connect(setup,&SetupPage::previewHeightChanged,previewArea,&QWidget::setFixedHeight);
+    previewArea->setWidget(setup->previewWidget());
+    auto *sections = new QSplitter(Qt::Vertical,right);
+    sections->setObjectName(QStringLiteral("previewEditorSplit"));
+    sections->setChildrenCollapsible(false);
+    sections->setHandleWidth(4);
+    sections->addWidget(previewArea);
+    sections->addWidget(ui->tabWidget);
+    sections->setStretchFactor(0,0);
+    sections->setStretchFactor(1,1);
+    sections->setSizes({290,480});
+    rightLayout->addWidget(sections,1);
+    body->addWidget(right, 1);
+    ui->verticalLayout_4->addLayout(body);
+    connect(navigation, &QListWidget::currentRowChanged, ui->tabWidget, &QTabWidget::setCurrentIndex);
+    connect(ui->tabWidget, &QTabWidget::currentChanged, navigation, qOverload<int>(&QListWidget::setCurrentRow));
+    navigation->setCurrentRow(0);
+    widget()->setMinimumSize(820, 640);
+    widget()->resize(1000, 780);
     ui->tabWidget->setCurrentIndex(0);
     connect(setup, &SetupPage::edited, this, [this] {
+        if (easy) easy->refresh();
         unmanagedWidgetChangeState(setup->changed() || rulesChanged);
         unmanagedWidgetDefaultState(setup->atDefaults());
     });
@@ -27,10 +145,14 @@ ShapeCorners::KCM::KCM(QObject *parent, const KPluginMetaData &args) : KCModule(
 #endif
     ui->currentWindowList->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
     addConfig(&config, KCModule::widget());
+#ifdef ROUNDED_SETUP_ROOT
+    setup->watchControls();
+#endif
 
     for (auto *radius : {ui->kcfg_Size, ui->kcfg_InactiveCornerRadius}) {
         radius->setDecimals(0);
         radius->setMaximum(100);
+        radius->setSuffix(i18n(" px"));
     }
     for (auto *shadow : {ui->kcfg_ShadowSize, ui->kcfg_InactiveShadowSize}) {
         shadow->setDecimals(0);
@@ -105,6 +227,8 @@ ShapeCorners::KCM::KCM(QObject *parent, const KPluginMetaData &args) : KCModule(
         ui->UseCustomShadows->setChecked(useCustomShadows);
         ui->activeShadowGroupBox->setEnabled(useCustomShadows);
         ui->inactiveShadowGroupBox->setEnabled(useCustomShadows);
+        ui->activeShadowGroupBox->setVisible(useCustomShadows);
+        ui->inactiveShadowGroupBox->setVisible(useCustomShadows);
     });
 
     // Enable/disable the squircleness control based on whether squircle corners are used
@@ -161,7 +285,7 @@ ShapeCorners::KCM::KCM(QObject *parent, const KPluginMetaData &args) : KCModule(
     connect(ui->refreshButton, &QPushButton::pressed, this, &KCM::update_windows);
     connect(ui->includeButton, &QPushButton::pressed, [this] {
         // Add selected window to inclusion list if not already present
-        if (const auto *const item = ui->currentWindowList->currentItem();
+        if (const auto *const item = ui->currentWindowList->item(ui->currentWindowList->currentRow(), 0);
             item != nullptr && !item->text().isEmpty() &&
             ui->InclusionList->findItems(item->text(), Qt::MatchExactly).empty()) {
             ui->InclusionList->addItem(item->text());
@@ -171,7 +295,7 @@ ShapeCorners::KCM::KCM(QObject *parent, const KPluginMetaData &args) : KCModule(
     });
     connect(ui->excludeButton, &QPushButton::pressed, [this] {
         // Add selected window to exclusion list if not already present
-        if (const auto *const item = ui->currentWindowList->currentItem();
+        if (const auto *const item = ui->currentWindowList->item(ui->currentWindowList->currentRow(), 0);
             item != nullptr && !item->text().isEmpty() &&
             ui->ExclusionList->findItems(item->text(), Qt::MatchExactly).empty()) {
             ui->ExclusionList->addItem(item->text());
@@ -341,6 +465,20 @@ void ShapeCorners::KCM::update_windows() const
         ui->currentWindowList->setItem(i, 1, new QTableWidgetItem(class2));
         ui->currentWindowList->setItem(i, 2, new QTableWidgetItem(caption));
     }
+    filter_windows();
+}
+
+void ShapeCorners::KCM::filter_windows() const
+{
+    const auto *search = ui->inclusionsTab->findChild<QLineEdit *>(QStringLiteral("windowSearch"));
+    const auto query = search ? search->text().trimmed() : QString();
+    for (int row = 0; row < ui->currentWindowList->rowCount(); ++row) {
+        bool matches = query.isEmpty();
+        for (int col = 0; col < ui->currentWindowList->columnCount(); ++col)
+            if (const auto *item = ui->currentWindowList->item(row, col))
+                matches |= item->text().contains(query, Qt::CaseInsensitive);
+        ui->currentWindowList->setRowHidden(row, !matches);
+    }
 }
 
 void ShapeCorners::KCM::outline_group_toggled(const bool value) const
@@ -374,6 +512,7 @@ void ShapeCorners::KCM::load()
     rulesChanged = false;
 #ifdef ROUNDED_SETUP_ROOT
     setup->reload();
+    if (easy) easy->refresh();
     unmanagedWidgetDefaultState(setup->atDefaults());
 #endif
     unmanagedWidgetChangeState(false);
@@ -389,6 +528,7 @@ void ShapeCorners::KCM::defaults()
     rulesChanged = true;
 #ifdef ROUNDED_SETUP_ROOT
     setup->resetDefaults();
+    if (easy) easy->refresh();
 #endif
     markAsChanged();
 }
@@ -410,6 +550,20 @@ void ShapeCorners::KCM::load_ui() const
     ui->secondaryOutline->setChecked(ui->kcfg_SecondOutlineThickness->value() > 0 || ui->kcfg_InactiveSecondOutlineThickness->value() > 0);
     ui->outerOutline->setChecked(ui->kcfg_OuterOutlineThickness->value() > 0 || ui->kcfg_InactiveOuterOutlineThickness->value() > 0);
 
+    ui->activeShadowGroupBox->setVisible(!ui->kcfg_UseNativeDecorationShadows->isChecked());
+    ui->inactiveShadowGroupBox->setVisible(!ui->kcfg_UseNativeDecorationShadows->isChecked());
+    for (auto *group : {ui->primaryOutline, ui->secondaryOutline, ui->outerOutline})
+        for (auto *child : group->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly))
+            child->setVisible(group->isChecked());
+
     // Set animation checkboxes based on its duration
     ui->AnimationCheckbox->setChecked(ui->kcfg_AnimationDuration->value() > 0);
+}
+
+ShapeCorners::KCM::~KCM()
+{
+#ifdef ROUNDED_SETUP_ROOT
+    delete easy;
+    easy=nullptr;
+#endif
 }

@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-EFFECT=0
+EFFECT=1
+LIGHTWEIGHT_EFFECT=auto
 WINDOW_SETTINGS=''
-MOTION=0
-RADIUS=medium
+MOTION=1
+BLUR=0
+RADIUS=large
 ACCENT=system
-FINISH=solid
+FINISH=glass
 TRANSPARENCY=16
-WITH_KCM=0
-BUILD_EFFECT=0
+BUILD_EFFECT=auto
 SYNC_COLORS=0
 CHECK=0
 usage() {
@@ -17,14 +18,22 @@ usage() {
 Usage: ./install.sh [options]
   --radius small|medium|large            Popup corner size
   --accent system|lavender|blue|neutral|#RRGGBB
-  --glass                               Translucent popups when supported
+  --glass                               Translucent popups (default, 16%)
+  --blur                                Enable background blur (default: off)
+  --no-blur                             Disable background blur
+  --keep-blur                           Leave blur unchanged
+  --keep-motion                         Leave global animation speed unchanged
+  --solid                               Opaque popup backgrounds
+  --theme-only                          Skip effect installation and window settings
   --transparency 0..100                 Popup transparency percent (enables glass)
   --minimal-motion                       Set KDE animation speed to 0.75x
   --normal-motion                        Set KDE animation speed to 1.0x
   --window-settings JSON                 Validate and apply advanced window settings
+  --lightweight-effect                   Enable rounding with reduced extra effects
   --effect                               Write KWin rounding settings
-  --with-kcm                             Build and install the System Settings module
-  --build-effect                         Build the bundled KWin effect (does not install it)
+  --with-kcm                             Alias for --build-effect (one combined panel)
+  --build-effect                         Build and install the bundled effect for your user (default)
+  --no-build-effect                      Use an already installed effect; only apply settings
   --sync-colors                          Enable the optional KDE color watcher
   --check                                Report dependencies without changing settings
   --help                                 Show this help
@@ -33,13 +42,21 @@ EOF
 while (( $# )); do
   case "$1" in
     --glass) FINISH=glass ;;
+    --solid) FINISH=solid ;;
+    --blur) BLUR=1 ;;
+    --no-blur) BLUR=0 ;;
+    --keep-blur) BLUR=keep ;;
+    --keep-motion) MOTION=0 ;;
+    --theme-only) EFFECT=0 ;;
     --transparency) TRANSPARENCY="${2:?Missing transparency}"; FINISH=glass; shift ;;
     --window-settings) WINDOW_SETTINGS="${2:?Missing window settings}"; EFFECT=1; shift ;;
     --effect) EFFECT=1 ;;
+    --lightweight-effect) EFFECT=1; LIGHTWEIGHT_EFFECT=1 ;;
     --minimal-motion) MOTION=1 ;;
     --normal-motion) MOTION=2 ;;
-    --with-kcm) WITH_KCM=1 ;;
+    --with-kcm) BUILD_EFFECT=1 ;;
     --build-effect) BUILD_EFFECT=1 ;;
+    --no-build-effect) BUILD_EFFECT=0 ;;
     --sync-colors) SYNC_COLORS=1 ;;
     --check) CHECK=1 ;;
     --radius) RADIUS="${2:?Missing radius preset}"; shift ;;
@@ -58,6 +75,7 @@ if [[ ! "$ACCENT" =~ ^(system|lavender|blue|neutral|#[[:xdigit:]]{6})$ ]]; then
   echo "Invalid accent" >&2
   exit 2
 fi
+if [[ "$BUILD_EFFECT" == auto ]]; then BUILD_EFFECT="$EFFECT"; fi
 if (( CHECK )); then
   missing=0
   for cmd in plasmashell plasma-apply-desktoptheme python3 kreadconfig6 kwriteconfig6; do
@@ -73,9 +91,9 @@ if (( CHECK )); then
   if python3 -c "import PySide6" >/dev/null 2>&1; then
     echo "Optional: PySide6 available"
   else
-    echo "Optional: PySide6 missing (only needed for ./settings.py and preview rendering)"
+    echo "Optional: PySide6 missing (only needed for preview rendering tests)"
   fi
-  if (( WITH_KCM || BUILD_EFFECT )); then
+  if (( BUILD_EFFECT )); then
     for cmd in cmake c++; do
       if ! command -v "$cmd" >/dev/null; then
         echo "Required for selected build: $cmd" >&2
@@ -83,12 +101,9 @@ if (( CHECK )); then
       fi
     done
   fi
-  if (( (WITH_KCM || BUILD_EFFECT) && !missing )); then
+  if (( BUILD_EFFECT && !missing )); then
     probe="$(mktemp -d)"
     trap 'rm -rf -- "$probe"' EXIT
-    if (( WITH_KCM )); then
-      cmake -S "$ROOT/kcm" -B "$probe/kcm" || missing=1
-    fi
     if (( BUILD_EFFECT )); then
       cmake -S "$ROOT/vendor/KDE-Rounded-Corners" -B "$probe/effect" || missing=1
     fi
@@ -110,36 +125,57 @@ if [[ ! "$VERSION" =~ ([0-9]+)\.([0-9]+) ]] || (( BASH_REMATCH[1] < 6 )); then
   echo "This theme requires Plasma 6 or newer. Detected: $VERSION" >&2
   exit 1
 fi
-if (( EFFECT || MOTION )) || [[ "$FINISH" == glass ]]; then
+if (( EFFECT || MOTION )) || [[ "$BLUR" != keep ]]; then
   command -v kwriteconfig6 >/dev/null || { echo "Missing kwriteconfig6" >&2; exit 1; }
   command -v kreadconfig6 >/dev/null
 fi
 if (( SYNC_COLORS )); then
   command -v systemctl >/dev/null || { echo "Missing systemctl" >&2; exit 1; }
 fi
-if (( WITH_KCM || BUILD_EFFECT )); then
+if (( BUILD_EFFECT )); then
   for cmd in cmake c++; do
     command -v "$cmd" >/dev/null || { echo "Missing build dependency: $cmd" >&2; exit 1; }
   done
 fi
+if [[ "$LIGHTWEIGHT_EFFECT" == auto ]]; then
+  LIGHTWEIGHT_EFFECT=0
+  if [[ -z "$WINDOW_SETTINGS" ]]; then LIGHTWEIGHT_EFFECT=1; fi
+fi
 if (( EFFECT )); then
   case "$RADIUS" in small) SIZE=12 ;; medium) SIZE=18 ;; large) SIZE=24 ;; esac
   if [[ -z "$WINDOW_SETTINGS" ]]; then
-    WINDOW_SETTINGS="{\"activeRadius\":$SIZE,\"inactiveRadius\":$SIZE}"
+    WINDOW_SETTINGS="$(python3 - "$ROOT/profiles/default.json" "$SIZE" <<'PYDEFAULT'
+import json
+from pathlib import Path
+import sys
+values = json.loads(Path(sys.argv[1]).read_text())["advanced"]
+values.update(activeRadius=int(sys.argv[2]), inactiveRadius=int(sys.argv[2]))
+print(json.dumps(values))
+PYDEFAULT
+)"
   fi
   python3 "$ROOT/scripts/effect-controls.py" validate "$WINDOW_SETTINGS"
+  if (( LIGHTWEIGHT_EFFECT )); then
+    WINDOW_SETTINGS="$(python3 - "$ROOT/profiles/lightweight-effect.json" "$WINDOW_SETTINGS" <<'PYPROFILE'
+import json
+from pathlib import Path
+import sys
+values = json.loads(sys.argv[2])
+values.update(json.loads(Path(sys.argv[1]).read_text()))
+print(json.dumps(values))
+PYPROFILE
+)"
+    python3 "$ROOT/scripts/effect-controls.py" validate "$WINDOW_SETTINGS"
+  fi
 fi
-# Build optional components before changing the active desktop theme.
+# Build and install the bundled effect before changing the active desktop theme.
 if (( BUILD_EFFECT )); then
-  "$ROOT/build-effect.sh"
-fi
-if (( WITH_KCM )); then
-  "$ROOT/install-kcm.sh"
+  "$ROOT/build-effect.sh" --user
 fi
 SAVE_OPTIONS=()
 if (( EFFECT )); then SAVE_OPTIONS+=(effect); fi
 if (( MOTION )); then SAVE_OPTIONS+=(motion); fi
-if [[ "$FINISH" == glass ]]; then SAVE_OPTIONS+=(glass); fi
+if [[ "$BLUR" != keep ]]; then SAVE_OPTIONS+=(glass); fi
 python3 "$ROOT/scripts/state.py" save "${SAVE_OPTIONS[@]}"
 DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
 CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"
@@ -189,7 +225,7 @@ if ! plasma-apply-desktoptheme Default-Rounded-Popups; then
   exit 1
 fi
 python3 "$ROOT/scripts/sync.py" record "$RADIUS" "$ACCENT" "$FINISH" "$TRANSPARENCY"
-if [[ "$FINISH" == glass ]]; then
+if [[ "$BLUR" == 1 ]]; then
   kwriteconfig6 --file "$CONFIG/kwinrc" --group Plugins --key blurEnabled true
   if command -v qdbus6 >/dev/null; then
     qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1 || \
@@ -200,6 +236,12 @@ if [[ "$FINISH" == glass ]]; then
     fi
   else
     echo "Blur enabled in settings; start a new session to load it."
+  fi
+elif [[ "$BLUR" == 0 ]]; then
+  kwriteconfig6 --file "$CONFIG/kwinrc" --group Plugins --key blurEnabled false
+  if command -v qdbus6 >/dev/null; then
+    qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect blur >/dev/null 2>&1 || \
+      echo "Blur disabled in settings; KWin could not unload it in this session." >&2
   fi
 fi
 if (( EFFECT )); then
@@ -221,5 +263,5 @@ if (( SYNC_COLORS )); then
 fi
 echo "Rounded Plasma theme installed."
 if (( BUILD_EFFECT )); then
-  echo 'Install the built effect with: sudo cmake --install "${XDG_CACHE_HOME:-$HOME/.cache}/kde-rounded-setup/kwin-effect-build"'
+  echo "Bundled window effect installed. Log out and back in to load it."
 fi

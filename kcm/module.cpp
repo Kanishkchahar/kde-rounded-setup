@@ -104,7 +104,7 @@ public:
     Q_INVOKABLE void apply(const QString &radius, const QString &accent, bool motion, bool effect, bool sync, bool glass, int transparency, const QVariantMap &advanced)
     {
         if (busy()) return;
-        QStringList args{QStringLiteral("--radius"), radius, QStringLiteral("--accent"), accent};
+        QStringList args{QStringLiteral("--no-build-effect"), QStringLiteral("--keep-motion"), QStringLiteral("--theme-only"), QStringLiteral("--solid"), QStringLiteral("--radius"), radius, QStringLiteral("--accent"), accent};
         if (motion) args << QStringLiteral("--minimal-motion");
         else if (subtleMotion()) args << QStringLiteral("--normal-motion");
 
