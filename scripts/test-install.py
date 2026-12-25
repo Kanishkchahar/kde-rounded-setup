@@ -67,6 +67,9 @@ END""")
     dest = styles / "Default-Rounded-Popups"
     state = home / "STATE/kde-rounded-setup"
     shutil.copytree(ROOT / "plasma" / dest.name, styles / "default")
+    # Installed styles may inherit variants that Breeze does not ship either.
+    for relative in ("solid/dialogs/background.svgz", "opaque/widgets/tooltip.svgz"):
+        (styles / "default" / relative).unlink()
     size_key = ["--file", home / "CONFIG/kwinrc", "--group", "Round-Corners", "--key", "Size"]
     run("kwriteconfig6", *size_key, "17")
     blur_key = ["--file", home / "CONFIG/kwinrc", "--group", "Plugins", "--key", "blurEnabled"]

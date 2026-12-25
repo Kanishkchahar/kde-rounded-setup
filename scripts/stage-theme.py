@@ -32,6 +32,10 @@ for relative in ("dialogs/background", "opaque/dialogs/background",
     fallback = next((p / "plasma/desktoptheme/default" / (relative + ext)
                      for p in directories for ext in (".svgz", ".svg")
                      if (p / "plasma/desktoptheme/default" / (relative + ext)).is_file()), None)
+    # Breeze itself can omit inherited compositor variants. Use our complete
+    # frame set as the last fallback so validation and rounding still cover them.
+    if fallback is None:
+        fallback = bundled / (relative + ".svgz")
     if fallback:
         target = destination / relative
         target.parent.mkdir(parents=True, exist_ok=True)
