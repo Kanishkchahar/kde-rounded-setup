@@ -1,139 +1,205 @@
 <h1 align="center">KDE Rounded Setup</h1>
 
-<p align="center">Rounded Plasma popups and application windows for KDE Plasma 6.</p>
-<p align="center">System colors · Optional KWin rounding · Native settings</p>
+<p align="center">Match the corners of Plasma 6 popups and application windows.<br>Choose a preset, then fine-tune the radius, shadows and outlines in Desktop Effects.</p>
 
-<p align="center"><a href="#quick-start">Quick start</a> · <a href="#system-settings">Settings</a> · <a href="#rounded-application-windows">Window rounding</a> · <a href="#restore">Restore</a></p>
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#desktop-effects">Desktop Effects</a> ·
+  <a href="#presets">Presets</a> ·
+  <a href="#installation-options">Installation options</a> ·
+  <a href="#restore">Restore</a>
+</p>
 
-## Preview
-
-| Power & Battery | Notification | Application |
-| :---: | :---: | :---: |
-| <img src="screenshots/power-popup-detail.png" width="240" alt="Power and Battery popup"> | <img src="screenshots/chat-notification.png" width="220" alt="Rounded notification"> | <img src="screenshots/app-window-detail.png" width="180" alt="Rounded application window"> |
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="screenshots/window-dark.png">
+    <img src="screenshots/window-light.png" width="32%" alt="Minimal window preview with 12 px corners">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="screenshots/popup-dark.png">
+    <img src="screenshots/popup-light.png" width="32%" alt="Soft volume popup preview with 18 px corners">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="screenshots/notification-dark.png">
+    <img src="screenshots/notification-light.png" width="32%" alt="Glass notification preview with 24 px corners">
+  </picture>
+</p>
+<p align="center"><em>Settings previews from left to right · Minimal · Soft · Glass</em></p>
 
 ## Quick start
+
+Run these commands as your regular desktop user on KDE Plasma 6. You need Python 3, `plasma-apply-desktoptheme`, `kreadconfig6` and `kwriteconfig6`.
 
 ```bash
 git clone https://github.com/Kanishkchahar/kde-rounded-setup.git
 cd kde-rounded-setup
 ./install.sh --check
-./install.sh
 ```
 
-The default install copies the current Plasma style and enlarges the corners of its popup backgrounds, headers and footers. The installer saves the previous style and any settings it changes for restoration. Run the commands as your regular desktop user.
-
-## Customize
-
-Run `./settings.py` to preview the theme before applying it. Choose **Popup**, **Window** or **Notification** and toggle **Show before** to compare against the opening settings. Drag the preview volume slider without changing desktop audio. These samples illustrate the colors and radii. The compositor draws the final shadows, blur and squircle shape.
-
-| Look | Corners | Accent | Window transition |
-| --- | --- | --- | --- |
-| Minimal | 12 px | Neutral | 180 ms |
-| Glass | 24 px | System | 200 ms |
-| Soft | 18 px | Lavender | 220 ms |
-| Extra Rounded | 24 px | System | 200 ms |
-
-Presets leave the window effect opt-in. Enable **Write KWin rounding settings** to apply the preset's matching window radii, squircle strength, adaptive outlines and shadows. **Reset defaults** stages medium corners, the system accent and solid popups. It clears the optional checkboxes. Select **Apply** to save or **Restore previous settings** to undo the installation.
-
-For command-line use, choose a radius and accent when installing or reapplying the theme.
-
-```bash
-./install.sh --radius large --accent lavender --minimal-motion
-./install.sh --radius large --accent '#27b095' --glass
-```
-
-| Option | Purpose |
+| Goal | Command |
 | --- | --- |
-| `--radius small\|medium\|large` | Popup radius in pixels (12, 18, 24), default medium |
-| `--accent system\|lavender\|blue\|neutral\|#RRGGBB` | Widget accent, default system. Quote hex colors in the shell. |
-| `--glass` | Use translucent popup and tooltip frames. Solid and opaque variants remain opaque. |
-| `--minimal-motion` | Set KDE animation duration to 0.75× |
-| `--normal-motion` | Set KDE animation duration to 1.0× |
-| `--effect` | Set KWin corner radii and enable the effect |
-| `--with-kcm` | Build and install Rounded Setup in System Settings |
-| `--build-effect` | Build the bundled KWin effect and its settings module |
-| `--sync-colors` | Check compatibility and refresh frames when KDE colors or Plasma and KWin binaries change |
-| `--check` | Check Plasma, theme assets and KWin. Add `--with-kcm` or `--build-effect` to test CMake configuration in a temporary directory. |
+| Preview the presets before applying anything | `./settings.py` with PySide6 installed |
+| Round Plasma popups and tooltips | `./install.sh` |
+| Match window corners using an existing compatible Rounded Corners effect | `./install.sh --effect` |
+| Add the combined settings dialog and bundled effect | [Install the combined plugin](#install-the-combined-plugin) |
 
-The system accent and palette roles follow KDE light and dark color schemes. Custom accents apply to supported Plasma widget highlight, focus and hover roles. Glass uses 84% opacity where supported and relies on the compositor for blur. Color sync is optional. Its checks appear in `journalctl --user -u kde-rounded-colors.service`.
+The default install copies your current Plasma style, applies 18 px popup corners and keeps your system accent. It saves your previous style and the settings it changes for [restoration](#restore). Application windows require the KWin effect.
 
-## System Settings
+## Desktop Effects
 
-### Combined Desktop Effects dialog
+Go to **System Settings → Window Management → Desktop Effects**. Search for **Rounded Corners (formerly ShapeCorners)**, enable it and click the **sliders** on the right.
 
-Open **System Settings → Window Management → Desktop Effects**. Find **Rounded Corners (formerly ShapeCorners)** and click its sliders. **Rounded Setup** opens first. The original **Roundness**, **Shadows**, **Outlines** and **Inclusions & Exclusions** tabs remain available in the same dialog.
+The bundled plugin opens on **Rounded Setup**. If you only see the original effect tabs, [install the combined plugin](#install-the-combined-plugin).
 
-![Combined Rounded Corners settings on the Glass preset](screenshots/combined-settings.png)
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="screenshots/combined-settings-dark.png">
+    <img src="screenshots/combined-settings.png" width="700" alt="Rounded Setup in KDE Desktop Effects with Glass selected, both previews at 24 px and the original window controls in adjacent tabs">
+  </picture>
+</p>
 
-Choose a preset or adjust **Popup corners** and click **Match window corners** to copy the size to active and inactive windows. **Show saved appearance** compares the popup and window previews. The dialog uses KDE’s **Apply**, **Reset** and **Defaults** controls across the tabs. Saving a named profile stores your draft immediately. **Restore previous setup** runs the uninstaller after confirmation.
+1. Choose a preset or select **Popup corners** and click **Match window corners**.
+2. Toggle **Show saved appearance** to compare your changes with the saved settings.
+3. Open **Roundness** to adjust active and inactive windows separately or change how tiled, maximized and fullscreen windows behave.
+4. Click **Apply** to save across all five tabs. **Reset** discards pending changes. **Defaults** loads the default values for review.
 
-For Wayland, build and install the combined plugin for your account with the following command. It requires the [build dependencies](#requirements), a Plasma 6 desktop and `~/.local/lib/qt6/plugins` on Qt’s plugin search path. The existing standalone module installer configures that path for future logins.
+**Save as…** stores a named profile immediately, even before you apply it. **Inclusions & Exclusions** lets you make exceptions for individual window classes.
+
+<details>
+<summary>See the Shadows and Outlines controls</summary>
+
+| Shadows | Outlines |
+| :---: | :---: |
+| [![Active and inactive shadow controls in Breeze Dark](screenshots/shadows.png)](screenshots/shadows.png) | [![Primary outline thickness, transparency and palette controls in Breeze Light](screenshots/outlines.png)](screenshots/outlines.png) |
+
+Use **Shadows** to choose native decoration shadows or custom shadows. **Outlines** supports primary, secondary and outer layers with palette colors, opacity and gradients.
+
+</details>
+
+### Install the combined plugin
+
+On **Wayland**, install the [build dependencies](#build-requirements) first.
 
 ```bash
+./install.sh --check --build-effect
 ./build-effect.sh --user --test
 ```
 
-This runs an isolated KDE plugin test and installs the effect, its settings module and both shaders under `~/.local` with the existing effect ID. Keep this checkout in place for the popup and profile scripts. Reopen System Settings and log out and back in to load the new effect. Rebuild after incompatible KWin updates. To remove only the user-installed bundle and return to an existing distribution plugin, run `./build-effect.sh --remove-user` and start a new session.
+The build tests the dialog in a temporary home directory and installs the effect, settings module and shaders for your account. It leaves distribution files intact.
 
-### Optional separate Rounded Setup panel
+KDE needs `~/.local/lib/qt6/plugins` on its plugin search path. The [optional System Settings panel](#other-settings-interfaces) installer configures this path for future logins. Keep the checkout in place because the dialog uses its scripts.
+
+**Log out and back in** to load the new effect. Open [Desktop Effects](#desktop-effects) and apply your preferred look. Rebuild the plugin after incompatible KWin updates.
+
+## Presets
+
+| Preset | Corner radius | Accent | Window transition |
+| --- | ---: | --- | ---: |
+| Minimal | 12 px | Neutral | 180 ms |
+| Soft | 18 px | Lavender | 220 ms |
+| Glass | 24 px | System | 200 ms |
+| Extra Rounded | 24 px | System | 200 ms |
+
+**Glass** uses 84% opacity where supported. Blur depends on your compositor. Solid and opaque variants stay opaque. **Extra Rounded** uses the same radius with a stronger squircle shape and solid popup backgrounds.
+
+The **system** accent follows KDE’s palette. Custom colors apply to supported Plasma highlight, hover and focus elements. Live shadows and curves depend on KWin.
+
+To extend rounding beyond regular windows, enable **Round menus, tooltips and notifications** in the bundled effect. This is off by default. KWin can only round surfaces it recognizes as separate windows.
+
+## Installation options
+
+### Command line
+
+For large corners and a custom accent, quote the hex color so the shell passes it to the installer.
 
 ```bash
-./install.sh --with-kcm
+./install.sh --radius large --accent '#27b095' --glass
 ```
 
-Open **System Settings → Rounded Setup**. The installer builds the module locally; see [Requirements](#requirements) for development dependencies. Adjust popup corners, accents, motion, window shape, shadows and outlines. Save profiles or restore the previous setup. Log out and back in if the module does not appear. The module invokes scripts from this repository, so keep it in place.
+<details>
+<summary>All installer options</summary>
 
-Enable **Write KWin rounding settings** to edit window corners and open **Show colors and advanced controls** for outline layers, opacity, gradients, palette roles, shadows and window-class rules. The standalone settings window exposes the same options under **Window effect controls**. Window changes require the compatible KWin effect described below.
+| Option | What it changes |
+| --- | --- |
+| `--radius small\|medium\|large` | Sets 12, 18 or 24 px popup corners. The default is medium. |
+| `--accent system\|lavender\|blue\|neutral\|#RRGGBB` | Chooses the Plasma widget accent. |
+| `--glass` | Enables translucent popup and tooltip frames where supported. |
+| `--minimal-motion` / `--normal-motion` | Sets KDE’s global animation duration factor to 0.75× or 1.0×. |
+| `--effect` | Enables a compatible installed KWin effect and sets both window radii. |
+| `--sync-colors` | Enables a systemd user watcher for palette changes and compatibility checks after Plasma or KWin updates. |
+| `--with-kcm` | Builds and installs a separate Rounded Setup panel in System Settings. |
+| `--build-effect` | Builds the bundled KWin effect. Installation is a separate step. |
+| `--check` | Checks commands, Plasma, theme assets and KWin status without applying changes. Add a build option to check its CMake dependencies. |
 
-For a standalone window, run `./settings.py` with PySide6 installed.
+</details>
 
-## Rounded application windows
+### Other settings interfaces
 
-The optional [KDE Rounded Corners](https://github.com/matinlotfali/KDE-Rounded-Corners) effect is included under `vendor/KDE-Rounded-Corners`. Its settings include a **Rounded Setup** tab for popup appearance and color sync.
+- **Standalone window** — Run `./settings.py` with PySide6 installed. Switch between **Popup**, **Window** and **Notification** and toggle **Show before**. The preview slider leaves desktop audio unchanged.
+- **Optional System Settings panel** — Run `./install.sh --with-kcm` to apply the theme and install **System Settings → Rounded Setup**. Start a new session if the panel does not appear.
 
-The bundled build adds layered custom shadows and **Round menus, tooltips and notifications** in advanced controls. This option is off by default. It applies to surfaces KWin identifies as those window types. Embedded menus and app-drawn content can differ. Rebuild and install the bundled effect for these changes to take effect.
+In either interface, enable **Write KWin rounding settings** to apply window changes. Open **Window effect controls** in the standalone app or **Show colors and advanced controls** in the separate panel.
 
-Choose the build command matching your session.
+### Build requirements
+
+The native settings panel requires CMake, a C++ compiler, Extra CMake Modules (ECM), Qt 6 and KDE Frameworks development packages. The effect also needs matching KWin development files, epoxy, XCB and Vulkan headers. On Arch Linux, ECM and the Vulkan headers come from `extra-cmake-modules` and `vulkan-headers`.
+
+```bash
+./install.sh --check --with-kcm --build-effect
+```
+
+<details>
+<summary>Manual builds and X11 installation</summary>
+
+Choose the command for your session. The per-user installer and combined dialog test target Wayland.
 
 ```bash
 ./build-effect.sh          # Wayland
-./build-effect.sh --x11    # X11 alternative
+./build-effect.sh --x11    # X11
 ```
 
-Install the build into the matching KWin prefix. For the default `/usr` prefix
+For a system-wide installation, first check whether your distribution manages the same plugin. Avoid overwriting package-managed files. For an unmanaged installation with the default `/usr` prefix, run the following commands.
 
 ```bash
 sudo cmake --install "${XDG_CACHE_HOME:-$HOME/.cache}/kde-rounded-setup/kwin-effect-build"
 ./install.sh --effect
 ```
 
-Log out and back in if KWin does not discover the effect. Check **System Settings → Desktop Effects → Rounded Corners**. Avoid installing over a distribution-managed copy of the same plugin. The build script accepts `--prefix PATH` and `--install` for other installation arrangements.
+The build script also accepts `--prefix PATH` and `--install`. Running `./install.sh --with-kcm --build-effect` installs the separate settings panel and builds the effect. Install the effect binaries separately.
 
-## Requirements
-
-- Linux with KDE Plasma 6, Python 3 and KDE configuration tools
-- For the native settings module, CMake, a C++ compiler, ECM, Qt 6 and KDE Frameworks development packages
-- For the effect build, matching KWin development files, Qt 6, KDE Frameworks, ECM, epoxy, XCB and Vulkan headers
-
-On Arch Linux, ECM and Vulkan headers are provided by `extra-cmake-modules` and `vulkan-headers`. Check the build prerequisites with `./install.sh --check --with-kcm --build-effect`.
-
-Plasma 5 is unsupported. Effect compatibility depends on the installed KWin version and compositor.
-
-For a combined build, `./install.sh --with-kcm --build-effect` installs the settings module and builds the effect. Installing the KWin binaries still requires the separate step above.
+</details>
 
 ## Restore
+
+Choose **Restore previous setup** in the combined dialog or use the uninstall script.
 
 ```bash
 ./uninstall.sh
 ```
 
-This restores the saved Plasma style and managed settings and stops color sync. It leaves any separately installed KWin binaries and settings module in place. A new session may be needed for KWin changes.
+This restores the saved Plasma style and managed settings and stops color sync. Separately installed plugins remain available. If a theme switch fails, the installer keeps the restore record so you can retry.
 
-After updating an existing installation, run `./install.sh` again to rebuild the rounded theme from the saved original style. Existing restore records from older versions may include settings that those versions saved even if they were not changed.
+To return to the distribution plugin, remove the user-installed effect separately.
 
-A failed theme switch during restore keeps the rounded theme and restore record for another attempt. Damaged profile or preset files are preserved as timestamped `.damaged-*.json` files in `${XDG_STATE_HOME:-$HOME/.local/state}/kde-rounded-setup`. Valid profiles are retained.
+```bash
+./build-effect.sh --remove-user
+```
 
-## Validate
+Log out and back in after removing the effect.
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| Popups are rounded but apps are square | Run `./install.sh --check` inside your Plasma session. Verify that Rounded Corners is enabled and try a floating window. |
+| The sliders open only the original tabs | Check the user plugin path, install the combined build and start a new session. |
+| Colors stopped refreshing | Read the watcher log with `journalctl --user -u kde-rounded-colors.service`. |
+| A profile disappeared | Look for timestamped `.damaged-*.json` backups in `${XDG_STATE_HOME:-$HOME/.local/state}/kde-rounded-setup`. Valid profiles are retained. |
+
+After updating the checkout, reapply your preferred installer options to rebuild the theme from the saved original style. Older restore records may include settings saved by earlier versions.
+
+<details>
+<summary>Validation and preview commands</summary>
 
 ```bash
 python3 scripts/check-theme.py
@@ -143,8 +209,10 @@ python3 scripts/test-settings.py
 python3 scripts/check-theme.py --preview /tmp/rounded-preview.png
 ```
 
-The installation tests use isolated temporary directories and simulate desktop activation. The settings tests require PySide6. The optional preview also requires KDE KSvg. Live compositor rendering may differ.
+Installation tests simulate desktop activation in temporary directories. The settings tests require PySide6. The optional frame preview also requires KDE KSvg.
+
+</details>
 
 ## Credits
 
-The Plasma theme is based on KDE Breeze. The bundled window effect is by [KDE Rounded Corners contributors](https://github.com/matinlotfali/KDE-Rounded-Corners). Its GPL license and upstream revision are in `vendor/KDE-Rounded-Corners`.
+The Plasma theme builds on KDE Breeze. The bundled effect is based on [KDE Rounded Corners](https://github.com/matinlotfali/KDE-Rounded-Corners). Its GPL license and upstream revision are in [the vendor directory](vendor/KDE-Rounded-Corners).
