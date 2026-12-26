@@ -43,7 +43,22 @@ with tempfile.TemporaryDirectory(prefix="rounded test ") as tmp:
             done
         fi
         exit 0""")
-    fake("systemctl", "exit 1")
+    fake("systemctl", """
+        case "$2" in
+            is-enabled) if [ -f "$HOME/watcher-enabled" ]; then echo enabled; else exit 1; fi ;;
+            is-active) [ -f "$HOME/watcher-active" ] ;;
+            daemon-reload) [ "${TEST_WATCHER_FAIL:-}" != reload ] ;;
+            enable) touch "$HOME/watcher-enabled" ;;
+            restart)
+                if [ "${TEST_WATCHER_FAIL:-}" = restart ] && [ ! -f "$HOME/watcher-failed-once" ]; then
+                    touch "$HOME/watcher-failed-once"
+                    rm -f "$HOME/watcher-active"
+                    exit 1
+                fi
+                touch "$HOME/watcher-active" ;;
+            stop) rm -f "$HOME/watcher-active" ;;
+            disable) rm -f "$HOME/watcher-enabled" "$HOME/watcher-active" ;;
+        esac""")
     fake("qdbus6", """echo "$*" >> "$XDG_CACHE_HOME/dbus-calls"
     case "$3" in
         *.loadedEffects) echo kwin4_effect_shapecorners ;;
@@ -55,9 +70,10 @@ with tempfile.TemporaryDirectory(prefix="rounded test ") as tmp:
     fake("plasmashell", "echo plasmashell 6.8")
     fake("plasma-apply-desktoptheme", """
         if [ "$1" = --list-themes ]; then
-            echo ' * default (current theme for this Plasma session)'
+            current=$(cat "$HOME/active-style" 2>/dev/null || echo default)
+            echo " * $current (current theme for this Plasma session)"
         else
-            [ "$1" != "$FAIL" ]
+            [ "$1" != "$FAIL" ] && printf '%s' "$1" > "$HOME/active-style"
         fi""")
     # Use real KDE config tools when available, a file-backed stand-in in CI.
     if "--mock-config" in sys.argv or not all(shutil.which(tool) for tool in ("kwriteconfig6", "kreadconfig6")):
@@ -108,6 +124,19 @@ END""")
     for value in ("-1", "101", "12.5", "nope"):
         run("./install.sh", "--transparency", value, fail=True)
     assert not dest.exists() and not state.exists()
+    watcher = home / "CONFIG/systemd/user"
+    for failure in ("reload", "restart"):
+        os.environ["TEST_WATCHER_FAIL"] = failure
+        run("./install.sh", "--no-build-effect", "--blur", "--sync-colors", fail=True)
+        assert (home / "active-style").read_text() == "default"
+        assert not dest.exists() and not any(state.glob("*.json"))
+        assert not list(watcher.glob("kde-rounded-colors.*"))
+        assert not (home / "watcher-enabled").exists() and not (home / "watcher-active").exists()
+        assert run("kreadconfig6", *size_key) == "17"
+        assert run("kreadconfig6", *blur_key) == "false"
+        assert run("kreadconfig6", "--file", home / "CONFIG/kdeglobals", "--group", "KDE",
+                   "--key", "AnimationDurationFactor", "--default", "unset") == "unset"
+    del os.environ["TEST_WATCHER_FAIL"]
     calls = home / "CACHE/dbus-calls"
     os.environ["TEST_BLUR_LOADED"] = "false"
     old_plugin = home / ".local/lib/qt6/plugins/plasma/kcms/systemsettings/kcm_kde_rounded_setup.so"
@@ -190,12 +219,6 @@ END""")
         assert b"#23a970" in gzip.decompress((dest / "widgets/tabbar.svgz").read_bytes())
         assert b"mask-topleft" in gzip.decompress((dest / "widgets/tooltip.svgz").read_bytes())
         print(size, "passed all accents")
-    fake("plasma-apply-desktoptheme", """
-        if [ "$1" = --list-themes ]; then
-            echo ' * Default-Rounded-Popups (current theme for this Plasma session)'
-        else
-            [ "$1" != "$FAIL" ]
-        fi""")
     run("./install.sh", "--radius", "large", "--transparency", "37")
     assert json.loads((state / "preset.json").read_text())["transparency"] == 37
     refreshed = {}
@@ -211,6 +234,25 @@ END""")
     assert run("kreadconfig6", *size_key) == "24"
     assert len(list((state / "backups").glob("Default-Rounded-Popups.*"))) == 3
     before = (dest / "dialogs/background.svgz").read_bytes()
+    surface_record = state / "surfaces.json"
+    saved_surfaces = json.loads(surface_record.read_text())
+    saved_surfaces["notifications"]["radius"] = "square"
+    surface_record.write_text(json.dumps(saved_surfaces))
+    originals = {name: (state / name).read_bytes() for name in ("settings.json", "preset.json", "surfaces.json")}
+    run(sys.executable, "scripts/sync-service.py", "enable")
+    previous_unit = (watcher / "kde-rounded-colors.service")
+    previous_unit.write_text(previous_unit.read_text() + "\n# customized\n")
+    unit_contents = previous_unit.read_bytes()
+    (home / "watcher-failed-once").unlink()
+    os.environ["TEST_WATCHER_FAIL"] = "restart"
+    run("./install.sh", "--no-build-effect", "--radius", "small", "--sync-colors", fail=True)
+    del os.environ["TEST_WATCHER_FAIL"]
+    assert (home / "active-style").read_text() == dest.name
+    assert before == (dest / "dialogs/background.svgz").read_bytes()
+    assert all((state / name).read_bytes() == contents for name, contents in originals.items())
+    assert previous_unit.read_bytes() == unit_contents
+    assert (home / "watcher-enabled").exists() and (home / "watcher-active").exists()
+    assert run("kreadconfig6", *size_key) == "24"
     os.environ["FAIL"] = dest.name
     run("./install.sh", fail=True)
     assert before == (dest / "dialogs/background.svgz").read_bytes()
@@ -218,6 +260,7 @@ END""")
     run("./uninstall.sh", fail=True)
     assert before == (dest / "dialogs/background.svgz").read_bytes()
     assert (state / "settings.json").is_file()
+    assert surface_record.read_bytes() == originals["surfaces.json"]
     os.environ["FAIL"] = ""
     run("./uninstall.sh")
     assert run("kreadconfig6", *size_key) == "17"
@@ -227,6 +270,14 @@ END""")
                        "--group", group, "--key", key, "--default", "__MISSING__")
         assert restored == ("__MISSING__" if old is None else old), (key, old, restored)
     assert not dest.exists() and not (state / "settings.json").exists()
+    assert not surface_record.exists()
+    # Simulate surface settings left behind by an older uninstall script.
+    surface_record.write_bytes(originals["surfaces.json"])
+    run("./install.sh", "--theme-only", "--radius", "small")
+    reapplied = json.loads(surface_record.read_text())
+    assert reapplied["popups"]["radius"] == "small"
+    assert reapplied["notifications"]["radius"] == "large"
+    run("./uninstall.sh")
     for filename in ("profiles.json", "preset.json"):
         file = state / filename
         file.write_text("{")

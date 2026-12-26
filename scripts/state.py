@@ -16,7 +16,35 @@ theme = data / "plasma/desktoptheme/Default-Rounded-Popups"
 original = state / "original-theme"
 
 def run(*args):
-    return subprocess.check_output(args, text=True).strip()
+    return subprocess.check_output(args, text=True).removesuffix("\n")
+
+def read_value(file, group, key, directory=config):
+    value = run("kreadconfig6", "--file", str(directory / file), "--group", group,
+                "--key", key, "--default", "__MISSING__")
+    return None if value == "__MISSING__" else value
+
+def write_value(file, group, key, value):
+    command = ["kwriteconfig6", "--file", str(config / file), "--group", group, "--key", key]
+    subprocess.run(command + (["--delete"] if value is None else [value]), check=True)
+
+def managed_keys(options, window_keys=()):
+    keys = set()
+    if "glass" in options:
+        keys.add(("kwinrc", "Plugins", "blurEnabled"))
+    if "effect" in options:
+        keys.update(("kwinrc", "Round-Corners", key) for key in ("Size", "InactiveCornerRadius"))
+        keys.add(("kwinrc", "Plugins", "kwin4_effect_shapecornersEnabled"))
+    if "motion" in options:
+        keys.add(("kdeglobals", "KDE", "AnimationDurationFactor"))
+    keys.update(("kwinrc", "Round-Corners", key) for key in window_keys)
+    return keys
+
+def reload_kwin():
+    if shutil.which("qdbus6"):
+        subprocess.run(["qdbus6", "org.kde.KWin", "/KWin", "org.kde.KWin.reconfigure"],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+
+install_records = ("settings.json", "preset.json", "surfaces.json")
 
 if sys.argv[1] == "save":
     state.mkdir(parents=True, exist_ok=True)
@@ -29,24 +57,54 @@ if sys.argv[1] == "save":
         if theme.exists() and not original.exists():
             shutil.copytree(theme, original, symlinks=True)
         saved = {"theme": previous, "values": [], "original_theme": original.exists()}
-    keys = set()
-    if "glass" in sys.argv[2:]:
-        keys.add(("kwinrc", "Plugins", "blurEnabled"))
-    if "native" in sys.argv[2:]:
-        keys.update(("kwinrc", "Round-Corners", key) for key in json.loads(sys.argv[3]))
-    if "effect" in sys.argv[2:]:
-        keys.update(("kwinrc", "Round-Corners", key) for key in ("Size", "InactiveCornerRadius"))
-        keys.add(("kwinrc", "Plugins", "kwin4_effect_shapecornersEnabled"))
-    if "motion" in sys.argv[2:]:
-        keys.add(("kdeglobals", "KDE", "AnimationDurationFactor"))
+    options = sys.argv[2:]
+    keys = managed_keys(options, json.loads(options[1]) if options[:1] == ["native"] else ())
     existing = {tuple(row[:3]) for row in saved["values"]}
     for file, group, key in sorted(keys - existing):
-        value = run("kreadconfig6", "--file", str(config / file), "--group", group,
-                    "--key", key, "--default", "__MISSING__")
-        saved["values"].append([file, group, key, None if value == "__MISSING__" else value])
+        saved["values"].append([file, group, key, read_value(file, group, key)])
     temporary = record.with_suffix(".tmp")
     temporary.write_text(json.dumps(saved, indent=2))
     temporary.replace(record)
+elif sys.argv[1] == "snapshot-install":
+    backup = Path(sys.argv[2])
+    keys = managed_keys(sys.argv[4:], json.loads(sys.argv[3]))
+    backup.mkdir()
+    for name in install_records:
+        if (state / name).exists():
+            shutil.copy2(state / name, backup / name)
+    for file in {file for file, _, _ in keys}:
+        if (config / file).exists():
+            shutil.copy2(config / file, backup / file)
+    (backup / "snapshot.json").write_text(json.dumps(dict(keys=sorted(keys), original=original.exists())))
+elif sys.argv[1] == "rollback-install":
+    backup = Path(sys.argv[2])
+    snapshot = json.loads((backup / "snapshot.json").read_text())
+    errors = []
+    configuration_changed = False
+    for file, group, key in snapshot["keys"]:
+        try:
+            value = read_value(file, group, key, directory=backup)
+            if read_value(file, group, key) != value:
+                write_value(file, group, key, value)
+                configuration_changed = True
+        except (OSError, subprocess.CalledProcessError) as error:
+            errors.append(str(error))
+    for name in install_records:
+        try:
+            if (backup / name).exists():
+                temporary = (state / name).with_suffix(".tmp")
+                shutil.copy2(backup / name, temporary)
+                temporary.replace(state / name)
+            else:
+                (state / name).unlink(missing_ok=True)
+        except OSError as error:
+            errors.append(str(error))
+    if not snapshot["original"] and original.exists():
+        shutil.rmtree(original)
+    if configuration_changed:
+        reload_kwin()
+    if errors:
+        sys.exit("\n".join(errors))
 elif sys.argv[1] == "restore":
     if not record.exists():
         sys.exit("No saved installation state found.")
@@ -55,16 +113,7 @@ elif sys.argv[1] == "restore":
     if saved.get("original_theme") and not original.exists():
         sys.exit("The saved original theme is missing; restore stopped.")
     removed = state / ("removed-theme-" + stamp)
-    # Read all current values before moving the active style.
-    def write(file, group, key, value):
-        command = ["kwriteconfig6", "--file", str(config / file), "--group", group, "--key", key]
-        subprocess.run(command + (["--delete"] if value is None else [value]), check=True)
-
-    rollback = []
-    for file, group, key, value in saved["values"]:
-        old = run("kreadconfig6", "--file", str(config / file), "--group", group,
-                  "--key", key, "--default", "__MISSING__")
-        rollback.append((file, group, key, None if old == "__MISSING__" else old))
+    rollback = [(*key, read_value(*key)) for *key, _ in saved["values"]]
     if theme.exists():
         shutil.move(str(theme), str(removed))
     attempted = 0
@@ -73,7 +122,7 @@ elif sys.argv[1] == "restore":
             shutil.copytree(original, theme, symlinks=True)
         subprocess.run(["plasma-apply-desktoptheme", saved["theme"]], check=True)
         for attempted, row in enumerate(saved["values"], 1):
-            write(*row)
+            write_value(*row)
     except (OSError, subprocess.CalledProcessError) as error:
         if theme.exists():
             shutil.move(str(theme), str(state / ("failed-restore-" + stamp)))
@@ -81,12 +130,11 @@ elif sys.argv[1] == "restore":
             shutil.move(str(removed), str(theme))
             subprocess.run(["plasma-apply-desktoptheme", theme.name], check=False)
         for row in reversed(rollback[:attempted]):
-            write(*row)
+            write_value(*row)
         sys.exit(f"Restore failed. The saved settings were retained for retry. {error}")
-    (state / "preset.json").unlink(missing_ok=True)
-    if shutil.which("qdbus6"):
-        subprocess.run(["qdbus6", "org.kde.KWin", "/KWin", "org.kde.KWin.reconfigure"],
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    for name in ("preset.json", "surfaces.json"):
+        (state / name).unlink(missing_ok=True)
+    reload_kwin()
     record.rename(state / ("restored-" + stamp + ".json"))
     if original.exists():
         shutil.move(str(original), str(state / ("original-theme-" + stamp)))

@@ -122,7 +122,7 @@ elif sys.argv[1] in ("read", "defaults"):
         for name in COLOR_NAMES:
             values[name] = color_hex(values[name])
         print(json.dumps(values))
-elif sys.argv[1] in ("apply", "validate"):
+elif sys.argv[1] in ("apply", "validate", "keys"):
     values = json.loads(sys.argv[2])
     if not isinstance(values, dict) or not values or values.keys() - FIELDS.keys():
         sys.exit("Expected supported window settings")
@@ -157,6 +157,9 @@ elif sys.argv[1] in ("apply", "validate"):
                 sys.exit("Invalid value: " + name)
         changes.append((key, value))
     if sys.argv[1] == "validate":
+        sys.exit(0)
+    if sys.argv[1] == "keys":
+        print(json.dumps([key for key, _ in changes]))
         sys.exit(0)
     # Extend the original restore record before changing additional keys.
     if state.exists():

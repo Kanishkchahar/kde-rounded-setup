@@ -173,16 +173,56 @@ if (( BUILD_EFFECT )); then
   "$ROOT/build-effect.sh" --user
 fi
 SAVE_OPTIONS=()
+WINDOW_KEYS='[]'
 if (( EFFECT )); then SAVE_OPTIONS+=(effect); fi
 if (( MOTION )); then SAVE_OPTIONS+=(motion); fi
 if [[ "$BLUR" != keep ]]; then SAVE_OPTIONS+=(glass); fi
-python3 "$ROOT/scripts/state.py" save "${SAVE_OPTIONS[@]}"
+if (( EFFECT )); then WINDOW_KEYS="$(python3 "$ROOT/scripts/effect-controls.py" keys "$WINDOW_SETTINGS")"; fi
 DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
 CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"
 STATE="${XDG_STATE_HOME:-$HOME/.local/state}/kde-rounded-setup"
 BACKUPS="$STATE/backups"
 STAMP="$(date +%Y%m%d-%H%M%S-%N)"
 DEST="$DATA/plasma/desktoptheme/Default-Rounded-Popups"
+STAGING="$(mktemp -d)"
+SNAPSHOT_READY=0
+THEME_COPY_STARTED=0
+ACTIVATION_ATTEMPTED=0
+cleanup() {
+  local status=$?
+  local rollback_failed=0
+  if (( status != 0 && SNAPSHOT_READY )); then
+    echo "Installation failed. Restoring the previous appearance and settings." >&2
+    if (( THEME_COPY_STARTED )); then
+      rm -rf -- "$DEST" || rollback_failed=1
+    fi
+    if [[ -e "$STAGING/previous" ]]; then
+      if (( !rollback_failed )); then
+        mv -- "$STAGING/previous" "$DEST" || rollback_failed=1
+      fi
+    fi
+    if (( ACTIVATION_ATTEMPTED && !rollback_failed )) && [[ "$(current_style)" != "$PREVIOUS_STYLE" ]]; then
+      plasma-apply-desktoptheme "$PREVIOUS_STYLE" || rollback_failed=1
+    fi
+    python3 "$ROOT/scripts/state.py" rollback-install "$STAGING/settings" || rollback_failed=1
+  fi
+  if (( rollback_failed )); then
+    echo "Restore was incomplete. Recovery files are in $STAGING." >&2
+  else
+    rm -rf -- "$STAGING"
+  fi
+  exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+python3 "$ROOT/scripts/state.py" snapshot-install "$STAGING/settings" "$WINDOW_KEYS" "${SAVE_OPTIONS[@]}"
+SNAPSHOT_READY=1
+if [[ ! -e "$STATE/settings.json" ]]; then
+  # Older restores could leave the independent surface settings behind.
+  rm -f -- "$STATE/surfaces.json"
+fi
+python3 "$ROOT/scripts/state.py" save "${SAVE_OPTIONS[@]}"
 mkdir -p "$DATA/plasma/desktoptheme" "$CONFIG" "$BACKUPS"
 prune_backups() {
   local pattern="$1"
@@ -201,30 +241,22 @@ if [[ -f "$CONFIG/kwinrc" ]]; then
   cp -a "$CONFIG/kwinrc" "$BACKUPS/kwinrc.$STAMP"
   prune_backups "$BACKUPS/kwinrc."
 fi
-STAGING="$(mktemp -d)"
-trap 'python3 -c "import shutil,sys; shutil.rmtree(sys.argv[1], ignore_errors=True)" "$STAGING"' EXIT
 python3 "$ROOT/scripts/stage-theme.py" "$STAGING/theme"
 python3 "$ROOT/scripts/adapt-colors.py" "$STAGING/theme" "$RADIUS" "$ACCENT" "$FINISH" "$TRANSPARENCY"
 python3 "$ROOT/scripts/surface-style.py" install-overlay "$STAGING/theme"
 python3 "$ROOT/scripts/check-theme.py" --theme "$STAGING/theme" --assets-only --dialogs-only
-PREVIOUS_STYLE="$(LC_ALL=C plasma-apply-desktoptheme --list-themes | sed -n 's/^[[:space:]]*\*[[:space:]]*\([^[:space:]]*\) (current theme for this Plasma session).*/\1/p')"
+current_style() {
+  LC_ALL=C plasma-apply-desktoptheme --list-themes | sed -n 's/^[[:space:]]*\*[[:space:]]*\([^[:space:]]*\) (current theme for this Plasma session).*/\1/p'
+}
+PREVIOUS_STYLE="$(current_style)"
 PREVIOUS_STYLE="${PREVIOUS_STYLE:-default}"
 if [[ -e "$DEST" ]]; then
   mv "$DEST" "$STAGING/previous"
 fi
-if ! cp -a "$STAGING/theme" "$DEST"; then
-  echo "Copy failed. Restore the theme from $BACKUPS/Default-Rounded-Popups.$STAMP" >&2
-  python3 -c 'import shutil,sys; shutil.rmtree(sys.argv[1], ignore_errors=True)' "$DEST"
-  if [[ -e "$STAGING/previous" ]]; then mv "$STAGING/previous" "$DEST"; fi
-  exit 1
-fi
-if ! plasma-apply-desktoptheme Default-Rounded-Popups; then
-  echo "Theme activation failed. Restoring the previous copy." >&2
-  python3 -c 'import shutil,sys; shutil.rmtree(sys.argv[1], ignore_errors=True)' "$DEST"
-  if [[ -e "$STAGING/previous" ]]; then mv "$STAGING/previous" "$DEST"; fi
-  plasma-apply-desktoptheme "$PREVIOUS_STYLE" || true
-  exit 1
-fi
+THEME_COPY_STARTED=1
+cp -a "$STAGING/theme" "$DEST"
+ACTIVATION_ATTEMPTED=1
+plasma-apply-desktoptheme Default-Rounded-Popups
 python3 "$ROOT/scripts/sync.py" record "$RADIUS" "$ACCENT" "$FINISH" "$TRANSPARENCY"
 if [[ "$BLUR" == 1 ]]; then
   kwriteconfig6 --file "$CONFIG/kwinrc" --group Plugins --key blurEnabled true
@@ -262,6 +294,7 @@ fi
 if (( SYNC_COLORS )); then
   python3 "$ROOT/scripts/sync-service.py" enable
 fi
+SNAPSHOT_READY=0
 echo "Rounded Plasma theme installed."
 if (( BUILD_EFFECT )); then
   echo "Bundled window effect installed. Log out and back in to load it."
