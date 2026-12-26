@@ -3,6 +3,7 @@
 
 Run separately for image, text, actions, critical, and job. Requires PySide6,
 Plasma QML modules and an OpenGL-capable offscreen platform.
+Use --click-close with the rounded theme active to test close-button input.
 """
 import ctypes
 import json
@@ -11,16 +12,18 @@ from pathlib import Path
 import sys
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-os.environ.setdefault("QT_QUICK_BACKEND", "opengl")
-from PySide6.QtCore import QObject, QTimer, QUrl, Slot, QCoreApplication, QEvent
+click_close = "--click-close" in sys.argv[2:]
+os.environ.setdefault("QT_QUICK_BACKEND", "software" if click_close else "opengl")
+from PySide6.QtCore import QObject, QTimer, QUrl, Slot, QCoreApplication, QEvent, QPointF, Qt
 from PySide6.QtWidgets import QApplication
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickWindow
+from PySide6.QtTest import QTest
 from shiboken6 import getCppPointer, wrapInstance
 
 app = QApplication([])
 plugin = ctypes.CDLL(str(Path(sys.argv[1]).resolve()))
-variant = sys.argv[2] if len(sys.argv) > 2 else "image"
+variant = next((arg for arg in sys.argv[2:] if arg != "--click-close"), "image")
 fixture = (Path(__file__).resolve().parents[1] / "screenshots/window-dark.png").as_uri()
 extra = {
     "image": f"urls: [{json.dumps(fixture)}]",
@@ -50,6 +53,7 @@ import QtQuick
 import org.kde.notificationmanager as NotificationManager
 import plasma.applet.org.kde.plasma.notifications
 NotificationPopup {
+    id: popup
     popupWidth: 324
     modelTimeout: 60000
     showPopupTimeout: true
@@ -61,16 +65,39 @@ NotificationPopup {
         body: "Corner clipping and aligned progress bar"
         configurable: true
         EXTRA
+        CLICK_TEST
     }
 }
-'''.replace("EXTRA", extra)).encode(), QUrl("file:///tmp/RoundedPopupTest.qml"))
+'''.replace("EXTRA", extra).replace("CLICK_TEST", "hasDefaultAction: true; onCloseClicked: popup.hide()" if click_close else "")).encode(),
+                QUrl("file:///tmp/RoundedPopupTest.qml"))
 if not engine.rootObjects():
     sys.exit("Could not load the notification popup")
+
+
+def items(item):
+    yield item
+    for child in item.childItems():
+        yield from items(child)
 
 
 def check():
     try:
         window = wrapInstance(getCppPointer(engine.rootObjects()[0])[0], QQuickWindow)
+        expected_frame = os.environ.get("ROUNDED_EXPECT_FRAME")
+        if expected_frame:
+            assert window.property("frameImagePath") == expected_frame, window.property("frameImagePath")
+        if click_close:
+            assert window.property("frameImagePath") == "dialogs/rounded-notification", "Activate the rounded theme first"
+            button = next(item for item in items(window.contentItem()) if item.property("text") == "Close" and item.isVisible())
+            for offset in (button.width() / 2, 2, button.width() - 2):
+                point = button.mapToScene(QPointF(offset, button.height() / 2)).toPoint()
+                QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, point)
+                assert not window.isVisible(), (variant, "Close did not hide popup", point)
+                window.show()
+                QCoreApplication.processEvents()
+            print(f"{variant}: close button dismissed the popup across its width")
+            app.exit(0)
+            return
         image = window.grabWindow()
         assert not image.isNull()
         live_theme = os.environ.pop("ROUNDED_LIVE_REFRESH_THEME", None)
@@ -85,9 +112,6 @@ def check():
             os.environ["ROUNDED_EXPECT_SQUARE"] = "1"
             QTimer.singleShot(600, check)
             return
-        expected_frame = os.environ.get("ROUNDED_EXPECT_FRAME")
-        if expected_frame:
-            assert window.property("frameImagePath") == expected_frame, window.property("frameImagePath")
         if os.environ.get("ROUNDED_NOTIFICATION_SCREENSHOT"):
             image.save(os.environ["ROUNDED_NOTIFICATION_SCREENSHOT"])
         for x, y in [(0, 0), (image.width()-1, 0), (0, image.height()-1),

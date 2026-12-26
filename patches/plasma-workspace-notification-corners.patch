@@ -237,3 +237,19 @@
                          }
                      }
                  }
+--- a/applets/notifications/delegates/DelegatePopup.qml
++++ b/applets/notifications/delegates/DelegatePopup.qml
+@@ -39,9 +39,9 @@
+         Layout.fillWidth: true
+         Layout.columnSpan: delegateRoot.__firstColumn + 2
+         bottomPadding: 0
+-        // We want the close button borders to touch popup borders
+-        leftPadding: Layout.mirrored ? -delegateRoot.modelInterface.popupLeftPadding : 0
+-        rightPadding: Layout.mirrored ? 0 : -delegateRoot.modelInterface.popupRightPadding
+-
++        // Keep the header buttons inside the popup's input bounds.
++        leftPadding: 0
++        rightPadding: 0
++
+         // HACK PlasmoidHeading is a QQC2 Control which accepts left mouse button by default,
+         // which breaks the popup default action mouse handler, cf. QTBUG-89785
