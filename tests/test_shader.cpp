@@ -67,7 +67,11 @@ int main(int argc, char **argv) try
     glAttachShader(program, compile(GL_FRAGMENT_SHADER,
         "precision highp float;\n" + source(std::filesystem::path(argv[1]) / "shapecorners.glsl") +
         "\nuniform vec4 testTex; uniform vec4 testShadow; uniform vec2 testPoint;\n"
-        "void main(){gl_FragColor=shapeCorner(testPoint,testTex,vec2(0.0),0.0,testShadow);}"));
+        "uniform bool computeShadow;\n"
+        "void main(){\n"
+        "    vec4 shadow = computeShadow ? getShadow(testPoint, radius, testTex) : testShadow;\n"
+        "    gl_FragColor = shapeCorner(testPoint,testTex,vec2(0.0),0.0,shadow);\n"
+        "}"));
     glLinkProgram(program);
     GLint linked;
     glGetProgramiv(program, GL_LINK_STATUS, &linked);
@@ -110,11 +114,22 @@ int main(int argc, char **argv) try
     glUniform4f(uniform("outerOutlineColor2"), 1, 0, 0, .5F);
     glUniform4f(uniform("testShadow"), .05F, .05F, .05F, .1F);
     checkPixel(.525F, .025F, .025F, .55F);
+
+    // A disabled shadow must fade RGB and alpha together, even when KWin
+    // reserved space around the window in its offscreen texture.
+    glUniform1f(uniform("outerOutlineThickness"), 0);
+    glUniform1f(uniform("radius"), 24);
+    glUniform1i(uniform("computeShadow"), 1);
+    glUniform4f(uniform("testTex"), .4F, .2F, .1F, 1);
+    glUniform2f(uniform("testPoint"), -.25F, 0);
+    checkPixel(.1F, .05F, .025F, .25F);
+    glUniform2f(uniform("testPoint"), -1, 0);
+    checkPixel(0, 0, 0, 0);
     eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
     eglDestroyContext(display, context);
     eglDestroySurface(display, surface);
     eglTerminate(display);
-    std::cout << "Rendered primary, secondary and outer outline alpha tests passed\n";
+    std::cout << "Rendered outline alpha and shadow-free edge tests passed\n";
 } catch (const std::exception &error) {
     std::cerr << error.what() << '\n';
     return 1;
