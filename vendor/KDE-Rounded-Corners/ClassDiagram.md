@@ -87,8 +87,6 @@ classDiagram
         
         class WindowConfig {
             cornerRadius: float
-            shadowSize: float
-            shadowColor: FloatColor
             outline: OutlineConfig
             secondOutline: OutlineConfig
             outerOutline: OutlineConfig
@@ -155,8 +153,6 @@ classDiagram
         
         class Config {
             Size: UInt
-            ShadowSize: UInt
-            ShadowColor: Color
             AnimationDuration: UInt
             OutlineThickness: Double
             OutlineColor: Color

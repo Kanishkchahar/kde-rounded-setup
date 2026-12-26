@@ -11,7 +11,7 @@
             }
         ],
         "Category": "Appearance",
-        "Description": "Rounded windows and Plasma popup appearance, with profiles, shadows and outlines.",
+        "Description": "Rounded windows and Plasma popup appearance, with profiles and outlines.",
         "EnabledByDefault": true,
         "License": "GPL",
         "Name": "Rounded Setup",

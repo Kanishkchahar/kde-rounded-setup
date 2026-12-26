@@ -160,24 +160,6 @@ namespace ShapeCorners
         int m_shader_squircleBlend = 0;
 
         /**
-         * \brief Reference to `uniform bool usesNativeShadows;`
-         *        Whether the window has custom shadows.
-         */
-        int m_shader_usesNativeShadows = 0;
-
-        /**
-         * \brief Reference to `uniform vec4 shadowColor;`
-         *        Containing the RGBA of the shadow color specified in settings.
-         */
-        int m_shader_shadowColor = 0;
-
-        /**
-         * \brief Reference to `uniform float shadowSize;`
-         *        Containing the shadow size specified in settings.
-         */
-        int m_shader_shadowSize = 0;
-
-        /**
          * \brief Reference to `uniform vec4 outlineColor1;` and `uniform vec4 outlineColor2;`
          *        Containing the RGBA of the outline's two gradient stops specified in settings.
          *        The two stops are equal when the outline is a solid color.

@@ -97,32 +97,6 @@ EasyControls::EasyControls(Ui::Form &ui, QObject *parent) : QObject(parent)
         blocked(square,ui.kcfg_DisableRoundTile->isChecked() && ui.kcfg_DisableRoundMaximize->isChecked() && ui.kcfg_DisableRoundFullScreen->isChecked());
     });
 
-    auto shadows=page(ui,ui.shadowsTab,i18n("Shadows"),i18n("Shadows help windows stand out from the background."));
-    auto *shadow=choice(shadows.body,i18n("Shadow style"),
-        {i18n("Use my desktop theme (recommended)"),i18n("No shadow"),i18n("Soft shadow"),i18n("Strong shadow"),i18n("Custom shadow")},u"easyShadowStyle"_s);
-    description(i18n("Start with your desktop theme. Choose Soft or Strong if you want a different look."),shadows.body);
-    connect(shadow,&QComboBox::activated,this,[&ui](int index) {
-        if(index==4) return;
-        ui.kcfg_UseNativeDecorationShadows->setChecked(index==0);
-        if(index==0) return;
-        ui.UseCustomShadows->setChecked(true);
-        ui.kcfg_ShadowSize->setValue(index==1?0:index==2?35:75);
-        ui.kcfg_InactiveShadowSize->setValue(index==1?0:index==2?25:50);
-        if(index>1) {
-            ui.kcfg_ActiveShadowUseCustom->setChecked(true); ui.kcfg_InactiveShadowUseCustom->setChecked(true);
-            ui.kcfg_ShadowColor->setColor(Qt::black); ui.kcfg_InactiveShadowColor->setColor(Qt::black);
-            ui.kcfg_ActiveShadowAlpha->setValue(110); ui.kcfg_InactiveShadowAlpha->setValue(70);
-        }
-    });
-    readers.push_back([&ui,shadow] {
-        int index=4;
-        if(ui.kcfg_UseNativeDecorationShadows->isChecked()) index=0;
-        else if(ui.kcfg_ShadowSize->value()==0 && ui.kcfg_InactiveShadowSize->value()==0) index=1;
-        else if(ui.kcfg_ShadowSize->value()==35 && ui.kcfg_InactiveShadowSize->value()==25) index=2;
-        else if(ui.kcfg_ShadowSize->value()==75 && ui.kcfg_InactiveShadowSize->value()==50) index=3;
-        blocked(shadow,index);
-    });
-
     auto borders=page(ui,ui.outlineTab,i18n("Borders"),i18n("Add a line around your windows to make their edges easier to see."));
     auto *border=choice(borders.body,i18n("Border style"),
         {i18n("No border"),i18n("Thin"),i18n("Medium"),i18n("Thick"),i18n("Custom border")},u"easyBorderStyle"_s);
@@ -213,7 +187,7 @@ EasyControls::EasyControls(Ui::Form &ui, QObject *parent) : QObject(parent)
         lightweight->setObjectName(u"easyLightweight"_s); speed.body->addWidget(lightweight);
         auto *oldLight=ui.tabWidget->findChild<QPushButton *>(u"lightweightWindows"_s);
         connect(lightweight,&QPushButton::clicked,oldLight,&QPushButton::click);
-        description(i18n("Keeps your corners. Uses theme shadows and turns off extra borders and focus animations."),speed.body);
+        description(i18n("Keeps your corners. Turns off extra borders and focus animations."),speed.body);
         auto *animation=choice(speed.body,i18n("Switching between windows"),
             {i18n("Instant"),i18n("Quick fade"),i18n("Gentle fade"),i18n("Custom timing")},u"easyFocusAnimation"_s);
         connect(animation,&QComboBox::activated,this,[&ui](int index) {
@@ -245,7 +219,7 @@ EasyControls::EasyControls(Ui::Form &ui, QObject *parent) : QObject(parent)
         else if(auto *v=qobject_cast<QComboBox *>(field)) connect(v,&QComboBox::currentIndexChanged,this,schedule);
     }
     // Selecting a custom value takes users directly to its detailed controls.
-    for (auto *box : {size,shape,shadow,border}) {
+    for (auto *box : {size,shape,border}) {
         auto *container=box->parentWidget();
         while(container && !container->objectName().startsWith(u"easy_"_s)) container=container->parentWidget();
         auto *advanced=container ? container->findChild<QToolButton *>() : nullptr;

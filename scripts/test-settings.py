@@ -58,7 +58,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert window.values()["accent"] == "system" and window.values()["radius"] == "large"
     assert window.values()["effect"] and window.values()["glass"] and window.values()["motion"]
     assert window.advanced == settings.LOOKS["Glass"]["advanced"]
-    assert window.advanced["nativeShadows"] and window.advanced["markTranslucent"]
+    assert "nativeShadows" not in window.advanced and window.advanced["markTranslucent"]
     QTimer.singleShot(100, lambda: app.activeModalWidget().accept())
     window.edit_advanced()
     assert window.advanced["includePopups"] is False

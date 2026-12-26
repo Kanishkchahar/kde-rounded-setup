@@ -6,7 +6,7 @@ The approved [concept](simple-settings-concept.png) is now implemented as the de
 
 ![App windows](settings-app-windows.png)
 
-Choose corners and shadow. **Theme** keeps the decoration's own shadow; **Off** and **Soft** use the bundled effect. App exceptions and tiled/full-screen rules stay intact. If detailed window rules also affect popups, the panel explains that they must be disabled before claiming a window-only change.
+Choose the corner style. KDE manages window shadows in **Window Decorations**. App exceptions and tiled/full-screen rules stay intact. If detailed window rules also affect popups, the panel explains how to edit them.
 
 ## Notifications
 

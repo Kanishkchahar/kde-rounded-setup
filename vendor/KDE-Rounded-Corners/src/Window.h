@@ -39,7 +39,7 @@ namespace ShapeCorners
      * @class Window
      * @brief Manages the state, appearance, and animation of a KWin window for ShapeCorners.
      *
-     * Stores and animates properties such as corner radius, shadow, and outline for a managed window.
+     * Stores and animates the corner radius and outlines for a managed window.
      * Handles inclusion/exclusion logic and provides utility methods for window state.
      */
     class Window final : public QObject

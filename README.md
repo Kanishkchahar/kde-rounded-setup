@@ -1,6 +1,6 @@
 <h1 align="center">KDE Rounded Setup</h1>
 
-<p align="center">Match the corners of Plasma 6 popups and application windows.<br>Choose a preset, then fine-tune the radius, shadows and outlines in Desktop Effects.</p>
+<p align="center">Match the corners of Plasma 6 popups and application windows.<br>Choose a preset, then fine-tune the radius and outlines in Desktop Effects.</p>
 
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
@@ -68,13 +68,11 @@ The bundled plugin opens on **App windows**. If you only see the original effect
 **Save as…** stores a named profile immediately, even before you apply it. **App rules** lets you make exceptions for individual window classes.
 
 <details>
-<summary>See the Shadows and Outlines controls</summary>
+<summary>See the outline controls</summary>
 
-| Shadows | Outlines |
-| :---: | :---: |
-| [![Active and inactive shadow controls in Breeze Dark](screenshots/shadows.png)](screenshots/shadows.png) | [![Primary outline thickness, transparency and palette controls in Breeze Light](screenshots/outlines.png)](screenshots/outlines.png) |
+[![Primary outline thickness, transparency and palette controls in Breeze Light](screenshots/outlines.png)](screenshots/outlines.png)
 
-Use **Shadows** to choose native decoration shadows or custom shadows. **Outlines** supports primary, secondary and outer layers with palette colors, opacity and gradients.
+**Outlines** supports primary, secondary and outer layers with palette colors, opacity and gradients.
 
 </details>
 
@@ -132,7 +130,7 @@ not delete the user-local plugin, shaders, or saved appearance settings.
 
 **Glass** starts at 16% transparency (84% opacity) where supported with blur disabled by default. Use `--blur` to enable it; the previous blur setting is saved for restoration. Blur requires compositor support. Solid and opaque variants stay opaque. **Extra Rounded** uses the same radius with a stronger squircle shape and solid popup backgrounds.
 
-The **system** accent follows KDE’s palette. Custom colors apply to supported Plasma highlight, hover and focus elements. Live shadows and curves depend on KWin.
+The **system** accent follows KDE’s palette. Custom colors apply to supported Plasma highlight, hover and focus elements.
 
 To extend rounding beyond regular windows, enable **Round menus, tooltips and notifications** in the bundled effect. This is off by default. KWin can only round surfaces it recognizes as separate windows.
 
@@ -141,7 +139,7 @@ To extend rounding beyond regular windows, enable **Round menus, tooltips and no
 ### Captured default setup
 
 `profiles/default.json` contains the captured window controls and appearance:
-24 px squircle corners, 16% Glass transparency, native shadows, no extra outlines
+24 px squircle corners, 16% Glass transparency, no extra outlines
 or focus transition, blur off, and 0.75× desktop animation duration. The installer
 loads its complete window settings; the shared Glass preset uses this same file.
 Existing saved profiles are retained. Run `./install.sh` to apply the defaults.
@@ -157,9 +155,8 @@ rounding with fewer extra effects, use:
 ```
 
 This applies 24 px popup and window corners through the normal installer. The
-default [lightweight profile](profiles/lightweight-effect.json) uses native
-shadows, zero custom shadow sizes, no outline layers, and no focus-transition
-animation. Both the default and lightweight profiles enable **Repaint behind
+default [lightweight profile](profiles/lightweight-effect.json) disables outline
+layers and focus-transition animation. Both the default and lightweight profiles enable **Repaint behind
 rounded corners** to prevent dark wedges around windows such as Brave. The
 default installation sets global animation duration to 0.75×. Use
 `--keep-motion` to keep your current desktop animation speed.
@@ -253,17 +250,18 @@ for `image`, `text`, `actions`, `critical`, and `job`.
 ### One settings panel
 
 Open **Desktop Effects → Rounded Setup → sliders**, or run `./settings.py`.
-The main panel has three tabs, each with two control rows:
+The main panel has three tabs.
 
 | Tab | Controls | Changes |
 | --- | --- | --- |
-| **App windows** | Corners; Shadow | Application window shape and shadows |
+| **App windows** | Corners | Application window shape |
 | **Notifications** | Corners; Background | Notification alerts only |
 | **Menus & popups** | Corners; Background | Volume, calendar, menus and tooltips |
 
-Choose **Square**, **Soft** or **Round** corners. For windows, keep **Theme** shadows,
-turn them **Off**, or choose **Soft**. For notification and popup backgrounds, choose
+Choose **Square**, **Soft** or **Round** corners. For notification and popup backgrounds, choose
 **Solid** or **Glass**. Glass uses 16% transparency and keeps your existing global blur setting.
+
+KDE manages application window shadows through **Window Decorations**. Plasma popup shadows follow the active **Plasma Style**. Saved looks from older versions still load with their corner, outline, and popup settings.
 
 The large preview shows only the selected category. **Before / After** compares saved
 settings and the draft. A sentence below the controls explains the change. Dots mark
@@ -287,8 +285,7 @@ through the applet without changing the desktop theme, global blur or animation 
 #### Preview before applying
 
 In **More settings → Detailed settings**, the shared preview responds to all native controls without changing your desktop.
-It illustrates focused/unfocused radii, squircle strength, native/custom shadows,
-shadow colors and opacity, all three outline layers, palette colors, gradients,
+It illustrates focused/unfocused radii, squircle strength, all three outline layers, palette colors, gradients,
 popup accent, transparency, and blur. Controls for unused layers remain collapsed.
 
 Open **More options** for focus, window type, app-rule and zoom controls.

@@ -3,7 +3,7 @@
  * @brief Declares the ShapeCorners::WindowConfig and ShapeCorners::OutlineConfig structs.
  *
  * These structs hold all configurable properties for a window's appearance in the ShapeCorners KWin effect,
- * including corner radius, shadow, and outline settings. OutlineConfig groups the per-outline properties
+ * including corner radius and outline settings. OutlineConfig groups the per-outline properties
  * (thickness and a two-stop linear gradient) so they can be reused for each of the three outlines.
  */
 
@@ -88,7 +88,7 @@ namespace ShapeCorners
      * @struct WindowConfig
      * @brief Stores configuration for a window's appearance and animation.
      *
-     * Holds values for corner radius, shadow size/color, and the three outlines.
+     * Holds values for corner radius and the three outlines.
      * Provides arithmetic operators and utility methods for animation and value clamping.
      */
     struct WindowConfig {
@@ -96,16 +96,6 @@ namespace ShapeCorners
          * @brief Current corner radius.
          */
         float cornerRadius{};
-
-        /**
-         * @brief Current shadow size.
-         */
-        float shadowSize{};
-
-        /**
-         * @brief Current shadow color.
-         */
-        FloatColor shadowColor;
 
         /**
          * @brief Current primary outline configuration.

@@ -6,8 +6,7 @@ const float squirclePower = 4.0;
 
 /*
  *  \brief Length of a vector under the corner metric: a plain circle, or a circle/superellipse
- *         blend when squircles are enabled. Shared by the window edge (shape_distance) and the
- *         shadow (getShadowByDistance) so both round their corners with the same shape.
+ *         blend when squircles are enabled.
  *  \param point: The XY point being shaded.
  *  \param center: The XY center of the corner roundness.
  *  \return The blended length.

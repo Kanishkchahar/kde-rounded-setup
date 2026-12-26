@@ -32,7 +32,7 @@ ShapeCorners::KCM::KCM(QObject *parent, const KPluginMetaData &args) : KCModule(
     ui->formLayout->setFormAlignment(Qt::AlignTop);
     auto *matchInactive = new QPushButton(i18n("Match unfocused corners to focused"), ui->roundnessTab);
     matchInactive->setObjectName(QStringLiteral("matchInactiveCorners"));
-    matchInactive->setToolTip(i18n("Copy the focused window radius without changing shadows or outlines."));
+    matchInactive->setToolTip(i18n("Copy the focused window radius without changing outlines."));
     if (windowLayout) windowLayout->insertWidget(0, matchInactive);
     connect(matchInactive, &QPushButton::clicked, this, [this] {
         ui->kcfg_InactiveCornerRadius->setValue(ui->kcfg_Size->value());
@@ -47,12 +47,6 @@ ShapeCorners::KCM::KCM(QObject *parent, const KPluginMetaData &args) : KCModule(
     ui->currentWindowList->setEditTriggers(QAbstractItemView::NoEditTriggers);
     ui->currentWindowList->setSelectionBehavior(QAbstractItemView::SelectRows);
 
-    auto *shadowHint = new QLabel(i18n("Native shadows follow your window decoration and use less custom rendering. Choose custom shadows to adjust their size and color."), ui->shadowsTab);
-    shadowHint->setWordWrap(true);
-    ui->verticalLayout_7->insertWidget(0, shadowHint);
-    ui->verticalLayout_7->setAlignment(Qt::AlignTop);
-    ui->activeShadowGroupBox->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
-    ui->inactiveShadowGroupBox->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
     ui->kcfg_MarkWindowsTranslucent->setText(i18n("Repaint behind rounded corners"));
     for (auto *group : {ui->primaryOutline, ui->secondaryOutline, ui->outerOutline}) {
         group->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
@@ -87,11 +81,11 @@ ShapeCorners::KCM::KCM(QObject *parent, const KPluginMetaData &args) : KCModule(
     navigation->setSpacing(4);
     navigation->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     const QStringList icons{QStringLiteral("preferences-desktop-theme"), QStringLiteral("preferences-system-windows"),
-                            QStringLiteral("view-preview"), QStringLiteral("draw-rectangle"),
+                            QStringLiteral("draw-rectangle"),
                             QStringLiteral("view-list-details"), QStringLiteral("speedometer"),
                             QStringLiteral("document-save")};
     const QStringList hints{i18n("Presets, popups and transparency"), i18n("Focused and unfocused window shape"),
-                            i18n("Native and custom shadows"), i18n("Border colors and layers"),
+                            i18n("Border colors and layers"),
                             i18n("Per-application exceptions"), i18n("Motion and rendering cost"),
                             i18n("Save, load and restore looks")};
     for (int i = 0; i < ui->tabWidget->count(); ++i) {
@@ -183,11 +177,6 @@ ShapeCorners::KCM::KCM(QObject *parent, const KPluginMetaData &args) : KCModule(
         radius->setMaximum(100);
         radius->setSuffix(i18n(" px"));
     }
-    for (auto *shadow : {ui->kcfg_ShadowSize, ui->kcfg_InactiveShadowSize}) {
-        shadow->setDecimals(0);
-        shadow->setMaximum(200);
-    }
-
     // Initialize color previews and window list
     update_colors();
     update_windows();
@@ -202,7 +191,6 @@ ShapeCorners::KCM::KCM(QObject *parent, const KPluginMetaData &args) : KCModule(
         ui->kcfg_ActiveOutlinePalette->setItemIcon(index, icon);
         ui->kcfg_ActiveSecondOutlinePalette->setItemIcon(index, icon);
         ui->kcfg_ActiveOuterOutlinePalette->setItemIcon(index, icon);
-        ui->kcfg_ActiveShadowPalette->setItemIcon(index, icon);
 
         color = palette().color(QPalette::Inactive, static_cast<QPalette::ColorRole>(index));
         pix.fill(color);
@@ -210,7 +198,6 @@ ShapeCorners::KCM::KCM(QObject *parent, const KPluginMetaData &args) : KCModule(
         ui->kcfg_InactiveOutlinePalette->setItemIcon(index, icon2);
         ui->kcfg_InactiveSecondOutlinePalette->setItemIcon(index, icon2);
         ui->kcfg_InactiveOuterOutlinePalette->setItemIcon(index, icon2);
-        ui->kcfg_InactiveShadowPalette->setItemIcon(index, icon2);
     }
 
     // Connect UI signals to slots for color and palette changes
@@ -240,25 +227,6 @@ ShapeCorners::KCM::KCM(QObject *parent, const KPluginMetaData &args) : KCModule(
     connect(ui->kcfg_InactiveOuterOutlineColor, &KColorButton::changed, this, &KCM::update_colors);
     connect(ui->kcfg_ActiveOuterOutlineUsePalette, &QRadioButton::toggled, this, &KCM::update_colors);
     connect(ui->kcfg_InactiveOuterOutlineUsePalette, &QRadioButton::toggled, this, &KCM::update_colors);
-
-    connect(ui->kcfg_ActiveShadowPalette, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
-            &KCM::update_colors);
-    connect(ui->kcfg_InactiveShadowPalette, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
-            &KCM::update_colors);
-    connect(ui->kcfg_ShadowColor, &KColorButton::changed, this, &KCM::update_colors);
-    connect(ui->kcfg_InactiveShadowColor, &KColorButton::changed, this, &KCM::update_colors);
-    connect(ui->kcfg_ActiveShadowUsePalette, &QRadioButton::toggled, this, &KCM::update_colors);
-    connect(ui->kcfg_InactiveShadowUsePalette, &QRadioButton::toggled, this, &KCM::update_colors);
-
-    // Enable/disable shadow controls based on native decoration shadow usage
-    connect(ui->kcfg_UseNativeDecorationShadows, &QRadioButton::toggled, [this] {
-        const auto &useCustomShadows = !ui->kcfg_UseNativeDecorationShadows->isChecked();
-        ui->UseCustomShadows->setChecked(useCustomShadows);
-        ui->activeShadowGroupBox->setEnabled(useCustomShadows);
-        ui->inactiveShadowGroupBox->setEnabled(useCustomShadows);
-        ui->activeShadowGroupBox->setVisible(useCustomShadows);
-        ui->inactiveShadowGroupBox->setVisible(useCustomShadows);
-    });
 
     // Enable/disable the squircleness control based on whether squircle corners are used
     connect(ui->kcfg_UseSquircleShape, &QCheckBox::toggled, [this](bool useSquircle) {
@@ -296,8 +264,6 @@ ShapeCorners::KCM::KCM(QObject *parent, const KPluginMetaData &args) : KCModule(
 
     // It was expected that the Apply button would get enabled automatically as the gradient sliders move, but it
     // doesn't. Maybe it is a bug on the KCM side. Need to check and delete these lines later.
-    connect(ui->kcfg_ActiveShadowAlpha, &KGradientSelector::sliderMoved, this, &KCM::markAsChanged);
-    connect(ui->kcfg_InactiveShadowAlpha, &KGradientSelector::sliderMoved, this, &KCM::markAsChanged);
     connect(ui->kcfg_ActiveOutlineAlpha, &KGradientSelector::sliderMoved, this, &KCM::markAsChanged);
     connect(ui->kcfg_InactiveOutlineAlpha, &KGradientSelector::sliderMoved, this, &KCM::markAsChanged);
     connect(ui->kcfg_ActiveSecondOutlineAlpha, &KGradientSelector::sliderMoved, this, &KCM::markAsChanged);
@@ -444,20 +410,6 @@ void ShapeCorners::KCM::update_colors()
     color   = checked ? palette().color(QPalette::Inactive, static_cast<QPalette::ColorRole>(index))
                       : ui->kcfg_InactiveOuterOutlineColor->color();
     ui->kcfg_InactiveOuterOutlineAlpha->setSecondColor(color);
-
-    // Update active shadow color preview
-    checked = ui->kcfg_ActiveShadowUsePalette->isChecked();
-    index   = ui->kcfg_ActiveShadowPalette->currentIndex();
-    color   = checked ? palette().color(QPalette::Active, static_cast<QPalette::ColorRole>(index))
-                      : ui->kcfg_ShadowColor->color();
-    ui->kcfg_ActiveShadowAlpha->setSecondColor(color);
-
-    // Update inactive shadow color preview
-    checked = ui->kcfg_InactiveShadowUsePalette->isChecked();
-    index   = ui->kcfg_InactiveShadowPalette->currentIndex();
-    color   = checked ? palette().color(QPalette::Inactive, static_cast<QPalette::ColorRole>(index))
-                      : ui->kcfg_InactiveShadowColor->color();
-    ui->kcfg_InactiveShadowAlpha->setSecondColor(color);
 }
 
 void ShapeCorners::KCM::update_windows() const
@@ -586,8 +538,6 @@ void ShapeCorners::KCM::load_ui() const
     ui->secondaryOutline->setChecked(ui->kcfg_SecondOutlineThickness->value() > 0 || ui->kcfg_InactiveSecondOutlineThickness->value() > 0);
     ui->outerOutline->setChecked(ui->kcfg_OuterOutlineThickness->value() > 0 || ui->kcfg_InactiveOuterOutlineThickness->value() > 0);
 
-    ui->activeShadowGroupBox->setVisible(!ui->kcfg_UseNativeDecorationShadows->isChecked());
-    ui->inactiveShadowGroupBox->setVisible(!ui->kcfg_UseNativeDecorationShadows->isChecked());
     for (auto *group : {ui->primaryOutline, ui->secondaryOutline, ui->outerOutline})
         for (auto *child : group->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly))
             child->setVisible(group->isChecked());

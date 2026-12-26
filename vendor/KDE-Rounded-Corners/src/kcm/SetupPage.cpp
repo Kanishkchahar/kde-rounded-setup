@@ -252,14 +252,13 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
         behavior->addWidget(box);
     auto *lightweight = new QPushButton(i18n("Use lightweight window rendering"), this);
     lightweight->setObjectName(u"lightweightWindows"_s);
-    lightweight->setToolTip(i18n("Keep your corners and popup appearance; use native shadows, disable extra outlines and focus animations."));
+    lightweight->setToolTip(i18n("Keep your corners and popup appearance; disable extra outlines and focus animations."));
     behavior->addWidget(lightweight);
     connect(lightweight, &QPushButton::clicked, this, [this] {
         auto values = popupValues();
         auto windows = windowValues();
         const auto light = readJson(u"looks.py"_s).value(u"Glass"_s).toObject().value(u"advanced"_s).toObject();
-        for (const auto &key : {u"nativeShadows"_s, u"markTranslucent"_s, u"shadow"_s,
-                               u"inactiveShadow"_s, u"outline"_s, u"inactiveOutline"_s,
+        for (const auto &key : {u"markTranslucent"_s, u"outline"_s, u"inactiveOutline"_s,
                                u"activeSecondWidth"_s, u"inactiveSecondWidth"_s,
                                u"activeOuterWidth"_s, u"inactiveOuterWidth"_s, u"duration"_s})
             windows[key] = light.value(key);
@@ -642,7 +641,7 @@ void SetupPage::watchControls()
                 before->setChecked(false);
                 const auto name = field->objectName();
                 if (name.contains(u"Inactive"_s)) previewState->setCurrentIndex(1);
-                else if (name.contains(u"Active"_s) || name.contains(u"Shadow"_s) || name.contains(u"Outline"_s) || name == u"kcfg_Size"_s)
+                else if (name.contains(u"Active"_s) || name.contains(u"Outline"_s) || name == u"kcfg_Size"_s)
                     previewState->setCurrentIndex(0);
                 if (name.contains(u"FullScreen"_s)) windowState->setCurrentIndex(3);
                 else if (name.contains(u"Maximize"_s)) windowState->setCurrentIndex(2);

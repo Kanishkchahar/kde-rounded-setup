@@ -338,9 +338,6 @@ class Settings(QMainWindow):
             ("duration", "Window transition (ms)", 2000),
             ("outline", "Active outline (px)", 20),
             ("inactiveOutline", "Inactive outline (px)", 20),
-            ("nativeShadows", "Use native decoration shadows", None),
-            ("shadow", "Active shadow size", 200),
-            ("inactiveShadow", "Inactive shadow size", 200),
             ("skipTiled", "Skip tiled windows", None),
             ("skipMaximized", "Skip maximized windows", None),
             ("skipFullscreen", "Skip fullscreen windows", None)]

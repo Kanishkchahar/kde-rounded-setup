@@ -8,6 +8,8 @@ import shutil
 import subprocess
 import sys
 
+from looks import without_legacy_shadows
+
 config = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
 state = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "kde-rounded-setup/settings.json"
 # UI names, KConfig keys, and upstream defaults.
@@ -19,9 +21,6 @@ FIELDS = {
     "duration": ("AnimationDuration", 250),
     "outline": ("OutlineThickness", 1.0),
     "inactiveOutline": ("InactiveOutlineThickness", 1.0),
-    "nativeShadows": ("UseNativeDecorationShadows", True),
-    "shadow": ("ShadowSize", 60),
-    "inactiveShadow": ("InactiveShadowSize", 40),
     "skipTiled": ("DisableRoundTile", True),
     "skipMaximized": ("DisableRoundMaximize", True),
     "skipFullscreen": ("DisableRoundFullScreen", True),
@@ -55,15 +54,6 @@ for layer, prefix in [("Primary", ""), ("Second", "Second"), ("Outer", "Outer")]
             label + " palette color", "bool", False)
         add(name + "Role", ("Inactive" if inactive else "Active") + prefix + "OutlinePalette",
             label + " palette role", "role", 12, 20)
-
-for side, inactive in [("Active", False), ("Inactive", True)]:
-    prefix = "Inactive" if inactive else ""
-    mode = side.lower() + "Shadow"
-    add(mode + "Color", prefix + "ShadowColor", side + " shadow color", "color", "0,0,0")
-    add(mode + "Alpha", side + "ShadowAlpha", side + " shadow opacity", "int", 64 if inactive else 128, 255)
-    add(mode + "Custom", side + "ShadowUseCustom", side + " shadow custom color", "bool", False)
-    add(mode + "Palette", side + "ShadowUsePalette", side + " shadow palette color", "bool", False)
-    add(mode + "Role", side + "ShadowPalette", side + " shadow palette role", "role", 11, 20)
 
 for name, key, label, default in [
     ("markTranslucent", "MarkWindowsTranslucent", "Repaint behind rounded corners", True),
@@ -124,7 +114,10 @@ elif sys.argv[1] in ("read", "defaults"):
         print(json.dumps(values))
 elif sys.argv[1] in ("apply", "validate", "keys"):
     values = json.loads(sys.argv[2])
-    if not isinstance(values, dict) or not values or values.keys() - FIELDS.keys():
+    if not isinstance(values, dict) or not values:
+        sys.exit("Expected supported window settings")
+    values = without_legacy_shadows(values)
+    if values.keys() - FIELDS.keys():
         sys.exit("Expected supported window settings")
     changes = []
     for name, (key, default) in FIELDS.items():
@@ -152,7 +145,7 @@ elif sys.argv[1] in ("apply", "validate", "keys"):
             value = str(value).lower()
         else:
             limits = {"activeRadius": 100, "inactiveRadius": 100, "squircleness": 1, "duration": 2000,
-                      "outline": 20, "inactiveOutline": 20, "shadow": 200, "inactiveShadow": 200}
+                      "outline": 20, "inactiveOutline": 20}
             if not isinstance(value, (float, int)) or not 0 <= value <= limits[name]:
                 sys.exit("Invalid value: " + name)
         changes.append((key, value))
@@ -160,6 +153,8 @@ elif sys.argv[1] in ("apply", "validate", "keys"):
         sys.exit(0)
     if sys.argv[1] == "keys":
         print(json.dumps([key for key, _ in changes]))
+        sys.exit(0)
+    if not changes:
         sys.exit(0)
     # Extend the original restore record before changing additional keys.
     if state.exists():

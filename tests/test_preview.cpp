@@ -29,9 +29,6 @@ int main(int argc, char **argv)
     if (base==image(changed,popup)) return 2;
     changed=windows; changed[u"squircle"_s]=false;
     if (base==image(changed,popup)) return 3;
-    changed=windows; changed[u"nativeShadows"_s]=false; changed[u"shadow"_s]=100;
-    changed[u"activeShadowAlpha"_s]=255; changed[u"activeShadowColor"_s]=u"#ff0000"_s;
-    if (base==image(changed,popup)) return 4;
     for (const auto &layer : {u"Primary"_s,u"Second"_s,u"Outer"_s}) {
         changed=windows;
         changed[layer==u"Primary"_s ? u"outline"_s : u"active"_s+layer+u"Width"_s]=5;
@@ -79,5 +76,5 @@ int main(int argc, char **argv)
     changed[u"outline"_s]=20; changed[u"activeSecondWidth"_s]=20; changed[u"activeOuterWidth"_s]=20;
     scene.setState(changed,popup,false,0,0,u"sample"_s,3);
     if (scene.grab().isNull()) return 18;
-    std::puts("Preview pixels: corners, squircle, shadows, three outline layers, gradients, blur, transparency, focus, window states, rules and motion passed.");
+    std::puts("Preview pixels: corners, squircle, three outline layers, gradients, blur, transparency, focus, window states, rules and motion passed.");
 }

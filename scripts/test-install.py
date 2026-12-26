@@ -187,6 +187,8 @@ END""")
     # either argument order, and records every changed field for restoration.
     lightweight = json.loads((ROOT / "profiles/lightweight-effect.json").read_text())
     requested = json.dumps(dict(activeRadius=29, inactiveRadius=27, shadow=90, markTranslucent=False))
+    shadow_key = ["--file", home / "CONFIG/kwinrc", "--group", "Round-Corners", "--key", "ShadowSize"]
+    run("kwriteconfig6", *shadow_key, "40")
     for args in (("--lightweight-effect", "--window-settings", requested),
                  ("--window-settings", requested, "--lightweight-effect")):
         run("./install.sh", *args)
@@ -194,6 +196,7 @@ END""")
         assert applied["markTranslucent"] is True
         assert all(applied[key] == value for key, value in lightweight.items())
         assert applied["activeRadius"] == 29 and applied["inactiveRadius"] == 27
+        assert "shadow" not in applied and run("kreadconfig6", *shadow_key) == "40"
     schema = json.loads(run(sys.executable, "scripts/effect-controls.py", "schema"))
     saved_lightweight = [row for row in json.loads((state / "settings.json").read_text())["values"]
                          if row[1] == "Round-Corners" and row[2] in {schema[k] for k in lightweight}]
@@ -278,6 +281,10 @@ END""")
     assert reapplied["popups"]["radius"] == "small"
     assert reapplied["notifications"]["radius"] == "large"
     run("./uninstall.sh")
+    profiles = state / "profiles.json"
+    profiles.write_text(json.dumps({"Old look": {"radius": "small", "accent": "system", "advanced": {
+        "activeRadius": 12, "shadow": 30, "nativeShadows": False, "inactiveShadowColor": "#000000"}}}))
+    assert load_file(profiles)["Old look"]["advanced"] == {"activeRadius": 12}
     for filename in ("profiles.json", "preset.json"):
         file = state / filename
         file.write_text("{")

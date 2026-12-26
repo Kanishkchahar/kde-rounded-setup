@@ -69,7 +69,7 @@ int main(int argc, char **argv) try
         "\nuniform vec4 testTex; uniform vec4 testShadow; uniform vec2 testPoint;\n"
         "uniform bool computeShadow;\n"
         "void main(){\n"
-        "    vec4 shadow = computeShadow ? getShadow(testPoint, radius, testTex) : testShadow;\n"
+        "    vec4 shadow = computeShadow ? getNativeShadow(testPoint, radius, testTex) : testShadow;\n"
         "    gl_FragColor = shapeCorner(testPoint,testTex,vec2(0.0),0.0,shadow);\n"
         "}"));
     glLinkProgram(program);
@@ -115,21 +115,35 @@ int main(int argc, char **argv) try
     glUniform4f(uniform("testShadow"), .05F, .05F, .05F, .1F);
     checkPixel(.525F, .025F, .025F, .55F);
 
-    // A disabled shadow must fade RGB and alpha together, even when KWin
-    // reserved space around the window in its offscreen texture.
+    // Windows with no decoration shadow must fade RGB and alpha together.
     glUniform1f(uniform("outerOutlineThickness"), 0);
     glUniform1f(uniform("radius"), 24);
     glUniform1i(uniform("computeShadow"), 1);
     glUniform4f(uniform("testTex"), .4F, .2F, .1F, 1);
+    glUniform2f(uniform("windowTopLeft"), 0, 0);
+    glUniform2f(uniform("windowExpandedSize"), 100, 100);
     glUniform2f(uniform("testPoint"), -.25F, 0);
     checkPixel(.1F, .05F, .025F, .25F);
     glUniform2f(uniform("testPoint"), -1, 0);
     checkPixel(0, 0, 0, 0);
+
+    // With a decoration buffer, the clipped corner reuses KWin's premultiplied pixels.
+    GLuint decorationTexture;
+    glGenTextures(1, &decorationTexture);
+    glBindTexture(GL_TEXTURE_2D, decorationTexture);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    const unsigned char decoration[] = {13, 10, 7, 51};
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, decoration);
+    glUniform2f(uniform("windowTopLeft"), 10, 10);
+    glUniform2f(uniform("windowExpandedSize"), 120, 120);
+    checkPixel(13 / 255.F, 10 / 255.F, 7 / 255.F, .2F);
+    glDeleteTextures(1, &decorationTexture);
     eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
     eglDestroyContext(display, context);
     eglDestroySurface(display, surface);
     eglTerminate(display);
-    std::cout << "Rendered outline alpha and shadow-free edge tests passed\n";
+    std::cout << "Rendered outline alpha, transparent corners and native decoration tests passed\n";
 } catch (const std::exception &error) {
     std::cerr << error.what() << '\n';
     return 1;

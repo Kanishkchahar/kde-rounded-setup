@@ -166,13 +166,6 @@ void Preview::paintEvent(QPaintEvent *)
     const bool enabled = eligible();
     const double radius = enabled && !skipRound() ? number(u"activeRadius"_s,u"inactiveRadius"_s)*zoom : 0;
     const double blend = windows.value(u"squircle"_s).toBool() ? windows.value(u"squircleness"_s).toDouble() : 0;
-    const bool native = windows.value(u"nativeShadows"_s).toBool();
-    const double spread = enabled && (radius > 0 || !skipOutline()) ? (native ? 10 : qMin(28.0, number(u"shadow"_s,u"inactiveShadow"_s)*zoom/5)) : 0;
-    QColor shadow = native ? QColor(0,0,0,80) : mix(color(u"Shadow"_s,false),color(u"Shadow"_s,true),focus);
-    for (int i = qCeil(spread); i > 0; --i) {
-        auto shade = shadow; shade.setAlphaF(shadow.alphaF()*0.06*(1-i/(spread+1)));
-        p.fillPath(previewCornerPath(card.adjusted(-i,-i/2.0,i,i),radius+i,blend),shade);
-    }
     const auto windowPath = previewCornerPath(card,radius,blend);
     p.fillPath(windowPath,palette().base());
     if (enabled && !skipOutline()) {

@@ -178,7 +178,7 @@ vec4 run(vec2 texcoord0, vec4 tex)
      * This means areas with negative numbers and areas beyond windowSize is considered part of the shadow. */
     vec2 coord0 = tex_to_pixel(texcoord0);
 
-    vec4 coord_shadowColor = getShadow(coord0, r, tex);
+    vec4 coord_shadowColor = getNativeShadow(coord0, r, tex);
 
     /*
         Split the window into these sections below. They will have a different center of circle for rounding.

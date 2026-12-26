@@ -109,7 +109,7 @@ int main(int argc, char **argv)
     auto *match = form->findChild<QPushButton *>(u"matchInactiveCorners"_s);
     auto *inactiveRadius = form->findChild<QDoubleSpinBox *>(u"kcfg_InactiveCornerRadius"_s);
     auto *previewState = form->findChild<QComboBox *>(u"previewWindowState"_s);
-    if (!navigation || navigation->count() != 7 || !search || !windows || !match || !previewState)
+    if (!navigation || navigation->count() != 6 || !search || !windows || !match || !previewState)
         return 25;
     navigation->setCurrentRow(1);
     if (tabs->currentIndex() != 1) return 26;
@@ -154,7 +154,6 @@ int main(int argc, char **argv)
     // Link both radii explicitly before using a simple preset.
     if(!form->findChild<QCheckBox *>(u"easySameCorners"_s)->isChecked()) form->findChild<QCheckBox *>(u"easySameCorners"_s)->click();
     if(!activate(u"easyCornerStyle"_s,2) || radius->value()!=18 || inactiveRadius->value()!=18) return 46;
-    if(!activate(u"easyShadowStyle"_s,1) || form->findChild<QDoubleSpinBox *>(u"kcfg_ShadowSize"_s)->value()!=0 || form->findChild<QAbstractButton *>(u"kcfg_UseNativeDecorationShadows"_s)->isChecked()) return 47;
     if(!activate(u"easyBorderStyle"_s,3) || form->findChild<QDoubleSpinBox *>(u"kcfg_OutlineThickness"_s)->value()!=4) return 48;
     if(!activate(u"easyBorderStyle"_s,0) || form->findChild<QDoubleSpinBox *>(u"kcfg_OutlineThickness"_s)->value()!=0) return 49;
     if(!activate(u"easyFocusAnimation"_s,2) || duration->value()!=300) return 50;
@@ -222,10 +221,12 @@ int main(int argc, char **argv)
     compare->setChecked(false);
     if (scene->property("effectiveRadius").toDouble() == savedRadius) return 38;
     const int revision = scene->property("revision").toInt();
-    form->findChild<QDoubleSpinBox *>(u"kcfg_ShadowSize"_s)->setValue(14);
+    auto *outline = form->findChild<QDoubleSpinBox *>(u"kcfg_OutlineThickness"_s);
+    const double previousOutline = outline->value();
+    outline->setValue(2);
     app.processEvents();
     if (scene->property("revision").toInt() == revision) return 39;
-    form->findChild<QDoubleSpinBox *>(u"kcfg_ShadowSize"_s)->setValue(0);
+    outline->setValue(previousOutline);
     app.processEvents();
     bool reviewed = false;
     QTimer::singleShot(0,[&] {

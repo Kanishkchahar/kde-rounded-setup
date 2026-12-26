@@ -80,9 +80,6 @@ ShapeCorners::Shader::Shader()
     m_shader_windowSize             = m_shader->uniformLocation("windowSize");
     m_shader_windowExpandedSize     = m_shader->uniformLocation("windowExpandedSize");
     m_shader_windowTopLeft          = m_shader->uniformLocation("windowTopLeft");
-    m_shader_usesNativeShadows      = m_shader->uniformLocation("usesNativeShadows");
-    m_shader_shadowColor            = m_shader->uniformLocation("shadowColor");
-    m_shader_shadowSize             = m_shader->uniformLocation("shadowSize");
     m_shader_radius                 = m_shader->uniformLocation("radius");
     m_shader_useSquircleShape       = m_shader->uniformLocation("useSquircleShape");
     m_shader_squircleBlend          = m_shader->uniformLocation("squircleBlend");
@@ -129,18 +126,10 @@ void ShapeCorners::Shader::Bind(const Window &window, const double scale) const
 #endif
     // Calculate the offset between expanded and frame geometry
     const auto frameOffset = QVector2D(frameGeometry.topLeft() - expandedGeometry.topLeft());
-    // Clamp the shadow size to the maximum allowed
-    const qreal max_shadow_size = frameOffset.length();
-    const auto  shadowSize      = std::min(window.currentConfig.shadowSize * scale, max_shadow_size);
-#if KWIN_EFFECT_API_VERSION < 237 || KWIN_PLUGIN_VERSION_NUM < QT_VERSION_CHECK(6, 8, 80)
-    // Push the shader to the rendering stack
-    KWin::ShaderManager::instance()->pushShader(m_shader.get());
-#endif
-    // Set all required uniforms
+
     m_shader->setUniform(m_shader_windowSize, toVector2D(frameGeometry.size()));
     m_shader->setUniform(m_shader_windowExpandedSize, toVector2D(expandedGeometry.size()));
     m_shader->setUniform(m_shader_windowTopLeft, frameOffset);
-    m_shader->setUniform(m_shader_usesNativeShadows, static_cast<int>(Config::useNativeDecorationShadows()));
     m_shader->setUniform(m_shader_useSquircleShape, static_cast<int>(Config::useSquircleShape()));
     m_shader->setUniform(m_shader_squircleBlend, static_cast<float>(Config::squircleness()));
     m_shader->setUniform(m_shader_front, 0);
@@ -149,8 +138,6 @@ void ShapeCorners::Shader::Bind(const Window &window, const double scale) const
                          static_cast<float>(window.currentConfig.secondOutline.size * scale));
     m_shader->setUniform(m_shader_outerOutlineThickness,
                          static_cast<float>(window.currentConfig.outerOutline.size * scale));
-    m_shader->setUniform(m_shader_shadowSize, static_cast<float>(shadowSize));
-    m_shader->setUniform(m_shader_shadowColor, window.currentConfig.shadowColor.toQColor());
 
     // Set shader uniforms based on disabled states
     if (window.hasRoundCorners()) {

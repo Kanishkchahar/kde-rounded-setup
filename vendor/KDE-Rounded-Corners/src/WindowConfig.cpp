@@ -146,10 +146,6 @@ ShapeCorners::WindowConfig ShapeCorners::WindowConfig::activeWindowConfig()
 
     WindowConfig config;
     config.cornerRadius = static_cast<float>(Config::size());
-    config.shadowSize   = static_cast<float>(Config::shadowSize());
-    config.shadowColor  = resolveColor(palette, group, Config::activeShadowUsePalette(), Config::activeShadowPalette(),
-                                       Config::shadowColor(), Config::activeShadowAlpha());
-
     config.outline.size = static_cast<float>(Config::outlineThickness());
     config.outline.color1 =
             resolveColor(palette, group, Config::activeOutlineUsePalette(), Config::activeOutlinePalette(),
@@ -180,11 +176,6 @@ ShapeCorners::WindowConfig ShapeCorners::WindowConfig::inactiveWindowConfig()
 
     WindowConfig config;
     config.cornerRadius = static_cast<float>(Config::inactiveCornerRadius());
-    config.shadowSize   = static_cast<float>(Config::inactiveShadowSize());
-    config.shadowColor =
-            resolveColor(palette, group, Config::inactiveShadowUsePalette(), Config::inactiveShadowPalette(),
-                         Config::inactiveShadowColor(), Config::inactiveShadowAlpha());
-
     config.outline.size = static_cast<float>(Config::inactiveOutlineThickness());
     config.outline.color1 =
             resolveColor(palette, group, Config::inactiveOutlineUsePalette(), Config::inactiveOutlinePalette(),
@@ -212,8 +203,6 @@ ShapeCorners::WindowConfig ShapeCorners::WindowConfig::inactiveWindowConfig()
 ShapeCorners::WindowConfig ShapeCorners::WindowConfig::operator+(const WindowConfig &other) const
 {
     return WindowConfig{.cornerRadius  = cornerRadius + other.cornerRadius,
-                        .shadowSize    = shadowSize + other.shadowSize,
-                        .shadowColor   = shadowColor + other.shadowColor,
                         .outline       = outline + other.outline,
                         .secondOutline = secondOutline + other.secondOutline,
                         .outerOutline  = outerOutline + other.outerOutline};
@@ -222,8 +211,6 @@ ShapeCorners::WindowConfig ShapeCorners::WindowConfig::operator+(const WindowCon
 ShapeCorners::WindowConfig ShapeCorners::WindowConfig::operator-(const WindowConfig &other) const
 {
     return WindowConfig{.cornerRadius  = cornerRadius - other.cornerRadius,
-                        .shadowSize    = shadowSize - other.shadowSize,
-                        .shadowColor   = shadowColor - other.shadowColor,
                         .outline       = outline - other.outline,
                         .secondOutline = secondOutline - other.secondOutline,
                         .outerOutline  = outerOutline - other.outerOutline};
@@ -232,8 +219,6 @@ ShapeCorners::WindowConfig ShapeCorners::WindowConfig::operator-(const WindowCon
 ShapeCorners::WindowConfig ShapeCorners::WindowConfig::operator*(const float scalar) const
 {
     return WindowConfig{.cornerRadius  = cornerRadius * scalar,
-                        .shadowSize    = shadowSize * scalar,
-                        .shadowColor   = shadowColor * scalar,
                         .outline       = outline * scalar,
                         .secondOutline = secondOutline * scalar,
                         .outerOutline  = outerOutline * scalar};
@@ -242,8 +227,6 @@ ShapeCorners::WindowConfig ShapeCorners::WindowConfig::operator*(const float sca
 ShapeCorners::WindowConfig ShapeCorners::WindowConfig::operator/(const float scalar) const
 {
     return WindowConfig{.cornerRadius  = cornerRadius / scalar,
-                        .shadowSize    = shadowSize / scalar,
-                        .shadowColor   = shadowColor / scalar,
                         .outline       = outline / scalar,
                         .secondOutline = secondOutline / scalar,
                         .outerOutline  = outerOutline / scalar};
@@ -251,14 +234,12 @@ ShapeCorners::WindowConfig ShapeCorners::WindowConfig::operator/(const float sca
 
 bool ShapeCorners::WindowConfig::operator!() const
 {
-    return cornerRadius <= 0 && shadowSize <= 0 && !shadowColor && !outline && !secondOutline && !outerOutline;
+    return cornerRadius <= 0 && !outline && !secondOutline && !outerOutline;
 }
 
 void ShapeCorners::WindowConfig::operator+=(const WindowConfig &other)
 {
     cornerRadius += other.cornerRadius;
-    shadowSize += other.shadowSize;
-    shadowColor += other.shadowColor;
     outline += other.outline;
     secondOutline += other.secondOutline;
     outerOutline += other.outerOutline;
@@ -267,8 +248,6 @@ void ShapeCorners::WindowConfig::operator+=(const WindowConfig &other)
 void ShapeCorners::WindowConfig::round()
 {
     cornerRadius = ::round_two_decimal(cornerRadius);
-    shadowSize   = ::round_two_decimal(shadowSize);
-    shadowColor.round();
     outline.round();
     secondOutline.round();
     outerOutline.round();
@@ -277,8 +256,6 @@ void ShapeCorners::WindowConfig::round()
 void ShapeCorners::WindowConfig::clamp(const WindowConfig &direction, const WindowConfig &destination)
 {
     cornerRadius = ::clamp(cornerRadius, direction.cornerRadius, destination.cornerRadius);
-    shadowSize   = ::clamp(shadowSize, direction.shadowSize, destination.shadowSize);
-    shadowColor.clamp();
     outline.clamp(direction.outline, destination.outline);
     secondOutline.clamp(direction.secondOutline, destination.secondOutline);
     outerOutline.clamp(direction.outerOutline, destination.outerOutline);

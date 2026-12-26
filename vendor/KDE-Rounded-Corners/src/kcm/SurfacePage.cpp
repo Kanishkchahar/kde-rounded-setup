@@ -194,8 +194,7 @@ public:
         p.translate(bounds.center());
         p.scale(scale, scale);
         p.translate(-canvasWidth / 2, -canvasHeight / 2);
-        auto card=[&](QRectF box,double radius,bool shadow,bool glass,bool drawRim=true,double blend=0) {
-            if(shadow) for(int i=12;i>0;--i) {p.setPen(Qt::NoPen);p.setBrush(QColor(0,0,0,3));p.drawPath(previewCornerPath(box.adjusted(-i,-i/2,i,i),radius+i,blend));}
+        auto card=[&](QRectF box,double radius,bool glass,bool drawRim=true,double blend=0) {
             QColor fill=palette().base().color();if(glass) fill.setAlphaF(1.0-value.value(u"transparency"_s).toInt(16)/100.0);
             p.setBrush(fill);
             if (drawRim)
@@ -211,10 +210,9 @@ public:
         const bool glass=value.value(u"glass"_s).toBool();
         if(category==0) {
             const QRectF box(38, 44, canvasWidth - 76, canvasHeight - 88);
-            const bool shadow=value.value(u"nativeShadows"_s).toBool() || value.value(u"shadow"_s).toDouble()>0;
             const double blend = value.value(u"squircle"_s).toBool()
                 ? value.value(u"squircleness"_s).toDouble() : 0;
-            card(box,r,shadow,false,false,blend);
+            card(box,r,false,false,blend);
             const double outline = qBound(0.0, value.value(u"outline"_s).toDouble(), 8.0);
             if (outline > 0) {
                 QColor rim(value.value(u"activePrimaryColor"_s).toString());
@@ -244,7 +242,7 @@ public:
                 text(QRectF(x-5,box.y()+117,85,24),names[i],9);
             }
         } else if(category==1) {
-            QRectF box(canvasWidth*0.13,canvasHeight/2.0-65,canvasWidth*0.74,130);card(box,r,true,glass);
+            QRectF box(canvasWidth*0.13,canvasHeight/2.0-65,canvasWidth*0.74,130);card(box,r,glass);
             p.setBrush(accent);p.setPen(Qt::NoPen);p.drawRoundedRect(QRectF(box.x()+18,box.y()+24,44,44),12,12);
             text(QRectF(box.x()+31,box.y()+27,25,38),u"↓"_s,22,true);
             text(QRectF(box.x()+78,box.y()+18,box.width()-110,32),i18n("Download complete"),12,true);
@@ -253,14 +251,14 @@ public:
             p.setPen(Qt::NoPen);p.setBrush(palette().mid());p.drawRoundedRect(QRectF(box.x()+78,box.y()+99,box.width()-103,5),2,2);
             p.setBrush(accent);p.drawRoundedRect(QRectF(box.x()+78,box.y()+99,(box.width()-103)*0.6,5),2,2);
         } else {
-            QRectF cal(canvasWidth*0.51,22,canvasWidth*0.34,canvasHeight-44);card(cal,r,true,glass);
+            QRectF cal(canvasWidth*0.51,22,canvasWidth*0.34,canvasHeight-44);card(cal,r,glass);
             text(QRectF(cal.x()+18,cal.y()+12,cal.width()-30,26),i18n("Calendar"),11,true);
             for(int row=0;row<4;++row) for(int col=0;col<7;++col) {
                 int day=row*7+col+1;QRectF cell(cal.x()+12+col*(cal.width()-24)/7,cal.y()+55+row*30,(cal.width()-24)/7,25);
                 if(day==16){p.setBrush(accent);p.setPen(Qt::NoPen);p.drawRoundedRect(cell,6,6);}
                 text(cell,QString::number(day),8);
             }
-            QRectF volume(canvasWidth*0.1,canvasHeight*0.42,canvasWidth*0.52,85);card(volume,r,true,glass);
+            QRectF volume(canvasWidth*0.1,canvasHeight*0.42,canvasWidth*0.52,85);card(volume,r,glass);
             text(QRectF(volume.x()+18,volume.y()+9,volume.width()-30,24),i18n("Volume"),10,true);
             p.setPen(QPen(palette().mid().color(),6,Qt::SolidLine,Qt::RoundCap));p.drawLine(QPointF(volume.x()+22,volume.y()+56),QPointF(volume.right()-22,volume.y()+56));
             p.setPen(QPen(accent,6,Qt::SolidLine,Qt::RoundCap));p.drawLine(QPointF(volume.x()+22,volume.y()+56),QPointF(volume.x()+volume.width()*0.65,volume.y()+56));
@@ -348,13 +346,13 @@ SurfacePage::SurfacePage(QWidget *parent):QWidget(parent)
     detail->setWordWrap(true);
     rows->addWidget(detail);
 
-    auto *finishLabel = new QLabel(controls);
+    auto *finishLabel = new QLabel(i18n("Background"), controls);
     finishLabel->setObjectName(u"surfaceFinishLabel"_s);
     finishLabel->setFont(bold);
     rows->addSpacing(6);
     rows->addWidget(finishLabel);
     auto *finishRow = new QHBoxLayout;
-    finish = segments(finishRow, {i18n("Theme"), i18n("Off"), i18n("Soft")}, u"surfaceFinish"_s, controls);
+    finish = segments(finishRow, {i18n("Solid"), i18n("Glass")}, u"surfaceFinish"_s, controls);
     rows->addLayout(finishRow);
     custom = new QLabel(controls);
     custom->setWordWrap(true);
@@ -461,12 +459,9 @@ void SurfacePage::reload(const QJsonObject &windows)
     draft=saved;select(comparison,1);refresh();
 }
 QString SurfacePage::cornerName(const QJsonObject &v) const {const int index=cornerIndex(v,selected==0);return index<0?i18n("Custom"):(selected==0?windowCorners:popupCorners).value(index);}
-QString SurfacePage::finishName(const QJsonObject &v) const {
-    if(selected!=0) return v.value(u"glass"_s).toBool()?i18n("Glass"):i18n("Solid");
-    if(v.value(u"nativeShadows"_s).toBool()) return i18n("Theme");
-    if(v.value(u"shadow"_s).toDouble()==0 && v.value(u"inactiveShadow"_s).toDouble()==0) return i18n("Off");
-    if(v.value(u"shadow"_s).toDouble()==35 && v.value(u"inactiveShadow"_s).toDouble()==25) return i18n("Soft");
-    return i18n("Custom");
+QString SurfacePage::finishName(const QJsonObject &v) const
+{
+    return v.value(u"glass"_s).toBool() ? i18n("Glass") : i18n("Solid");
 }
 void SurfacePage::setCorner(int index)
 {
@@ -482,17 +477,19 @@ void SurfacePage::setCorner(int index)
 }
 void SurfacePage::setFinish(int index)
 {
-    auto &v=draft[selected];
-    if(selected==0) {
-        v[u"nativeShadows"_s]=index==0;
-        if(index!=0){v[u"shadow"_s]=index==1?0:35;v[u"inactiveShadow"_s]=index==1?0:25;
-            for(auto side:{u"active"_s,u"inactive"_s}) {v[side+u"ShadowColor"_s]=u"#000000"_s;v[side+u"ShadowCustom"_s]=true;v[side+u"ShadowPalette"_s]=false;v[side+u"ShadowAlpha"_s]=index==1?0:side==u"active"_s?110:70;}}
-    } else {v[u"glass"_s]=index==1;if(index==1)v[u"transparency"_s]=16;}
+    if (selected == 0)
+        return;
+    auto &v = draft[selected];
+    v[u"glass"_s] = index == 1;
+    if (index == 1)
+        v[u"transparency"_s] = 16;
     error.clear();select(comparison,1);refresh();Q_EMIT edited();
 }
 void SurfacePage::defaults()
 {
-    setCorner(2);setFinish(selected==0?0:1);
+    setCorner(2);
+    if (selected != 0)
+        setFinish(1);
 }
 void SurfacePage::refresh()
 {
@@ -509,15 +506,17 @@ void SurfacePage::refresh()
     const QStringList popupDescriptions{i18n("Straight edges and square corners."), i18n("12 px circular corners."), i18n("24 px circular corners.")};
     detail->setText((selected == 0 ? windowDescriptions : popupDescriptions).value(corners->checkedId()));
     detail->setVisible(corners->checkedId() >= 0);
-    findChild<QLabel *>(u"surfaceFinishLabel"_s)->setText(selected==0?i18n("Shadow"):i18n("Background"));
-    const QStringList names=selected==0?QStringList{i18n("Theme"),i18n("Off"),i18n("Soft")}:QStringList{i18n("Solid"),i18n("Glass")};
-    for(int i=0;i<3;++i){finish->button(i)->setVisible(i<names.size());if(i<names.size())finish->button(i)->setText(names[i]);}
-    select(finish,names.indexOf(finishName(v)));
-    custom->setVisible(corners->checkedId()<0 || finish->checkedId()<0);
+    const bool backgrounds = selected != 0;
+    findChild<QLabel *>(u"surfaceFinishLabel"_s)->setVisible(backgrounds);
+    for (auto *button : finish->buttons())
+        button->setVisible(backgrounds);
+    select(finish, v.value(u"glass"_s).toBool() ? 1 : 0);
+    custom->setVisible(corners->checkedId() < 0);
     custom->setText(i18n("Your custom settings are kept. Choose a style above to replace that part."));
     QStringList lines;
     if(cornerName(v)!=cornerName(saved[selected]))lines<<i18n("Corners: %1 → %2",cornerName(saved[selected]),cornerName(v));
-    if(finishName(v)!=finishName(saved[selected]))lines<<i18n("%1: %2 → %3",selected==0?i18n("Shadow"):i18n("Background"),finishName(saved[selected]),finishName(v));
+    if (backgrounds && finishName(v) != finishName(saved[selected]))
+        lines << i18n("Background: %1 → %2", finishName(saved[selected]), finishName(v));
     if(dirty && lines.isEmpty())lines<<i18n("The selected style will replace your custom values.");
     QString message = lines.join(u"\n"_s);
     if(!error.isEmpty())message=error;

@@ -31,8 +31,7 @@ KCM.SimpleKCM {
         const values = {"activeRadius": activeRadius.value, "inactiveRadius": inactiveRadius.value, "squircle": squircle.checked,
             "squircleness": squircleAmount.value / 100, "duration": duration.value,
             "outline": outline.value / 100, "inactiveOutline": inactiveOutline.value / 100,
-            "nativeShadows": nativeShadows.checked, "shadow": shadow.value,
-            "inactiveShadow": inactiveShadow.value, "skipTiled": tiled.checked,
+            "skipTiled": tiled.checked,
             "skipMaximized": maximized.checked, "skipFullscreen": fullscreen.checked}
         for (let i = 0; i < extraFields.count; ++i) {
             const item = extraFields.itemAt(i)
@@ -49,9 +48,6 @@ KCM.SimpleKCM {
         if (v.duration !== undefined) duration.value = v.duration
         if (v.outline !== undefined) outline.value = Math.round(v.outline * 100)
         if (v.inactiveOutline !== undefined) inactiveOutline.value = Math.round(v.inactiveOutline * 100)
-        if (v.nativeShadows !== undefined) nativeShadows.checked = v.nativeShadows
-        if (v.shadow !== undefined) shadow.value = v.shadow
-        if (v.inactiveShadow !== undefined) inactiveShadow.value = v.inactiveShadow
         if (v.skipTiled !== undefined) tiled.checked = v.skipTiled
         if (v.skipMaximized !== undefined) maximized.checked = v.skipMaximized
         if (v.skipFullscreen !== undefined) fullscreen.checked = v.skipFullscreen
@@ -211,11 +207,6 @@ KCM.SimpleKCM {
                     textFromValue: function(v) { return (v / 100).toFixed(2) }
                     valueFromText: function(t) { return Math.round(Number(t) * 100) }
                 }
-                Controls.CheckBox { id: nativeShadows; text: i18n("Use native decoration shadows") }
-                Controls.Label { text: i18n("Active shadow size"); enabled: !nativeShadows.checked }
-                Controls.SpinBox { id: shadow; from: 0; to: 200; editable: true; enabled: !nativeShadows.checked }
-                Controls.Label { text: i18n("Inactive shadow size"); enabled: !nativeShadows.checked }
-                Controls.SpinBox { id: inactiveShadow; from: 0; to: 200; editable: true; enabled: !nativeShadows.checked }
                 Controls.CheckBox { id: tiled; text: i18n("Skip tiled windows") }
                 Controls.CheckBox { id: maximized; text: i18n("Skip maximized windows") }
                 Controls.CheckBox { id: fullscreen; text: i18n("Skip fullscreen windows") }

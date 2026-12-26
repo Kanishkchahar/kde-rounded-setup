@@ -9,32 +9,38 @@ ACCENTS = {"system": None, "lavender": "#c4a7e7", "blue": "#64a0eb", "neutral": 
 RADII = {"small": 12, "medium": 18, "large": 24, "square": 0}
 
 
-def look(size, accent, strength, duration, shadow, glass=False):
+def look(size, accent, strength, duration):
     radius = RADII[size]
     advanced = dict(activeRadius=radius, inactiveRadius=radius, duration=duration,
-                    squircle=True, squircleness=strength, nativeShadows=False,
-                    shadow=shadow, inactiveShadow=shadow-10, activeShadowAlpha=100,
-                    inactiveShadowAlpha=58, outline=1, inactiveOutline=1)
+                    squircle=True, squircleness=strength, outline=1, inactiveOutline=1)
     for side, alpha in (("active", 44), ("inactive", 25)):
         advanced.update({side+"PrimaryAlpha": alpha, side+"PrimaryPalette": True,
                          side+"PrimaryRole": 0, side+"PrimaryCustom": False,
                          side+"PrimaryGradient": False, side+"SecondWidth": 0,
-                         side+"OuterWidth": 0, side+"ShadowColor": "#000000",
-                         side+"ShadowCustom": True, side+"ShadowPalette": False})
-    return dict(radius=size, accent=accent, glass=glass, transparency=16, advanced=advanced)
+                         side+"OuterWidth": 0})
+    return dict(radius=size, accent=accent, glass=False, transparency=16, advanced=advanced)
 
 
+profiles = Path(__file__).resolve().parents[1] / "profiles"
+LIGHTWEIGHT = json.loads((profiles / "lightweight-effect.json").read_text())
 LOOKS = {
-    "Minimal": look("small", "neutral", 0.25, 180, 42),
-    "Glass": look("large", "system", 0.55, 200, 68, True),
-    "Soft": look("medium", "lavender", 0.65, 220, 60),
-    "Extra Rounded": look("large", "system", 0.8, 200, 62),
+    "Minimal": look("small", "neutral", 0.25, 180),
+    "Glass": json.loads((profiles / "default.json").read_text()),
+    "Soft": look("medium", "lavender", 0.65, 220),
+    "Extra Rounded": look("large", "system", 0.8, 200),
 }
 
 
-# Glass is the default appearance, with the same lighter window settings as the installer.
-LIGHTWEIGHT = json.loads((Path(__file__).resolve().parents[1] / "profiles/lightweight-effect.json").read_text())
-LOOKS["Glass"] = json.loads((Path(__file__).resolve().parents[1] / "profiles/default.json").read_text())
+LEGACY_SHADOW_KEYS = {"nativeShadows", "shadow", "inactiveShadow"} | {
+    side + "Shadow" + field
+    for side in ("active", "inactive")
+    for field in ("Color", "Alpha", "Custom", "Palette", "Role")
+}
+
+
+def without_legacy_shadows(values):
+    return {key: value for key, value in values.items() if key not in LEGACY_SHADOW_KEYS}
+
 
 def valid_preset(value):
     if not isinstance(value, dict) or value.get("radius") not in tuple(RADII):
@@ -59,6 +65,9 @@ def load_file(path):
                 valid = {key: value for key, value in data.items() if valid_preset(value)
                          and all(type(value.get(k, False)) is bool for k in ("motion", "effect", "sync", "glass"))
                          and isinstance(value.get("advanced", {}), dict)}
+                for value in valid.values():
+                    if "advanced" in value:
+                        value["advanced"] = without_legacy_shadows(value["advanced"])
                 if len(valid) == len(data):
                     return valid
                 data = valid
