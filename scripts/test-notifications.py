@@ -4,6 +4,7 @@
 Run separately for image, text, actions, critical, and job. Requires PySide6,
 Plasma QML modules and an OpenGL-capable offscreen platform.
 Use --click-close with the rounded theme active to test close-button input.
+Use --click-preview to verify that a thumbnail click opens only the image.
 """
 import ctypes
 import json
@@ -12,8 +13,10 @@ from pathlib import Path
 import sys
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-click_close = "--click-close" in sys.argv[2:]
-os.environ.setdefault("QT_QUICK_BACKEND", "software" if click_close else "opengl")
+options = sys.argv[2:]
+click_close = "--click-close" in options
+click_preview = "--click-preview" in options
+os.environ.setdefault("QT_QUICK_BACKEND", "software" if click_close or click_preview else "opengl")
 from PySide6.QtCore import QObject, QTimer, QUrl, Slot, QCoreApplication, QEvent, QPointF, Qt
 from PySide6.QtWidgets import QApplication
 from PySide6.QtQml import QQmlApplicationEngine
@@ -23,7 +26,9 @@ from shiboken6 import getCppPointer, wrapInstance
 
 app = QApplication([])
 plugin = ctypes.CDLL(str(Path(sys.argv[1]).resolve()))
-variant = next((arg for arg in sys.argv[2:] if arg != "--click-close"), "image")
+variant = next((arg for arg in options if not arg.startswith("--")), "image")
+if click_preview and variant != "image":
+    sys.exit("--click-preview requires the image variant")
 fixture = (Path(__file__).resolve().parents[1] / "screenshots/window-dark.png").as_uri()
 extra = {
     "image": f"urls: [{json.dumps(fixture)}]",
@@ -54,6 +59,8 @@ import org.kde.notificationmanager as NotificationManager
 import plasma.applet.org.kde.plasma.notifications
 NotificationPopup {
     id: popup
+    property int imageClicks: 0
+    property int defaultClicks: 0
     popupWidth: 324
     modelTimeout: 60000
     showPopupTimeout: true
@@ -64,11 +71,13 @@ NotificationPopup {
         summary: "Test notification"
         body: "Corner clipping and aligned progress bar"
         configurable: true
+        onOpenUrl: url => popup.imageClicks++
+        onDefaultActionInvoked: popup.defaultClicks++
         EXTRA
         CLICK_TEST
     }
 }
-'''.replace("EXTRA", extra).replace("CLICK_TEST", "hasDefaultAction: true; onCloseClicked: popup.hide()" if click_close else "")).encode(),
+'''.replace("EXTRA", extra).replace("CLICK_TEST", "hasDefaultAction: true; onCloseClicked: popup.hide()" if click_close or click_preview else "")).encode(),
                 QUrl("file:///tmp/RoundedPopupTest.qml"))
 if not engine.rootObjects():
     sys.exit("Could not load the notification popup")
@@ -80,12 +89,36 @@ def items(item):
         yield from items(child)
 
 
+def check_preview_clicks(window):
+    preview = next(item for item in items(window.contentItem()) if item.isVisible() and item.property("dragUrl"))
+    for count, fraction in enumerate((0.5, 0.025, 0.975), 1):
+        point = preview.mapToScene(QPointF(preview.width() * fraction, preview.height() * 0.6)).toPoint()
+        QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, point)
+        assert window.property("imageClicks") == count, ("Thumbnail did not open", point)
+        assert window.property("defaultClicks") == 0, ("Thumbnail also triggered the default action", point)
+
+    body = next(item for item in items(window.contentItem())
+                if item.isVisible() and "Corner clipping and aligned progress bar" in str(item.property("text")))
+    point = body.mapToScene(QPointF(body.width() * 0.3, body.height() / 2)).toPoint()
+    QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, point)
+    assert window.property("defaultClicks") == 1 and window.property("imageClicks") == 3
+
+    point = preview.mapToScene(QPointF(preview.width() / 2, preview.height() * 0.6)).toPoint()
+    QTest.mouseClick(window, Qt.MiddleButton, Qt.NoModifier, point)
+    assert not window.isVisible(), "Middle click did not dismiss the popup"
+    print("image: preview, body and middle-click actions passed")
+
+
 def check():
     try:
         window = wrapInstance(getCppPointer(engine.rootObjects()[0])[0], QQuickWindow)
         expected_frame = os.environ.get("ROUNDED_EXPECT_FRAME")
         if expected_frame:
             assert window.property("frameImagePath") == expected_frame, window.property("frameImagePath")
+        if click_preview:
+            check_preview_clicks(window)
+            app.exit(0)
+            return
         if click_close:
             assert window.property("frameImagePath") == "dialogs/rounded-notification", "Activate the rounded theme first"
             button = next(item for item in items(window.contentItem()) if item.property("text") == "Close" and item.isVisible())

@@ -1,0 +1,51 @@
+--- a/applets/notifications/NotificationPopup.qml
++++ b/applets/notifications/NotificationPopup.qml
+@@ -152,6 +152,14 @@
+
+                 TapHandler {
+                     id: tapHandler
++                    property bool pressedOnThumbnail: false
++
++                    onPressedChanged: {
++                        if (pressed) {
++                            pressedOnThumbnail = notificationItem.thumbnailContains(point.scenePosition);
++                        }
++                    }
++
+                     acceptedButtons: {
+                         let buttons = Qt.MiddleButton;
+                         if (notificationPopup.modelInterface.hasDefaultAction) {
+@@ -164,7 +172,7 @@
+                             if (notificationItem.modelInterface.closable) {
+                                 notificationItem.modelInterface.closeClicked();
+                             }
+-                        } else if (notificationPopup.modelInterface.hasDefaultAction) {
++                        } else if (notificationPopup.modelInterface.hasDefaultAction && !pressedOnThumbnail) {
+                             notificationItem.modelInterface.defaultActionInvoked();
+                         }
+                     }
+--- a/applets/notifications/delegates/DelegatePopup.qml
++++ b/applets/notifications/delegates/DelegatePopup.qml
+@@ -30,6 +30,12 @@
+     columns: 3
+
+     Accessible.role: Accessible.Notification
++
++    function thumbnailContains(scenePosition: point): bool {
++        const thumbnail = footerLoader.item as Components.ThumbnailStrip;
++        const preview = thumbnail?.previewInputArea;
++        return !!preview && preview.visible && preview.contains(preview.mapFromItem(null, scenePosition));
++    }
+
+     readonly property int __firstColumn: modelInterface.urgency === NotificationManager.Notifications.CriticalUrgency ? 1 : 0
+
+--- a/applets/notifications/components/ThumbnailStrip.qml
++++ b/applets/notifications/components/ThumbnailStrip.qml
+@@ -30,6 +30,7 @@
+
+     readonly property alias menuOpen: fileMenu.visible
+     readonly property alias dragging: dragArea.dragging
++    readonly property alias previewInputArea: dragArea
+
+     // Fix for BUG:462399
+     implicitHeight: Kirigami.Units.iconSizes.enormous
