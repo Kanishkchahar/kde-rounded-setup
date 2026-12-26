@@ -1,6 +1,8 @@
 set(effect_SRCS
     Effect.h
     Effect.cpp
+    BreezeConfig.h
+    BreezeConfig.cpp
     Shader.h
     Shader.cpp
     Window.h
@@ -63,4 +65,7 @@ add_subdirectory(shaders)
 if(ROUNDED_SETUP_ROOT AND ROUNDED_SETUP_TESTS)
     add_executable(test_transition "${ROUNDED_SETUP_ROOT}/tests/test_transition.cpp")
     target_include_directories(test_transition PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    add_executable(test_breeze_config "${ROUNDED_SETUP_ROOT}/tests/test_breeze_config.cpp" BreezeConfig.cpp)
+    target_include_directories(test_breeze_config PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(test_breeze_config PRIVATE KF${QT_MAJOR_VERSION}::ConfigCore)
 endif()

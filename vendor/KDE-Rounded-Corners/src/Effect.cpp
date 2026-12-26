@@ -18,6 +18,8 @@
  */
 
 #include "Effect.h"
+#include <KConfig>
+#include <KSharedConfig>
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDebug>
@@ -25,10 +27,10 @@
 #include <core/renderviewport.h>
 #include <effect/effecthandler.h>
 #include <effect/effectwindow.h>
-#include <kconfig_version.h>
 #include <opengl/glutils.h>
 #include <ranges>
 #include "Animation.h"
+#include "BreezeConfig.h"
 #include "Config.h"
 #include "Window.h"
 #include "WindowManager.h"
@@ -37,51 +39,20 @@
 #include "Utils.h"
 #endif
 
-void ShapeCorners::Effect::WriteBreezeConfig(bool set_disabled)
+void ShapeCorners::Effect::setBreezeDecorationSuppressed(bool suppress)
 {
-    // Ignore if the last change was less than 10 seconds ago.
-    // This is a workaround to prevent infinite loops in X11
-    const auto now  = std::chrono::system_clock::now();
-    const auto diff = std::chrono::duration_cast<std::chrono::seconds>(now - lastConfigReloadTime).count();
-    if (std::abs(diff) < 10) {
-        qWarning() << "ShapeCorners: Skipped writing Breeze config"
-                   << "because the last change was" << diff << "seconds ago.";
+    KConfig config(QStringLiteral("breezerc"), KConfig::SimpleConfig);
+    if (!updateBreezeConfig(config, suppress)) {
         return;
     }
+    KSharedConfig::openConfig(QStringLiteral("breezerc"), KConfig::NoGlobals)->reparseConfiguration();
 
-    const auto cfg      = KSharedConfig::openConfig(QStringLiteral("breezerc"), KConfig::NoGlobals);
-    auto       cfgGroup = cfg->group(QStringLiteral("Common"));
-
-    const static auto keyOutlineIntensity     = QStringLiteral("OutlineIntensity");
-    const static auto keyRoundedCorners       = QStringLiteral("RoundedCorners");
-    const static auto keyOutlineEnabled       = QStringLiteral("OutlineEnabled");
-    const static auto defaultOutlineIntensity = QStringLiteral("OutlineMedium");
-    const static auto defaultRoundedCorners   = QStringLiteral("true");
-    const static auto defaultOutlineEnabled   = QStringLiteral("true");
-    const auto        valueOutlineIntensity   = set_disabled ? QStringLiteral("OutlineOff") : defaultOutlineIntensity;
-    const auto        valueRoundedCorners     = set_disabled ? QStringLiteral("false") : defaultRoundedCorners;
-    const auto        valueOutlineEnabled     = set_disabled ? QStringLiteral("false") : defaultOutlineEnabled;
-    const auto        entryOutlineIntensity   = cfgGroup.readEntry(keyOutlineIntensity, defaultOutlineIntensity);
-    const auto        entryRoundedCorners     = cfgGroup.readEntry(keyRoundedCorners, defaultRoundedCorners);
-    const auto        entryOutlineEnabled     = cfgGroup.readEntry(keyOutlineEnabled, defaultOutlineIntensity);
-
-    if (entryOutlineIntensity == valueOutlineIntensity && entryRoundedCorners == valueRoundedCorners &&
-        entryOutlineEnabled == valueOutlineEnabled) {
-        qWarning() << "ShapeCorners: Skipped writing Breeze config"
-                   << "because it is already set.";
+    // Rate-limit reload messages to avoid X11 reconfigure loops. Always save the
+    // original preferences on unload, even when the effect was just enabled.
+    const auto now = std::chrono::steady_clock::now();
+    if (lastConfigReloadTime && now - *lastConfigReloadTime < std::chrono::seconds(10)) {
         return;
     }
-
-    qInfo() << "ShapeCorners: Writing Breeze config";
-    cfgGroup.writeEntry(keyOutlineIntensity, valueOutlineIntensity);
-    cfgGroup.writeEntry(keyRoundedCorners, valueRoundedCorners);
-    cfgGroup.writeEntry(keyOutlineEnabled, valueOutlineEnabled);
-#if KCONFIG_VERSION >= QT_VERSION_CHECK(6, 33, 0)
-    cfg->syncNow();
-#else
-    cfg->sync();
-#endif
-
     QDBusConnection::sessionBus().send(QDBusMessage::createSignal(
             QStringLiteral("/KWin"), QStringLiteral("org.kde.KWin"), QStringLiteral("reloadConfig")));
     lastConfigReloadTime = now;
@@ -95,7 +66,7 @@ ShapeCorners::Effect::Effect()
     // If the shader is valid, create the window manager and connect the windowAdded signal.
     if (m_shaderManager.IsValid()) {
         // Disable Breeze window outline when this effect loads:
-        WriteBreezeConfig(true);
+        setBreezeDecorationSuppressed(true);
         // Create the window manager with the inactive configuration.
         m_windowManager = std::make_unique<WindowManager>();
         // Connect the windowAdded signal to handle new windows.
@@ -114,7 +85,7 @@ ShapeCorners::Effect::~Effect()
     // If the shader manager is valid, then the effect has been active, so some cleanup is needed.
     if (m_shaderManager.IsValid()) {
         // Restore Breeze outline setting when effect is unloaded:
-        WriteBreezeConfig(false);
+        setBreezeDecorationSuppressed(false);
     }
 };
 

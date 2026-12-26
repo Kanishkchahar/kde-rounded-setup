@@ -21,6 +21,7 @@
 
 #include <QObject>
 #include <chrono>
+#include <optional>
 #include <effect/offscreeneffect.h>
 #include "Shader.h"
 
@@ -171,7 +172,7 @@ namespace ShapeCorners
 
     private:
         /// Timestamp of the last config reload.
-        std::chrono::system_clock::time_point lastConfigReloadTime = std::chrono::system_clock::time_point::min();
+        std::optional<std::chrono::steady_clock::time_point> lastConfigReloadTime;
         /// Manages the shader used for rounded corners.
         Shader m_shaderManager;
         /// Manages the windows affected by the effect.
@@ -179,6 +180,6 @@ namespace ShapeCorners
         /// Manages the animation state for window corner effects.
         std::unique_ptr<Animation> m_animation;
 
-        void WriteBreezeConfig(bool set_disabled);
+        void setBreezeDecorationSuppressed(bool suppress);
     };
 } // namespace ShapeCorners
