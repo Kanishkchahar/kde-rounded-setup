@@ -63,26 +63,27 @@ from xml.dom import minidom
 
 
 def add_rim(document, tile, name, scale):
-    """Inset the one-pixel rim so KSvg keeps the original tile bounds."""
-    inset = 1 / scale
+    """Draw a one-pixel rim inside the antialiased silhouette."""
+    outer = 1 / scale
+    inner = 2 / scale
     # Coordinates in the 64-unit dialog template, before border scaling.
     edges = {
-        "top": f"M16 0 H48 V{inset} H16 Z",
-        "bottom": f"M16 64 H48 V{64-inset} H16 Z",
-        "left": f"M0 16 V48 H{inset} V16 Z",
-        "right": f"M64 16 V48 H{64-inset} V16 Z",
+        "top": f"M16 {outer} H48 V{inner} H16 Z",
+        "bottom": f"M16 {64-outer} H48 V{64-inner} H16 Z",
+        "left": f"M{outer} 16 V48 H{inner} V16 Z",
+        "right": f"M{64-outer} 16 V48 H{64-inner} V16 Z",
     }
     if name in edges:
         curve = edges[name]
     else:
-        x = 16 if "left" in name else 48
-        y = 16 if "top" in name else 48
-        r = 16 - inset
-        end_x = inset if x == 16 else 64 - inset
-        start_y = inset if y == 16 else 64 - inset
+        left, top = "left" in name, "top" in name
+        x, y = (16 if left else 48), (16 if top else 48)
+        outer_x, inner_x = (outer, inner) if left else (64 - outer, 64 - inner)
+        outer_y, inner_y = (outer, inner) if top else (64 - outer, 64 - inner)
+        outer_radius, inner_radius = 16 - outer, 16 - inner
         sweep = int(x != y)
-        curve = (f"M{x} {2*y-32} A16 16 0 0 {sweep} {2*x-32} {y} "
-                 f"H{end_x} A{r} {r} 0 0 {1-sweep} {x} {start_y} Z")
+        curve = (f"M{x} {outer_y} A{outer_radius} {outer_radius} 0 0 {sweep} {outer_x} {y} "
+                 f"H{inner_x} A{inner_radius} {inner_radius} 0 0 {1-sweep} {x} {inner_y} Z")
     rim = document.createElement("path")
     rim.setAttribute("class", "ColorScheme-Text")
     rim.setAttribute("d", curve)
@@ -121,13 +122,10 @@ for path in frames:
         name = element.getAttribute("id")
         if is_dialog and translucent and element.getAttribute("class") == "ColorScheme-Background":
             element.setAttribute("style", f"fill:currentColor;opacity:{opacity}")
-        if name.startswith("hint-") and name.endswith("-margin"):
-            # Leave room for the focus ring around popup header buttons.
+        if is_dialog and name.startswith("hint-") and name.endswith("-margin"):
+            # Content padding stays fixed as the corner and mask tiles scale.
             axis = "height" if name in ("hint-top-margin", "hint-bottom-margin") else "width"
-            if is_dialog:
-                element.setAttribute(axis, str((3 if tooltip else 4) * factor))
-            elif name in ("hint-left-margin", "hint-right-margin"):
-                element.setAttribute("transform", "scale(2 1) " + element.getAttribute("transform"))
+            element.setAttribute(axis, "6" if tooltip else "8")
         for prefix in ("header-", "footer-", "mask-"):
             name = name.removeprefix(prefix)
         if name not in ("topleft", "topright", "bottomleft", "bottomright", "left", "right", "top", "bottom"):

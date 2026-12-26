@@ -34,9 +34,11 @@ def render_corners(path, radius, opacity, square=False):
                 images.append(image)
             visible, mask = images
             # Normalize all four corners to top-left orientation.
-            def pixel(image, x, y):
+            def color(image, x, y):
                 return image.pixelColor(size - 1 - x if "right" in corner else x,
-                                        size - 1 - y if "bottom" in corner else y).alpha()
+                                        size - 1 - y if "bottom" in corner else y)
+            def pixel(image, x, y):
+                return color(image, x, y).alpha()
             if square:
                 assert pixel(mask, 0, 0) == 255
                 assert abs(pixel(visible, 0, 0)-round(255*opacity)) <= 1
@@ -44,11 +46,16 @@ def render_corners(path, radius, opacity, square=False):
                 assert pixel(visible, 0, 0) == pixel(mask, 0, 0) == 0, (path, corner, scale)
             assert pixel(mask, size - 2, size - 2) == 255
             assert abs(pixel(visible, size - 2, size - 2) - round(255 * opacity)) <= 1
+            fill = color(visible, size - 2, size - 2).getRgb()[:3]
             for y in range(size):
                 for x in range(size):
-                    # A visible rim must never paint beyond the blur contour.
-                    assert not (pixel(mask, x, y) == 0 and pixel(visible, x, y) > 1), (
-                        path, corner, scale, x, y)
+                    coverage = pixel(mask, x, y)
+                    edge = color(visible, x, y)
+                    assert coverage != 0 or edge.alpha() <= 1, (path, corner, scale, x, y)
+                    if 0 < coverage <= 128:
+                        # Compare in premultiplied space to account for 8-bit rounding on the edge.
+                        difference = max(abs(a - b) for a, b in zip(edge.getRgb()[:3], fill))
+                        assert difference * edge.alphaF() <= 3, (path, corner, scale, x, y)
 
 
 root = Path(__file__).resolve().parents[1]
@@ -67,6 +74,9 @@ with tempfile.TemporaryDirectory() as tmp:
             for path in frames + tooltips:
                 svg = ET.fromstring(gzip.decompress(path.read_bytes()))
                 tiles = {item.get("id"): item for item in svg}
+                padding = "6" if path.stem == "tooltip" else "8"
+                for edge, axis in (("left", "width"), ("right", "width"), ("top", "height"), ("bottom", "height")):
+                    assert tiles[f"hint-{edge}-margin"].get(axis) == padding
                 tile_radius = radius * 2 / 3 if path.stem == "tooltip" else radius
                 opacity = 0.84 if finish == "glass" and path.relative_to(theme).parts[0] not in (
                     "solid", "opaque") else 1
