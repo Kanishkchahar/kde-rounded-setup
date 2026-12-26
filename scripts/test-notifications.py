@@ -5,6 +5,7 @@ Run separately for image, text, actions, critical, and job. Requires PySide6,
 Plasma QML modules and an OpenGL-capable offscreen platform.
 Use --click-close with the rounded theme active to test close-button input.
 Use --click-preview to verify that a thumbnail click opens only the image.
+Use --fade-in to check entrance opacity, including when KDE animations are off.
 """
 import ctypes
 import json
@@ -16,7 +17,9 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 options = sys.argv[2:]
 click_close = "--click-close" in options
 click_preview = "--click-preview" in options
-os.environ.setdefault("QT_QUICK_BACKEND", "software" if click_close or click_preview else "opengl")
+fade_in = "--fade-in" in options
+input_test = click_close or click_preview or fade_in
+os.environ.setdefault("QT_QUICK_BACKEND", "software" if input_test else "opengl")
 from PySide6.QtCore import QObject, QTimer, QUrl, Slot, QCoreApplication, QEvent, QPointF, Qt
 from PySide6.QtWidgets import QApplication
 from PySide6.QtQml import QQmlApplicationEngine
@@ -77,7 +80,7 @@ NotificationPopup {
         CLICK_TEST
     }
 }
-'''.replace("EXTRA", extra).replace("CLICK_TEST", "hasDefaultAction: true; onCloseClicked: popup.hide()" if click_close or click_preview else "")).encode(),
+'''.replace("EXTRA", extra).replace("CLICK_TEST", "hasDefaultAction: true; onCloseClicked: popup.hide()" if input_test else "")).encode(),
                 QUrl("file:///tmp/RoundedPopupTest.qml"))
 if not engine.rootObjects():
     sys.exit("Could not load the notification popup")
@@ -109,12 +112,52 @@ def check_preview_clicks(window):
     print("image: preview, body and middle-click actions passed")
 
 
+def check_fade_in(window):
+    content = window.contentItem()
+    samples = []
+
+    def sample_opacity():
+        samples.append(content.opacity())
+
+    content.opacityChanged.connect(sample_opacity)
+    window.hide()
+    window.show()
+    duration = window.property("fadeInDuration")
+    assert duration is not None, "The notification applet has no fade-in"
+    expected = os.environ.get("ROUNDED_EXPECT_FADE_MS")
+    if expected is not None:
+        assert duration == int(expected), ("Unexpected fade duration", duration, expected)
+    if duration <= 1:
+        assert content.opacity() == 1, "The popup faded in with KDE animations off"
+    else:
+        assert content.opacity() == 0, "A newly shown popup did not start transparent"
+        QTest.qWait(duration + 100)
+        assert content.opacity() == 1, "The fade did not finish at full opacity"
+        if duration >= 32:
+            assert any(0 < opacity < 1 for opacity in samples), "The popup skipped intermediate opacity"
+
+    # A reused window should fade again and still accept a close click immediately.
+    window.hide()
+    window.show()
+    assert content.opacity() == (0 if duration > 1 else 1)
+    button = next(item for item in items(content) if item.property("text") == "Close" and item.isVisible())
+    point = button.mapToScene(QPointF(button.width() / 2, button.height() / 2)).toPoint()
+    QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, point)
+    assert not window.isVisible(), "Close did not dismiss the popup during its fade"
+    assert content.opacity() == 1, "Hiding the popup did not reset its opacity"
+    print(f"{variant}: fade-in respects KDE's {duration} ms duration and close stays responsive")
+
+
 def check():
     try:
         window = wrapInstance(getCppPointer(engine.rootObjects()[0])[0], QQuickWindow)
         expected_frame = os.environ.get("ROUNDED_EXPECT_FRAME")
         if expected_frame:
             assert window.property("frameImagePath") == expected_frame, window.property("frameImagePath")
+        if fade_in:
+            check_fade_in(window)
+            app.exit(0)
+            return
         if click_preview:
             check_preview_clicks(window)
             app.exit(0)

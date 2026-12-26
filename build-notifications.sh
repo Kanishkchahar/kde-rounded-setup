@@ -18,6 +18,7 @@ patch --batch -d "$BUILD/source" -p1 < "$ROOT/patches/plasma-workspace-notificat
 patch --batch -d "$BUILD/source" -p1 < "$ROOT/patches/plasma-workspace-notification-timeout-offset.patch"
 patch --batch -d "$BUILD/source" -p1 < "$ROOT/patches/plasma-workspace-notification-separate-style.patch"
 patch --batch -d "$BUILD/source" -p1 < "$ROOT/patches/plasma-workspace-notification-preview-input.patch"
+patch --batch -d "$BUILD/source" -p1 < "$ROOT/patches/plasma-workspace-notification-fade-in.patch"
 cmake -S "$ROOT/notifications" -B "$BUILD/build" \
     -DPLASMA_WORKSPACE_SOURCE="$BUILD/source" -DBUILD_TESTING=OFF
 cmake --build "$BUILD/build" --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-3}"

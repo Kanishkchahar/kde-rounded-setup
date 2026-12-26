@@ -224,6 +224,8 @@ The optional notification patch clips every popup's content to the theme mask
 and anchors a one-pixel timeout line directly over the header divider.
 It covers text, image, action, critical and job notification layouts; critical
 notifications retain their existing urgency indicator and timeout behavior.
+Clicking an image preview opens the image, and clicking the notification body runs its default action when available.
+Popups fade in at KDE’s animation speed and can be dismissed immediately.
 
 Use an **unmodified Plasma workspace source tree matching your installed version**:
 
@@ -246,6 +248,7 @@ python3 scripts/user-notifications.py --remove
 Restart Plasma Shell again after removal. To check a built applet with PySide6
 and GPU access, run `scripts/test-notifications.py /path/to/applet.so VARIANT`
 for `image`, `text`, `actions`, `critical`, and `job`.
+Use `--click-preview` or `--fade-in` to check input and animation offscreen.
 
 ### One settings panel
 

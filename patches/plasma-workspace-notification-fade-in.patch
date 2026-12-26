@@ -1,0 +1,61 @@
+--- a/applets/notifications/NotificationPopup.qml
++++ b/applets/notifications/NotificationPopup.qml
+@@ -55,6 +55,29 @@
+     takeFocus: notificationItem.modelInterface.replying || focusListener.wantsFocus
+
+     visible: false
++    readonly property alias fadeInDuration: popupFadeIn.duration
++
++    onVisibleChanged: {
++        popupFadeIn.stop();
++        contentItem.opacity = 1;
++        if (visible) {
++            popupFadeIn.duration = entranceAnimationDuration();
++            if (popupFadeIn.duration > 1) {
++                contentItem.opacity = 0;
++                popupFadeIn.start();
++            }
++        }
++    }
++
++    // Fade the frame and its contents together while leaving pointer input active.
++    NumberAnimation {
++        id: popupFadeIn
++        target: notificationPopup.contentItem
++        property: "opacity"
++        from: 0
++        to: 1
++        easing.type: Easing.OutQuad
++    }
+
+     height: mainItem.implicitHeight + topPadding + bottomPadding
+     width: mainItem.implicitWidth + leftPadding + rightPadding
+--- a/applets/notifications/notificationwindow.cpp
++++ b/applets/notifications/notificationwindow.cpp
+@@ -25,6 +25,15 @@
+ }
+
+ QString NotificationWindow::frameImagePath() const { return roundedNotificationFrame(); }
++
++int NotificationWindow::entranceAnimationDuration() const
++{
++    const auto config = KSharedConfig::openConfig(QStringLiteral("kdeglobals"));
++    config->reparseConfiguration();
++    const double factor = config->group(QStringLiteral("KDE")).readEntry("AnimationDurationFactor", 1.0);
++    constexpr int normalDuration = 100;
++    return qRound(qBound(0.0, factor, 10.0) * normalDuration);
++}
+
+ NotificationWindow::NotificationWindow()
+     : PlasmaQuick::PlasmaWindow(roundedNotificationFrame())
+--- a/applets/notifications/notificationwindow.h
++++ b/applets/notifications/notificationwindow.h
+@@ -16,7 +16,8 @@
+     Q_PROPERTY(bool isCritical READ isCritical WRITE setIsCritical NOTIFY isCriticalChanged FINAL)
+ public:
+     QString frameImagePath() const;
++    Q_INVOKABLE int entranceAnimationDuration() const;
+     NotificationWindow();
+     ~NotificationWindow() override;
+
+     bool takeFocus() const;
