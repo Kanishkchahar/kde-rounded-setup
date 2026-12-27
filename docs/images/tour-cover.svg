@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="418" viewBox="0 0 1600 418" role="img" aria-labelledby="title desc">
+  <title id="title">Rounded Setup for KDE Plasma 6 on Wayland</title>
+  <desc id="desc">A peach window icon and nested lavender curves frame the play button for an 85-second desktop tour.</desc>
+  <defs>
+    <linearGradient id="night" x2="1" y2=".44">
+      <stop stop-color="#0e0d1b"/><stop offset=".58" stop-color="#1e1734"/><stop offset="1" stop-color="#3d264b"/>
+    </linearGradient>
+    <radialGradient id="bloom">
+      <stop stop-color="#ffac96" stop-opacity=".22"/><stop offset="1" stop-color="#ffac96" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="frame"><rect width="1600" height="418" rx="36"/></clipPath>
+  </defs>
+  <g clip-path="url(#frame)">
+    <rect width="1600" height="418" fill="url(#night)"/>
+    <circle cx="1300" cy="276" r="470" fill="url(#bloom)"/>
+    <g fill="none" stroke="#c5b1ff" stroke-opacity=".33" stroke-width="2">
+      <path d="M914 425V284A352 352 0 0 1 1266 -68H1610"/>
+      <path d="M952 425V288A320 320 0 0 1 1272 -32H1610"/>
+      <path d="M990 425V292A288 288 0 0 1 1278 4H1610"/>
+      <path d="M1028 425V296A256 256 0 0 1 1284 40H1610" stroke="#ffbba0" stroke-opacity="1" stroke-width="5"/>
+      <path d="M1066 425V300A224 224 0 0 1 1290 76H1610"/>
+      <path d="M1104 425V304A192 192 0 0 1 1296 112H1610"/>
+      <path d="M1142 425V308A160 160 0 0 1 1302 148H1610"/>
+      <path d="M1180 425V312A128 128 0 0 1 1308 184H1610"/>
+      <path d="M1218 425V316A96 96 0 0 1 1314 220H1610"/>
+      <path d="M1256 425V320A64 64 0 0 1 1320 256H1610"/>
+      <path d="M1294 425V324A32 32 0 0 1 1326 292H1610"/>
+    </g>
+    <circle cx="1103" cy="115" r="11" fill="#ffbba0"/>
+    <g transform="translate(88 67)" fill="none" stroke="#ffbba0" stroke-width="5">
+      <rect width="69" height="57" rx="15"/>
+      <path d="M1 19h67M13 10h.1m9 0h.1" stroke-linecap="round"/>
+    </g>
+    <text x="185" y="106" fill="#c5b1ff" font-family="DejaVu Sans Mono, monospace" font-size="26" font-weight="bold" letter-spacing="3">KDE PLASMA 6  /  WAYLAND</text>
+    <text x="78" y="255" fill="#fffbff" font-family="Inter, DejaVu Sans, sans-serif" font-size="110" font-weight="bold" letter-spacing="-5">Rounded<tspan dx="24" fill="#c5b1ff" font-weight="400">Setup</tspan></text>
+    <text x="90" y="334" fill="#eeeaf5" font-family="Inter, DejaVu Sans, sans-serif" font-size="35">Window corners, blur and focus outlines</text>
+    <g transform="translate(1124 225)">
+      <rect width="402" height="92" rx="46" fill="#ffcfbc"/>
+      <path d="M44 28v36l30-18Z" fill="#21182d" stroke="#21182d" stroke-width="4" stroke-linejoin="round"/>
+      <text x="96" y="57" font-size="31" font-family="Inter, DejaVu Sans, sans-serif" font-weight="bold" fill="#21182d">Watch demo</text>
+      <text x="306" y="56" font-size="25" font-family="DejaVu Sans Mono, monospace" fill="#603b47">1:25</text>
+    </g>
+  </g>
+</svg>

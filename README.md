@@ -1,16 +1,33 @@
-# ![Rounded Setup for KDE Plasma 6 on Wayland](docs/images/rounded-setup.svg)
+# [![Rounded Setup for KDE Plasma 6 on Wayland — watch the 85-second desktop tour](docs/images/tour-cover.svg)](docs/desktop-tour.mp4)
 
-**Rounded corners for KDE Plasma 6 on Wayland.** Pick a window shape, drag the radius slider and press **Meta+W** to see the result in Overview. Adjust menus, tooltips and notifications from the same panel.
+**Rounded Setup** lets you style app windows, Plasma popups and Overview previews from one panel in KDE System Settings. Round your terminal, highlight the focused window and keep fullscreen video edge to edge.
 
-[Install](#install) · [Gallery](#window-corners) · [Advanced settings](#advanced-settings) · [Demo](docs/demo.mp4) · [Restore](#restore-or-uninstall) · [Setup guide](docs/setup.md)
+[Install](#install) · [Match the demo](#match-the-demo) · [Customize](#customize) · [Troubleshoot](#troubleshoot) · [Update or remove](#update-or-remove)
 
-![A file manager with a thin rose outline, a translucent download notification and a volume popup against a violet mountain landscape](docs/images/desktop.png)
+[![Animated excerpts from a live Plasma session showing window corners and popup transitions](docs/images/desktop-tour.webp)](docs/desktop-tour.mp4)
 
-Rounded Setup lives in **System Settings → Window Management → Desktop Effects**. The KWin effect shapes windows and thumbnails in Overview and Present Windows. The Plasma style handles menus, tooltips and popups.
+**[Watch the full tour](docs/desktop-tour.mp4)** · [Download MP4](https://github.com/Kanishkchahar/kde-rounded-setup/raw/refs/heads/main/docs/desktop-tour.mp4) · 1:25 · 1440p60 · 46 MB · 15 chapters · Silent with captions
+
+<details>
+<summary>Tour highlights and timestamps</summary>
+
+| Time | What to watch |
+| --- | --- |
+| **0:06** | Kitty moves over Dolphin. Follow the top corner as the terminal grows wider. |
+| **0:15** | Dolphin maximizes and returns to its original shape. Tiling keeps both outlines visible. |
+| **0:31** | Compare Overview with Present Windows on one desktop and across all desktops. |
+| **0:44** | Look at the launcher, clipboard, expanding KRunner results and a notification. |
+| **1:01** | The mpv test pattern fills the display. The outline returns when the player leaves fullscreen. |
+
+Recorded on Plasma 6.8.4 on Wayland. Follow the animated guides to see where each curve meets the window edge. [Match the demo](#match-the-demo) lists the exact settings.
+
+</details>
 
 ## Install
 
-Run the [installer](install.sh) as your regular desktop user, **without sudo**. Start with a check for [build dependencies](docs/setup.md#requirements). It leaves your desktop settings alone.
+Use a **Plasma 6 Wayland session** and run the installer as your desktop user, without `sudo`. The effect builds against your installed KWin. Check the [development packages](docs/setup.md#requirements) first.
+
+### 1. Check your system
 
 ```sh
 git clone https://github.com/Kanishkchahar/kde-rounded-setup.git
@@ -18,109 +35,134 @@ cd kde-rounded-setup
 bash install.sh --check
 ```
 
-You can also [download the latest release](https://github.com/Kanishkchahar/kde-rounded-setup/releases/latest), extract it and run the check from the folder containing `install.sh`.
+The check leaves your desktop settings untouched. If you downloaded a [release archive](https://github.com/Kanishkchahar/kde-rounded-setup/releases/latest), extract it and run the check in the folder containing `install.sh`.
+
+### 2. Choose one install command
+
+| Goal | Command |
+| --- | --- |
+| Install the full effect and settings panel | `bash install.sh --setup` |
+| Keep your existing blur and global animation speed on first install | `bash install.sh --keep-blur --keep-motion` |
+| Apply only the Plasma style, without building the effect or the panel | `bash install.sh --theme-only --keep-blur --keep-motion` |
 
 > [!IMPORTANT]
-> The first install saves your previous appearance and applies **24 px corners** to normal, tiled and maximized app windows, with **16% popup transparency**, **blur off** and **0.75× animation duration**. Fullscreen windows stay square so video reaches every screen edge. To keep your current blur and animation speed, use `bash install.sh --keep-blur --keep-motion` in place of the command below.
+> On a fresh install, `--setup` saves your previous appearance, turns off KWin blur and sets KDE’s animation duration to 0.75×. Run `--setup` on its own. To preserve your current blur and motion settings on first install, choose the second command instead.
 
-```sh
-bash install.sh --setup
+### 3. Open the panel
+
+After a full install, **sign out and back in**. Go to **System Settings → Window Management → Desktop Effects**, search for **Rounded Setup**, enable it and click **Apply**. Use the sliders icon beside the effect to open its settings.
+
+Try **App windows → Circular**, then move the radius slider. Press **Meta + W** to compare the window with its Overview preview.
+
+<a id="window-corners"></a>
+
+## Match the demo
+
+![Square, small curve, soft square and circular corner profiles](docs/images/corners.svg)
+
+| Setting | Fresh install | Recorded desktop |
+| --- | --- | --- |
+| App windows | Soft square, 24 px | Circular, 20 px |
+| Active and inactive borders | 3 px each | 3 px each |
+| Outline opacity, active / inactive | 100% / 80% | 90% / 55% |
+| Focus transition | Instant | 180 ms |
+| Tiled windows | Rounded with outlines | Rounded with outlines |
+| Maximized windows | Rounded without outlines | Square without outlines |
+| Fullscreen windows | Square without outlines | Square without outlines |
+| KWin blur | Off | On |
+
+Under **Borders**, choose the palette highlight for both states. The effect uses the color scheme the app shares with KWin and falls back to KDE’s palette. An app’s private color scheme can differ from its outline.
+
+<details>
+<summary><strong>Get the blurred Kitty background from the video</strong></summary>
+
+Enable **Blur** in Desktop Effects. On KWin 6.8 Wayland, use circular corners and a frameless Kitty window. Add these lines to your Kitty configuration if you want the same translucent background.
+
+```conf
+background_opacity 0.92
+background_blur 1
+hide_window_decorations yes
 ```
 
-**Sign out and back in once.** Open **Desktop Effects**, search for **Rounded Setup**, enable the checkbox and click **Apply**. Click the sliders button beside the effect to open its settings.
-
-<details>
-<summary>Compatibility and optional components</summary>
-
-The installer builds the effect against your local KWin version. The full setup has been tested on Plasma 6.8.4.
-
-| Feature | What you need |
-| --- | --- |
-| Windows and settings panel | Plasma 6 on Wayland and [matching development packages](docs/setup.md#requirements) |
-| Overview and Present Windows | KWin 6.8 or newer and Qt Quick Effects |
-| Separate notification and popup styles | [Optional notification applet](docs/setup.md#independent-notification-styles) built from matching Plasma Workspace sources |
-| Scheduled looks and color sync | A systemd user session |
-
-For the Plasma style alone, run `bash install.sh --theme-only --keep-blur --keep-motion`. This skips the native effect and settings panel.
+Rounded Setup leaves Kitty’s configuration alone. [Check terminal blur support](docs/setup.md#terminal-blur).
 
 </details>
 
-## Window corners
+<a id="advanced-settings"></a>
 
-![Four corner presets shown in rose, lavender, blue and peach. Square at 0 px, Small curve at 12 px, Soft square and Circular at 24 px.](docs/images/corners.svg)
+## Customize
 
-Open **App windows** and try **Soft square** and **Circular** at the same radius. Soft square keeps more of the window near each corner. Circular draws a continuous arc.
+### Windows and app rules
 
-| Square · 0 px | Circular · 24 px |
+| [App windows](docs/screenshots/combined-settings.png) | [Advanced settings](docs/screenshots/compact.png) |
 | --- | --- |
-| ![File manager preview with square corners](docs/images/square.png) | ![The same file manager with circular corners and a thin rose outline](docs/images/rounded.png) |
-| Choose **Square** for straight edges. To keep just one app square, add it under **App rules**. | Choose **Circular** for a thin rim. Under **Borders**, pick a custom color for the outline. |
+| ![Corner presets, radius controls and a live window preview](docs/screenshots/combined-settings-dark.png) | ![Advanced settings with search and a shared window and popup preview](docs/screenshots/advanced.png) |
 
-Use **Before** and **After** to compare changes. **Apply live** saves after a short pause. Turn it off to preview edits before applying them. **Undo** and **Redo** step through edits, and **Restore original** reverses live changes on the current tab while the panel is open.
+- **Keep one app square.** In **App rules**, select the running app, set its radius to 0 px and choose **Set rule → Apply**. A square rule also keeps that app’s preview square.
+- **Compare changes.** Turn off **Apply live**, then use **Before** and **After** to compare your edits before saving.
+- **Switch looks automatically.** Save two looks, then [schedule them](docs/setup.md#profiles-and-automation) under **Day and night**. Scheduling requires a systemd user session. Save the schedule again after editing a look.
 
-| App windows · [Light](docs/screenshots/combined-settings.png) | Advanced settings · [Compact](docs/screenshots/compact.png) |
+### Menus and notifications
+
+| [Menus & popups](docs/screenshots/popup-light.png) | [Notifications](docs/screenshots/notification-light.png) |
 | --- | --- |
-| ![App windows tab with four corner presets, a radius slider and a live preview](docs/screenshots/combined-settings-dark.png) | ![Advanced settings with a search box, style presets and a shared window and popup preview](docs/screenshots/advanced.png) |
-| Choose a radius and set maximized, tiled and fullscreen rounding separately. Leave **Round fullscreen windows** off for edge-to-edge video. | Search for a setting or choose a section. **Expand** opens a larger preview. The panel remembers its size and section. |
+| ![Translucent calendar and volume popups with rounded corners](docs/screenshots/popup-dark.png) | ![A solid notification with a smaller radius and a progress bar](docs/screenshots/notification-dark.png) |
 
-## Menus and notifications
+Choose **Menus & popups → Apply shared style** to update popups and notifications together. Plasma briefly reloads the style. The default glass style uses 16% transparency. Tooltips can follow the popup radius or use their own size.
 
-On a standard install, open **Menus & popups**, adjust the preview and choose [**Apply shared style**](docs/screenshots/shared.png). Notifications follow that style. Saving briefly reloads the Plasma style. Slider movements only update the preview.
+For solid notifications alongside translucent menus, build the [optional notification applet](docs/setup.md#independent-notification-styles) from Plasma Workspace sources matching your installed version.
 
-The [optional notification applet](docs/setup.md#independent-notification-styles) unlocks separate live controls. For example, you can pair solid notifications with translucent popups.
+[Light and dark examples](docs/setup.md#examples) · [Settings panel video](docs/demo.mp4) · [Advanced controls](docs/setup.md#advanced-settings)
 
-| Notifications · [Light](docs/screenshots/notification-light.png) | Menus & popups · [Light](docs/screenshots/popup-light.png) |
+### Window previews
+
+Rounded previews require **KWin 6.8 or newer** and Qt Quick Effects. Try KDE’s default shortcuts.
+
+| Shortcut | View |
 | --- | --- |
-| ![Solid download notification with small rounded corners and a progress bar](docs/screenshots/notification-dark.png) | ![Translucent calendar and volume popups with round corners](docs/screenshots/popup-dark.png) |
-| Choose **Small** and **Solid** for a compact notification with an opaque background. | Choose **Round** and **Glass**, then adjust transparency. Tooltips can follow the popup radius or use a separate size. |
+| <kbd>Meta</kbd> + <kbd>W</kbd> | Overview |
+| <kbd>Meta</kbd> + <kbd>F9</kbd> | Present Windows on the current desktop |
+| <kbd>Meta</kbd> + <kbd>F10</kbd> | Present Windows on all desktops |
 
-[Watch the 12-second demo](docs/demo.mp4) · [Browse light and dark examples](docs/setup.md#examples)
+A fullscreen player can have a rounded preview while playback stays square. Small previews lose detail as they shrink. See [how scaling and app exceptions work](docs/setup.md#windows-and-overview).
 
-<details>
-<summary>About the previews</summary>
+<a id="health-checks"></a>
 
-The desktop illustration combines the panel’s Files, notification and volume previews on one landscape. The window comparison uses a custom rose outline. The settings screenshots show the native panel with sample content. The separate notification example uses the optional applet.
+## Troubleshoot
 
-</details>
+Run `bash install.sh --diagnose` to see the loaded effect, active style and supported preview modes.
 
-## Advanced settings
+| Symptom | What to check |
+| --- | --- |
+| Colored patches outside the launcher or clipboard | Run `bash install.sh --repair-popups`. It activates **Default Rounded Popups** and clears the popup blur request while keeping KWin blur and saved radii. |
+| Terminal blur spills past the corners | Check for `blurRadiusSupport: true` and a loaded Blur effect. Sign out and back in if you just upgraded. |
+| Window previews stay square | Look for `overview` and `windowview` in `thumbnailSupport`. Check the app’s rule and any exclusions. |
+| Video has rounded corners in fullscreen | Turn off **Round fullscreen windows**. Maximized windows have a separate setting. |
 
-**Give one app its own radius.** Open **App rules**, select a running app or enter its app ID, set the radius and primary border width, then click **Set rule → Apply**. Built-in styles preserve your app rules.
+[Full troubleshooting guide](docs/setup.md#troubleshooting) · [Build, test and benchmark](docs/development.md) · [CI results](https://github.com/Kanishkchahar/kde-rounded-setup/actions/workflows/validate.yml)
 
-**Check the window previews.** Try **Meta+W** for Overview, **Meta+F9** for windows on this desktop or **Meta+F10** for all desktops. These are KDE’s default shortcuts. A fullscreen video fills the screen during playback and gets rounded corners in the picker. App exclusions and square app rules still apply.
+<a id="update"></a>
 
-**Schedule day and night looks.** Save two looks under **Saved looks**, open **Day and night** and choose local start times. The timer uses copies of the saved looks. Save the schedule again after editing them. You can also [import or export a look](docs/setup.md#profiles-and-automation) as JSON.
+## Update or remove
 
-## Update
-
-From a Git checkout, update the source and rebuild with the same setup command. Existing managed installations keep their appearance and saved looks. Use `bash install.sh --upgrade` to require an existing installation.
+From an existing Git checkout, rebuild after updating the source or installing an incompatible KWin update.
 
 ```sh
 git pull --ff-only
-bash install.sh --setup
+bash install.sh --upgrade
 ```
 
-With a release archive, run `bash install.sh --setup` from the newly extracted folder. Rebuild after incompatible KWin updates. Sign out and back in after replacing or removing native plugins.
+An upgrade preserves the managed installation’s appearance and saved looks. Sign out and back in after replacing or removing native plugins.
 
-## Health checks
-
-If the launcher or clipboard has colored corners, choose **Menus & popups → Repair popup corners** or run `bash install.sh --repair-popups`. This activates **Default Rounded Popups**, reloads the style and disables its blur request. KWin blur and saved radii stay unchanged.
-
-If another Plasma style is active, the same button reads **Activate rounded style**. With [color sync](docs/setup.md#profiles-and-automation) enabled, Rounded Setup restores the style automatically after a reset to Breeze. You can still select another Plasma style manually.
-
-Run `bash install.sh --diagnose` to check the desktop version, loaded effect and optional helpers. On supported KWin versions, `thumbnailSupport` lists `overview` and `windowview`. If it reports an older plugin, sign out and back in once. You can also open **Saved looks → Advanced options → Diagnostic report** in the panel.
-
-[Troubleshooting](docs/setup.md#troubleshooting) · [Build and benchmark](docs/development.md) · [CI results](https://github.com/Kanishkchahar/kde-rounded-setup/actions/workflows/validate.yml) · [Changelog](CHANGELOG.md)
-
-## Restore or uninstall
+<a id="restore-or-uninstall"></a>
 
 | Goal | Command |
 | --- | --- |
 | Restore your previous appearance and keep the plugins | `bash install.sh --restore` |
 | Restore your appearance and remove the user-installed plugins | `bash install.sh --uninstall` |
 
-Backups and saved looks remain in `~/.local/state/kde-rounded-setup` by default. Run `bash install.sh --help` for all installer options.
+Backups and saved looks remain in `~/.local/state/kde-rounded-setup` by default. Run `bash install.sh --help` for all options.
 
 ---
 
-Built on KDE Breeze and [KDE Rounded Corners](https://github.com/matinlotfali/KDE-Rounded-Corners). [Effect license](vendor/KDE-Rounded-Corners/LICENSE) · [Upstream revision](vendor/KDE-Rounded-Corners/UPSTREAM.txt)
+Built on KDE Breeze and [KDE Rounded Corners](https://github.com/matinlotfali/KDE-Rounded-Corners). [Effect license](vendor/KDE-Rounded-Corners/LICENSE) · [Upstream revision](vendor/KDE-Rounded-Corners/UPSTREAM.txt) · [Changelog](CHANGELOG.md)
