@@ -209,7 +209,7 @@ elif sys.argv[1] in ("apply", "install", "validate", "keys"):
         temporary.replace(state)
         for key, value in changes:
             subprocess.run(["kwriteconfig6", "--file", str(config / "kwinrc"),
-                            "--group", "Round-Corners", "--key", key, str(value)], check=True)
+                            "--group", "Round-Corners", "--key", key, "--", str(value)], check=True)
         if installing:
             subprocess.run(["kwriteconfig6", "--file", str(config / "kwinrc"),
                             "--group", "Plugins", "--key", "kwin4_effect_shapecornersEnabled", "true"], check=True)

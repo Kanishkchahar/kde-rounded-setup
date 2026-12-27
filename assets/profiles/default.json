@@ -7,6 +7,9 @@
   "effect": true,
   "blur": false,
   "advanced": {
+    "appRules": "",
+    "tiledRadius": -1,
+    "maximizedRadius": -1,
     "activeRadius": 24,
     "inactiveRadius": 24,
     "squircle": true,

@@ -25,7 +25,7 @@ def read_value(file, group, key, directory=config):
 
 def write_value(file, group, key, value):
     command = ["kwriteconfig6", "--file", str(config / file), "--group", group, "--key", key]
-    subprocess.run(command + (["--delete"] if value is None else [value]), check=True)
+    subprocess.run(command + (["--delete"] if value is None else ["--", value]), check=True)
 
 def managed_keys(options, window_keys=()):
     keys = set()
