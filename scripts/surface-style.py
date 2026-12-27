@@ -1,4 +1,5 @@
 """Independent notification and popup artwork; never writes KWin/global settings."""
+from contextlib import ExitStack
 import json
 import os
 from pathlib import Path
@@ -8,13 +9,13 @@ import sys
 import tempfile
 
 from compatibility import window_effect_loaded
-from master import active_theme, enabled, locked, PAUSED, THEME
+from diagnostics import thumbnail_support
+from master import active_theme, enabled, locked, PAUSED, THEME, STATE, switch_theme, write
 from menu_frame import MENU_FRAME, restore_menu_frame
 
 ROOT = Path(__file__).resolve().parents[1]
-STATE = Path(os.environ.get('XDG_STATE_HOME', Path.home()/'.local/state'))/'kde-rounded-setup'
 DATA = Path(os.environ.get('XDG_DATA_HOME', Path.home()/'.local/share'))
-DEST = DATA/'plasma/desktoptheme/Default-Rounded-Popups'
+DEST = DATA/'plasma/desktoptheme'/THEME
 VARIANTS = ('', 'solid/', 'opaque/', 'translucent/')
 
 def read_json(path):
@@ -108,19 +109,74 @@ def prepare():
         temporary.write_text(json.dumps(values,indent=2))
         temporary.replace(STATE/'surfaces.json')
 
-def apply(category,value):
+def managed_theme():
+    return ((STATE/'preset.json').is_file() and (STATE/'settings.json').is_file()
+            and any((DEST/'dialogs'/name).is_file() for name in ('background.svgz', 'background.svg'))
+            and not DEST.is_symlink()
+            and not (DEST/'plasmarc').is_symlink())
+
+
+def shared_style():
+    return managed_theme() and not (STATE/'user-notifications.json').exists()
+
+
+def reload_theme(previous, recovery):
+    # Plasma caches both artwork and BlurBehindEffect for the active style.
+    if active_theme() != previous:
+        raise ValueError('Plasma style changed during the edit. Reopen Rounded Setup.')
+    # Run only after the caller has restored the files, and only if we
+    # actually attempted a switch. A concurrent user selection wins.
+    recovery.callback(restore_theme, previous)
+    if previous == THEME:
+        switch_theme('default')
+        if active_theme() != 'default':
+            raise ValueError('Plasma could not reload the popup style.')
+    switch_theme(THEME)
+    if active_theme() != THEME:
+        raise ValueError('Plasma did not activate Default Rounded Popups.')
+    recovery.pop_all()
+
+
+def restore_theme(previous):
+    current = active_theme()
+    if current != previous and (current == THEME or (previous == THEME and current == 'default')):
+        switch_theme(previous)
+
+
+def repair():
+    if not managed_theme():
+        raise ValueError('Install Rounded Setup before repairing popups.')
+    previous = active_theme()
+    path = DEST/'plasmarc'
+    original = path.read_bytes() if path.exists() else None
+    with ExitStack() as recovery:
+        try:
+            write((path, 'BlurBehindEffect', 'enabled'), 'false')
+            reload_theme(previous, recovery)
+        except Exception:
+            if original is None:
+                path.unlink(missing_ok=True)
+            else:
+                path.write_bytes(original)
+            raise
+
+
+def apply(category, value, shared=False):
     if category not in ('notifications','popups'):
         raise ValueError('Unknown surface')
     validate(value)
     if not DEST.is_dir():
         raise ValueError('Install Rounded Setup before applying surface styles.')
-    if not notification_ready():
+    if shared:
+        if category != 'popups' or not shared_style():
+            raise ValueError('Shared style is unavailable. Reopen Rounded Setup.')
+    elif not notification_ready():
         raise ValueError('Install the updated notification applet first, then sign out and back in.')
     if active_theme() != THEME:
         raise ValueError('Select Default Rounded Popups in System Settings → Plasma Style, then reopen Rounded Setup.')
     values=settings()
     values[category]=value
-    with tempfile.TemporaryDirectory(dir=STATE) as temporary:
+    with tempfile.TemporaryDirectory(dir=STATE) as temporary, ExitStack() as recovery:
         backup=Path(temporary)/'before'
         staged=Path(temporary)/'after'
         shutil.copytree(DEST,backup)
@@ -154,7 +210,12 @@ def apply(category,value):
             temp=record.with_suffix('.tmp')
             temp.write_text(json.dumps(values,indent=2))
             temp.replace(record)
-            subprocess.run(['plasma-apply-desktoptheme','Default-Rounded-Popups'],check=True,capture_output=True)
+            if shared:
+                reload_theme(THEME, recovery)
+                return
+            if active_theme() != THEME:
+                raise ValueError('Plasma style changed during the edit. Reopen Rounded Setup.')
+            switch_theme(THEME)
             try:
                 result = subprocess.run(['qdbus6','org.kde.plasmashell','/RoundedSetup',
                                          'org.kde.roundedsetup.refreshRoundedStyles'],
@@ -171,7 +232,7 @@ def apply(category,value):
                     (DEST/relative).unlink(missing_ok=True)
             if old is None: record.unlink(missing_ok=True)
             else: record.write_bytes(old)
-            if shutil.which('qdbus6'):
+            if not shared and shutil.which('qdbus6'):
                 subprocess.run(['qdbus6','org.kde.plasmashell','/RoundedSetup',
                                 'org.kde.roundedsetup.refreshRoundedStyles'],capture_output=True)
             raise
@@ -185,14 +246,20 @@ if __name__=='__main__':
             except (OSError, ValueError, subprocess.SubprocessError):
                 active = None
             print(json.dumps(dict(settings(), available=notification_ready(), roundedTheme=active,
+                                  shared=shared_style(), canRepair=managed_theme(),
+                                  needsRelogin=isinstance(thumbnail_support(), str),
                                   windowsLive=window_effect_loaded(), enabled=enabled() and not PAUSED.exists())))
         elif command in ('overlay','install-overlay'): overlay(Path(sys.argv[2]),command=='overlay')
         elif command=='prepare': prepare()
-        elif command=='apply':
+        elif command in ('apply', 'apply-shared', 'repair'):
             with locked():
                 if not enabled() or PAUSED.exists():
                     raise ValueError('Rounded Setup is off. Turn it on before applying changes.')
-                apply(sys.argv[2],json.loads(sys.argv[3]))
+                if command == 'repair':
+                    repair()
+                    print('Activated Default Rounded Popups with popup blur off. KWin blur is unchanged.')
+                else:
+                    apply(sys.argv[2], json.loads(sys.argv[3]), command == 'apply-shared')
         else: raise ValueError('Use read, overlay DIRECTORY or apply CATEGORY JSON')
     except (ValueError,OSError,subprocess.SubprocessError) as error:
         sys.exit(str(error))

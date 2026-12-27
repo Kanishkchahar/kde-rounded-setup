@@ -21,6 +21,7 @@ usage() {
   cat <<'EOF'
 Usage: bash install.sh [options]
   --setup                                Install defaults or upgrade an existing user effect, preserving its settings
+  --repair-popups                        Activate rounded popups and clear their blur without changing KWin blur
   --diagnose                             Print a local desktop and plugin report
   --tooltip-radius follow|small|medium|large|square   Tooltip corner size
   --radius small|medium|large|square            Popup corner size
@@ -50,8 +51,11 @@ Usage: bash install.sh [options]
   --help                                 Show this help
 EOF
 }
-if [[ "${1:-}" == --setup || "${1:-}" == --diagnose ]]; then
+if [[ "${1:-}" == --setup || "${1:-}" == --diagnose || "${1:-}" == --repair-popups ]]; then
   (( $# == 1 )) || { echo "Use $1 on its own." >&2; exit 2; }
+  if [[ "$1" == --repair-popups ]]; then
+    exec python3 "$ROOT/scripts/surface-style.py" repair
+  fi
   if [[ "$1" == --diagnose ]]; then
     exec python3 "$ROOT/scripts/diagnostics.py"
   fi

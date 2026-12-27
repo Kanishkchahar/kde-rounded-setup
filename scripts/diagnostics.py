@@ -6,7 +6,7 @@ import re
 import subprocess
 
 from compatibility import status, query
-from master import STATE, CONFIG, THEME, active_theme, PAUSED
+from master import STATE, CONFIG, THEME, active_theme, PAUSED, read
 
 
 def version(command):
@@ -35,6 +35,17 @@ def thumbnail_support():
         return None
 
 
+def popup_blur():
+    theme = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "plasma/desktoptheme" / THEME
+    if not theme.is_dir():
+        return None
+    try:
+        value = read((theme / "plasmarc", "BlurBehindEffect", "enabled"))
+        return value not in ("false", "0", "no", "off")
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
 def report():
     try:
         active = active_theme() == THEME
@@ -43,6 +54,7 @@ def report():
     return {"Plasma": version("plasmashell"), "KWin": version("kwin_wayland"),
             "session": os.getenv("XDG_SESSION_TYPE","unknown"), "effect": status(),
             "thumbnailSupport": thumbnail_support(),
+            "popupBlurRequested": popup_blur(),
             "blurLoaded": query("isEffectLoaded","blur"), "roundedTheme": active,
             "paused": PAUSED.exists(), "notificationInstall": (STATE/"user-notifications.json").is_file(),
             "scheduled": (STATE/"schedule.json").is_file(),

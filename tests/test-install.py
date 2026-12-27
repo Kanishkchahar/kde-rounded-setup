@@ -94,6 +94,10 @@ with tempfile.TemporaryDirectory(prefix="rounded test ") as tmp:
             echo " * $current (current theme for this Plasma session)"
         else
             echo "$1" >> "$HOME/style-calls"
+            if [ "$1" = "$FAIL_ONCE" ] && [ ! -e "$HOME/style-failed" ]; then
+                touch "$HOME/style-failed"
+                exit 1
+            fi
             [ "$1" != "$FAIL" ] && printf '%s' "$1" > "$HOME/active-style"
         fi""")
     # Use real KDE config tools when available, a file-backed stand-in in CI.
@@ -194,9 +198,11 @@ END""")
     assert "defaultWallpaperTheme" in (dest / "plasmarc").read_text()
     report = json.loads(run("./install.sh", "--diagnose"))
     assert report["paused"] is False and report["roundedTheme"] is True
+    assert report["popupBlurRequested"] is False
     assert report["thumbnailSupport"] == ["overview", "windowview"]
     os.environ["OLD_EFFECT"] = "1"
     assert "Sign out" in json.loads(run("./install.sh", "--diagnose"))["thumbnailSupport"]
+    assert json.loads(run(sys.executable, "scripts/surface-style.py", "read"))["needsRelogin"]
     del os.environ["OLD_EFFECT"]
     for flag in ("DisableRoundTile", "DisableRoundMaximize"):
         assert run("kreadconfig6", *size_key[:-1], flag) == "false"
@@ -214,6 +220,31 @@ END""")
     assert str(runtime / "scripts/surface-style.py") in manifest
     launcher = home / "DATA/applications/rounded-setup.desktop"
     assert not launcher.exists() and str(launcher) not in manifest
+    surface = runtime / "scripts/surface-style.py"
+    view = json.loads(run(sys.executable, surface, "read"))
+    assert view["shared"] and view["canRepair"] and not view["available"] and not view["needsRelogin"]
+    edited = dict(view["popups"], radius="small", transparency=27)
+    run(sys.executable, surface, "apply-shared", "notifications", json.dumps(edited), fail=True)
+    run(sys.executable, surface, "apply", "popups", json.dumps(edited), fail=True)
+    shared = [sys.executable, surface, "apply-shared", "popups"]
+    protected = [dest / "dialogs/rounded-notification.svgz", state / "preset.json", home / "CONFIG/kwinrc"]
+    before = {f: f.read_bytes() for f in protected}
+    art = dest / "dialogs/background.svgz"
+    old = art.read_bytes()
+    os.environ["FAIL"] = "default"
+    run(*shared, json.dumps(edited), fail=True)
+    del os.environ["FAIL"]
+    os.environ["FAIL_ONCE"] = dest.name
+    run(*shared, json.dumps(edited), fail=True)
+    del os.environ["FAIL_ONCE"]
+    assert (home/"style-failed").exists() and (home/"active-style").read_text() == dest.name
+    assert art.read_bytes() == old and json.loads((state/"surfaces.json").read_text())["popups"] == view["popups"]
+    run(*shared, json.dumps(edited))
+    assert b"opacity:0.73" in gzip.decompress(art.read_bytes())
+    assert json.loads((state/"surfaces.json").read_text()) == {"popups": edited, "notifications": view["notifications"]}
+    run(*shared, json.dumps(view["popups"]))
+    assert all(f.read_bytes() == b for f,b in before.items())
+    print("Manual shared popup edits and rollback passed")
     # Simulate a prior version with a managed launcher and a separate restore script.
     old_restore = runtime / "uninstall.sh"
     old_profile = runtime / "profiles/default.json"
@@ -270,6 +301,22 @@ END""")
     assert run("kreadconfig6", *theme_blur) == "false"
     assert style_calls.read_text().splitlines() == ["default", dest.name]
     run("./install.sh", "--blur")
+    protected = [home / "CONFIG/kwinrc", home / "CONFIG/kdeglobals", state / "preset.json", state / "surfaces.json"]
+    before = {f: f.read_bytes() for f in protected}
+    style = home / "active-style"
+    style.write_text("another-theme")
+    old_config = (dest / "plasmarc").read_bytes()
+    os.environ["FAIL"] = dest.name
+    run(runtime / "install.sh", "--repair-popups", fail=True)
+    del os.environ["FAIL"]
+    assert style.read_text() == "another-theme" and (dest / "plasmarc").read_bytes() == old_config
+    run(runtime / "install.sh", "--repair-popups")
+    assert style.read_text() == dest.name and run("kreadconfig6", *theme_blur) == "false"
+    style_calls.write_text("")
+    run("./install.sh", "--repair-popups")
+    assert style_calls.read_text().splitlines() == ["default", dest.name]
+    assert all(f.read_bytes() == b for f,b in before.items())
+    print("Popup repair, activation and settings preservation passed")
     assert cache.is_file() and cmake_files.is_dir()
     assert json.loads((state / "preset.json").read_text())["finish"] == "glass"
     assert "org.kde.kwin.Effects.loadEffect blur" in calls.read_text()
@@ -290,6 +337,7 @@ END""")
     before_pause = {f: (state / f).read_bytes() for f in ("settings.json", "preset.json", "surfaces.json")}
     radius_before = run("kreadconfig6", *size_key)
     run(sys.executable, master, "off")
+    run("./install.sh", "--repair-popups", fail=True)
     assert (home / "active-style").read_text() == "default"
     assert run("kreadconfig6", *plugin) == run("kreadconfig6", *blur_key) == "false"
     assert run("kreadconfig6", *motion, "--default", "unset") == "unset"
@@ -364,6 +412,9 @@ END""")
     for relative, expected in refreshed.items():
         assert gzip.decompress((dest / relative).read_bytes()) == expected, relative
     assert b"opacity:0.63" in gzip.decompress((dest / "dialogs/background.svgz").read_bytes())
+    stamps = {p: p.stat().st_mtime_ns for p in dest.rglob("*.svg*")}
+    run(sys.executable, "scripts/sync.py", "refresh")
+    assert all(p.stat().st_mtime_ns == stamp for p, stamp in stamps.items())
     # Breeze Global Theme drops the local override while writing its defaults.
     # A manual style choice must win, even after another global change.
     sync = runtime / "scripts/sync.py"

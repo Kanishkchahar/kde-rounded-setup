@@ -55,7 +55,7 @@ if accent is not None:
             changed = True
         if changed:
             output = ET.tostring(root, encoding="utf-8", xml_declaration=True)
-            path.write_bytes(gzip.compress(output) if compressed else output)
+            path.write_bytes(gzip.compress(output, mtime=0) if compressed else output)
 
 # Resize the frame borders while preserving native center tiles, margins,
 # palette roles, gradients and the one-pixel header/footer dividers.
@@ -165,7 +165,7 @@ for path in frames:
         transform = element.getAttribute("transform")
         element.setAttribute("transform", f"scale({sx} {sy}) {transform}".strip())
     output = document.toxml(encoding="utf-8")
-    path.write_bytes(gzip.compress(output) if compressed else output)
+    path.write_bytes(gzip.compress(output, mtime=0) if compressed else output)
 
 # Keep frame margins usable while replacing only the curved corner geometry.
 if square_frames:
@@ -180,4 +180,4 @@ if square_frames:
             ET.SubElement(element, "{http://www.w3.org/2000/svg}rect", x="0" if "left" in name else "48",
                           y="0" if "top" in name else "48", width="16", height="16")
         result = ET.tostring(frame)
-        path.write_bytes(gzip.compress(result) if compressed else result)
+        path.write_bytes(gzip.compress(result, mtime=0) if compressed else result)

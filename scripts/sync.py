@@ -34,6 +34,8 @@ def remember(current, stamp):
     if current != THEME or PAUSED.exists() or not preset.exists() or not dest.is_dir():
         marker.unlink(missing_ok=True)
         return
+    if marker.is_file() and marker.read_text() == stamp:
+        return
     temp = marker.with_suffix(".tmp")
     temp.write_text(stamp)
     temp.replace(marker)
@@ -70,6 +72,8 @@ def refresh():
             if path.suffix not in (".svg", ".svgz"):
                 continue
             target = dest / path.relative_to(theme)
+            if target.is_file() and target.read_bytes() == path.read_bytes():
+                continue
             target.parent.mkdir(parents=True, exist_ok=True)
             temporary = target.with_suffix(".new")
             shutil.copy2(path, temporary)
