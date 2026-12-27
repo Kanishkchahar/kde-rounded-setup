@@ -66,7 +66,7 @@ namespace ShapeCorners
      * @brief Manages the OpenGL shader program for the ShapeCorners KWin effect.
      *
      * Loads the correct shader based on the GL platform in KWin, assigns uniform variable locations,
-     * and provides methods to bind and unbind the shader during rendering.
+     * and sets the per-window uniforms during rendering.
      */
     class Shader
     {
@@ -85,8 +85,7 @@ namespace ShapeCorners
         bool IsValid() const;
 
         /**
-         * \brief This function assigns the required variables to the shader.
-         *        Before KWin 6.8.80, it then pushes the shader to the stack of rendering.
+         * \brief Set per-window uniforms. Before KWin 6.8.80 the caller must bind the shader first.
          * \note  This needs to be called before each window is rendered.
          * \note  Every geometry uniform describes the offscreen texture that the shader samples, so
          *        all of them have to be derived exactly as KWin derives that texture. From KWin
@@ -99,14 +98,7 @@ namespace ShapeCorners
          * \param scale The scale of the screen the window belongs to,
          *        which is the scale KWin renders the offscreen texture at
          */
-        void Bind(const Window &window, double scale) const;
-
-        /**
-         * \brief Pop the shader from the stack of rendering.
-         * \note  This needs to be called after each window is rendered.
-         * \note  From KWin 6.8.80 onwards it does nothing, because KWin binds and unbinds the shader itself.
-         */
-        void Unbind() const;
+        void setUniforms(const Window &window, double scale) const;
 
         /**
          * @brief Gets a reference to the unique pointer of the loaded shader.

@@ -108,7 +108,7 @@ bool ShapeCorners::Shader::IsValid() const
 #endif
 }
 
-void ShapeCorners::Shader::Bind(const Window &window, const double scale) const
+void ShapeCorners::Shader::setUniforms(const Window &window, const double scale) const
 {
     if (!IsValid()) {
         return;
@@ -171,14 +171,4 @@ void ShapeCorners::Shader::Bind(const Window &window, const double scale) const
         m_shader->setUniform(m_shader_outerOutlineColor2, transparent);
         m_shader->setUniform(m_shader_outerOutlineAngle, 0.0F);
     }
-}
-
-void ShapeCorners::Shader::Unbind() const
-{
-    if (!IsValid()) {
-        return;
-    }
-#if KWIN_EFFECT_API_VERSION < 237 || KWIN_PLUGIN_VERSION_NUM < QT_VERSION_CHECK(6, 8, 80)
-    KWin::ShaderManager::instance()->popShader();
-#endif
 }

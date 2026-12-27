@@ -94,10 +94,21 @@ void ShapeCorners::Effect::reconfigure(const ReconfigureFlags flags)
     Q_UNUSED(flags)
 
     // Reload configuration settings.
+    Config::self()->config()->reparseConfiguration();
     Config::self()->read();
 
     if (!m_animation) {
         m_animation = std::make_unique<Animation>();
+    }
+    if (m_windowManager) {
+        // A square tiled window can fail hasEffect() before the next animation
+        // update. Refresh its radius first, even when the client is idle.
+        for (const auto &window : m_windowManager->getWindows() | std::views::values) {
+            window->transition = {};
+            m_animation->update(*window);
+            window->w->addRepaintFull();
+        }
+        m_windowManager->checkTiled();
     }
 }
 
@@ -250,23 +261,21 @@ void ShapeCorners::Effect::drawWindow(
     redirect(kwindow);
     // Set the custom shader for the window.
     setShader(kwindow, m_shaderManager.GetShader().get());
-    // Bind the shader with the current window configs and scale.
-    m_shaderManager.Bind(*window, scale);
+#if KWIN_EFFECT_API_VERSION < 237 || KWIN_PLUGIN_VERSION_NUM < QT_VERSION_CHECK(6, 8, 80)
+    // GL uniforms target the currently bound program. Newer KWin binds the shader itself.
+    const KWin::ShaderBinder binder(m_shaderManager.GetShader().get());
+#endif
+    m_shaderManager.setUniforms(*window, scale);
     // Activate the first texture unit which is the window content.
     glActiveTexture(GL_TEXTURE0);
 
     // Call the base implementation to actually draw the window.
 #if KWIN_EFFECT_API_VERSION >= 237 && KWIN_PLUGIN_VERSION_NUM >= QT_VERSION_CHECK(6, 8, 80)
-    const bool result = OffscreenEffect::drawWindow(device, renderTarget, viewport, kwindow, mask, region, data);
+    return OffscreenEffect::drawWindow(device, renderTarget, viewport, kwindow, mask, region, data);
 #elif KWIN_EFFECT_API_VERSION >= 237 && KWIN_PLUGIN_VERSION_NUM >= QT_VERSION_CHECK(6, 7, 80)
-    const bool result = OffscreenEffect::drawWindow(renderTarget, viewport, kwindow, mask, region, data);
+    return OffscreenEffect::drawWindow(renderTarget, viewport, kwindow, mask, region, data);
 #else
     OffscreenEffect::drawWindow(renderTarget, viewport, kwindow, mask, region, data);
-#endif
-    // Unbind the shader after drawing.
-    m_shaderManager.Unbind();
-#if KWIN_EFFECT_API_VERSION >= 237 && KWIN_PLUGIN_VERSION_NUM >= QT_VERSION_CHECK(6, 7, 80)
-    return result;
 #endif
 }
 

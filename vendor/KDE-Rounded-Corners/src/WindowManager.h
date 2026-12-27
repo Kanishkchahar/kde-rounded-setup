@@ -86,6 +86,9 @@ namespace ShapeCorners
          */
         const WindowList &getWindows() const { return m_managed; }
 
+        /// Recalculate tiling after the window rules change.
+        static void checkTiled();
+
     public Q_SLOTS:
         /**
          * @brief Returns a JSON string of all managed window titles and classes.
@@ -143,11 +146,6 @@ namespace ShapeCorners
          * @brief Register D-Bus service and object for external communication
          */
         void registerDBus();
-
-        /**
-         * @brief Checks and marks tiled windows using TileChecker for all screens.
-         */
-        static void checkTiled();
 
         /**
          * @brief Checks and marks maximized for all windows.
