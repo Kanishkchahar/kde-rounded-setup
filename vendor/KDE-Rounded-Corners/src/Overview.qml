@@ -10,6 +10,8 @@ Item {
     required property real corner
     required property size frameSize
     property Item highlight
+    property Item nativeFrame
+    readonly property bool useNative: !!nativeFrame && nativeFrame.width > 0 && nearNative && scale === 1
     x: thumbnail?.x ?? 0
     y: thumbnail?.y ?? 0
     width: thumbnail?.width ?? 0
@@ -35,12 +37,24 @@ Item {
         id: pixels
         anchors.fill: parent
         sourceItem: overlay.thumbnail
+        // Keep hideSource bound even when a sharper frame is available.
+        live: !overlay.useNative
         textureSize: Qt.size(Math.round(overlay.capture.width * overlay.dpr),
                              Math.round(overlay.capture.height * overlay.dpr))
         // KWin already scales the window into the thumbnail. At 1:1 the
         // mask pass must not blend adjacent texels a second time when the
         // heap places a delegate on a fractional pixel.
         smooth: overlay.scale !== 1
+        hideSource: true
+        visible: false
+    }
+    ShaderEffectSource {
+        id: exactPixels
+        anchors.fill: parent
+        sourceItem: overlay.useNative ? overlay.nativeFrame : null
+        textureSize: overlay.useNative ? Qt.size(Math.round(overlay.nativeFrame.width * overlay.dpr),
+                                                 Math.round(overlay.nativeFrame.height * overlay.dpr)) : Qt.size(0, 0)
+        smooth: false
         hideSource: true
         visible: false
     }
@@ -54,7 +68,7 @@ Item {
     }
     MultiEffect {
         anchors.fill: parent
-        source: pixels
+        source: overlay.useNative ? exactPixels : pixels
         maskEnabled: true
         maskThresholdMin: 0.5
         maskSpreadAtMin: 1

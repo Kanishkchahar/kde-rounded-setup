@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep near-native previews sharp at fractional scaling on KWin 6.8 with OpenGL. Test physical pixel detail and live updates in the window pickers.
+
 - Apply a shared popup and notification style from the main panel without installing the optional applet.
 - Add a popup repair action and `--repair-popups` to clear cached popup blur while keeping KWin blur and saved styles.
 - Expose fullscreen rounding beside maximized and tiled modes. Show when a new session is needed for window previews.

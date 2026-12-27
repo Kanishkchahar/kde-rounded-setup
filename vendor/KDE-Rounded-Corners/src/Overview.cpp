@@ -8,6 +8,9 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QTimer>
+#ifdef ROUNDED_NATIVE_PREVIEW
+#include "NativePreview.h"
+#endif
 
 namespace ShapeCorners
 {
@@ -88,6 +91,11 @@ private:
         if (auto *overlay = m_overlays.value(item)) {
             overlay->setProperty("frameSize", frame);
             overlay->setProperty("corner", window->thumbnailRadius());
+#ifdef ROUNDED_NATIVE_PREVIEW
+            // Wait for the first layout pass so large shrinking cards don't
+            // allocate a full-size capture during the entrance animation.
+            updateNativePreview(overlay, window->w);
+#endif
             return;
         }
         auto *engine = qmlEngine(item);

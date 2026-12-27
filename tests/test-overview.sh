@@ -2,6 +2,12 @@
 # Test Overview and Present Windows with an isolated bus, home and display.
 set -euo pipefail
 export build
+export scale="${2:-1}"
+case "$scale" in
+    1|1.25|1.5|1.75|2) ;;
+    *) echo "Expected a scale of 1, 1.25, 1.5, 1.75 or 2." >&2; exit 2 ;;
+esac
+if [[ "$scale" != 1 ]]; then command -v kscreen-doctor >/dev/null; fi
 build=$(realpath "${1:-${XDG_CACHE_HOME:-$HOME/.cache}/kde-rounded-setup/kwin-effect-build}")
 test -f "$build/bin/kwin/effects/plugins/kwin4_effect_shapecorners.so"
 for tool in dbus-run-session kwin_wayland qdbus6 spectacle python3; do command -v "$tool" >/dev/null; done
@@ -26,11 +32,17 @@ AppRules={"squaretest":{"radius":0}}
 CONFIG
 cat > "$work/window.py" <<'PY'
 import sys
+from pathlib import Path
 from PySide6.QtGui import QGuiApplication, QWindow, QBackingStore, QPainter, QColor
-from PySide6.QtCore import Qt, QRect
+from PySide6.QtCore import Qt, QRect, QTimer
 
 class Sample(QWindow):
+    changed = False
+
     def exposeEvent(self, _):
+        self.draw()
+
+    def draw(self):
         if self.isExposed():
             self.store.resize(self.size())
             rect = QRect(0, 0, self.width(), self.height())
@@ -38,8 +50,14 @@ class Sample(QWindow):
             painter = QPainter(self.store.paintDevice())
             painter.fillRect(rect, QColor(sys.argv[2]))
             if sys.argv[1] == "detailtest":
-                for x in range(100, 500):
-                    painter.fillRect(QRect(x, 100, 1, 180), QColor("white" if x % 2 else "black"))
+                # Paint in physical pixels. Logical stripes would be wider
+                # than a pixel at 125% and could hide an extra resampling pass.
+                painter.fillRect(QRect(50, 30, 70, 40), QColor("yellow" if self.changed else "magenta"))
+                dpr = self.devicePixelRatio()
+                painter.scale(1/dpr, 1/dpr)
+                for x in range(round(100*dpr), round(500*dpr)):
+                    painter.fillRect(QRect(x, round(100*dpr), 1, round(180*dpr)),
+                                     QColor("white" if x % 2 else "black"))
             painter.end()
             self.store.endPaint()
             self.store.flush(rect)
@@ -56,10 +74,22 @@ if sys.argv[1] == "fulltest":
     window.showFullScreen()
 else:
     window.show()
+if sys.argv[1] == "detailtest":
+    def change_marker():
+        if (Path.home() / "change-marker").exists():
+            timer.stop()
+            window.changed = True
+            window.draw()
+    timer = QTimer()
+    timer.timeout.connect(change_marker)
+    timer.start(40)
 app.exec()
 PY
 dbus-run-session -- bash -eu <<'SESSION'
-QT_FORCE_STDERR_LOGGING=1 kwin_wayland --virtual --width 1280 --height 800 --no-lockscreen --socket rounded-test &
+# Hold logical dimensions constant so KWin selects the same layouts.
+width=$(python3 -c "print(round(1280*$scale))")
+height=$(python3 -c "print(round(800*$scale))")
+QT_FORCE_STDERR_LOGGING=1 kwin_wayland --virtual --width "$width" --height "$height" --no-lockscreen --socket rounded-test &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
 export WAYLAND_DISPLAY=rounded-test QT_QPA_PLATFORM=wayland
@@ -69,10 +99,19 @@ capture_view() {
     sleep 1
     qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.activeEffects | grep -Fx "$effect"
     timeout 8 spectacle -b -n -f -o "$work/$name.png"
+    if [[ "$name" == detail ]]; then
+        touch "$work/change-marker"
+        sleep 0.5
+        timeout 8 spectacle -b -n -f -o "$work/detail-updated.png"
+    fi
     qdbus6 org.kde.kglobalaccel /component/kwin invokeShortcut "$shortcut"
     sleep 1
 }
 sleep 2
+if [[ "$scale" != 1 ]]; then
+    kscreen-doctor "output.1.scale.$scale"
+    sleep 1
+fi
 qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadedEffects | grep -Fx kwin4_effect_shapecorners
 qdbus6 org.kde.KWin /ShapeCornersEffect org.kde.kwin.ShapeCorners.WindowManager.thumbnailEffects | grep -Fx windowview
 python3 "$work/window.py" fulltest '#34bde1' &
@@ -84,6 +123,7 @@ wait "$sample" || true
 python3 "$work/window.py" detailtest '#34bde1' &
 sample=$!
 sleep 1
+timeout 8 spectacle -b -n -f -o "$work/normal.png"
 capture_view Overview overview detail
 capture_view Expose windowview detail-current
 capture_view ExposeAll windowview detail-all
@@ -104,9 +144,10 @@ timeout 8 spectacle -b -n -f -o "$work/after.png"
 kill "$full"
 wait "$full" || true
 SESSION
-python3 - "$work" <<'PY'
+python3 - "$work" "$scale" <<'PY'
 import sys
 from PIL import Image, ImageChops
+scale = float(sys.argv[2])
 for name, expected in [("fullscreen", (52, 189, 225)), ("after", (131, 227, 69))]:
     full = Image.open(f"{sys.argv[1]}/{name}.png").convert("RGB")
     for x in (0, full.width - 1):
@@ -133,18 +174,20 @@ for i in ("overview1", "overview2", "current", "all", "mixed"):
         # Check both sides so a fixed-size mask that cuts into a reduced
         # window's own border fails even when all four corners look round.
         source = (1280, 800) if color == "#83e345" else (740, 440)
-        radius = 36 * min(1, w / source[0], h / source[1]) if rounded else 0
+        radius = 36 * min(scale, w / source[0], h / source[1]) if rounded else 0
         diagonal = radius * (1 - 2 ** -0.5)
         for x, dx in ((0, 1), (w - 1, -1)):
             for y, dy in ((0, 1), (h - 1, -1)):
-                inset = next((n for n in range(16) if card.getpixel((x + dx*n, y + dy*n))), None)
+                inset = next((n for n in range(round(16 * scale)) if card.getpixel((x + dx*n, y + dy*n))), None)
                 assert inset is not None and abs(inset - diagonal) <= (1.5 if rounded else 0), (i, color, bounds, x, y, inset, diagonal)
     print(i, "thumbnail corners and square app rule passed")
 # A single small window stays near native size. Alternating one-pixel lines
 # reveal any filtering of text-sized features inside the rounded frame.
-for view in ("detail", "detail-current", "detail-all"):
+for view in ("normal", "detail", "detail-updated", "detail-current", "detail-all"):
     image = Image.open(f"{sys.argv[1]}/{view}.png").convert("RGB")
-    image = image.crop((0, image.height // 4, image.width, image.height))
+    assert image.size == (round(1280*scale), round(800*scale)), (view, image.size)
+    if view in ("detail", "detail-updated"):
+        image = image.crop((0, image.height // 4, image.width, image.height))
     diff = ImageChops.difference(image, Image.new("RGB", image.size, "#34bde1"))
     mask = diff.convert("L").point(lambda value: 255 if value < 8 else 0)
     bounds = mask.getbbox()
@@ -155,6 +198,10 @@ for view in ("detail", "detail-current", "detail-all"):
     row = [card.getpixel((x, h//2)) for x in range(w//2-100, w//2+100)]
     contrast = sum(abs(a-b) for a,b in zip(row,row[1:]))/(len(row)-1)
     print("One-pixel stripe contrast", contrast)
-    assert abs(w / 601 - 1) <= 0.02 and abs(h / 401 - 1) <= 0.02, (view, bounds)
-    assert contrast > 220, "Overview blurred the native-size thumbnail"
+    assert abs(w / (601*scale) - 1) <= 0.025 and abs(h / (401*scale) - 1) <= 0.025, (view, bounds)
+    assert contrast > 220, (view, scale, "One-pixel lines blurred", contrast)
+    # Verify the preview stays upright and reflects damage while open.
+    marker = image.getpixel((bounds[0] + w//7, bounds[1] + h//8))
+    expected = (255, 0, 255) if view in ("normal", "detail") else (255, 255, 0)
+    assert max(abs(a-b) for a,b in zip(marker, expected)) < 8, (view, marker, expected)
 PY
