@@ -138,6 +138,15 @@ void ShapeCorners::WindowManager::windowRemoved(KWin::EffectWindow *kwindow)
     checkTiled();
 }
 
+QStringList ShapeCorners::WindowManager::thumbnailEffects() const
+{
+#ifdef ROUNDED_OVERVIEW
+    return {QStringLiteral("overview"), QStringLiteral("windowview")};
+#else
+    return {};
+#endif
+}
+
 QString ShapeCorners::WindowManager::get_window_titles() const
 {
     QJsonArray array;

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Round previews in Overview and Present Windows, including fullscreen video previews. Preserve square app rules and keep fullscreen playback edge to edge.
+- Reduce text blur near native thumbnail size. Check contrast and corners on a virtual KWin display.
+- Keep popup blur inside the selected style’s settings. Refresh Plasma when the blur request changes and show when the rounded style is inactive.
+- Recover from Breeze Global Theme resets when color sync is enabled. Preserve manual Plasma Style selections.
+- Report the running plugin’s thumbnail support so upgrades that require a new session are visible.
+
 ## 1.0.0 · 2026-12-27
 
 First versioned source release for KDE Plasma 6 on Wayland.

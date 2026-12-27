@@ -39,10 +39,13 @@ private:
     {
         clear();
         auto *active = KWin::effects->activeFullScreenEffect();
-        if (active && (active == KWin::effects->findEffect(QStringLiteral("overview")) ||
-                       active == KWin::effects->findEffect(QStringLiteral("windowview")))) {
-            // The scene can still be under construction during the signal.
-            m_timer.start(0);
+        if (!active) return;
+        for (const auto &name : m_windows->thumbnailEffects()) {
+            if (active == KWin::effects->findEffect(name)) {
+                // The scene can still be under construction during the signal.
+                m_timer.start(0);
+                break;
+            }
         }
     }
 

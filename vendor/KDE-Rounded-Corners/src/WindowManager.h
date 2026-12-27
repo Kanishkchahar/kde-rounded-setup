@@ -9,6 +9,7 @@
 #pragma once
 
 #include <QObject>
+#include <QStringList>
 #include <memory>
 #include <unordered_map>
 #include <vector>
@@ -90,6 +91,9 @@ namespace ShapeCorners
         static void checkTiled();
 
     public Q_SLOTS:
+        // Query the loaded plugin, which may predate the version on disk.
+        [[nodiscard]] QStringList thumbnailEffects() const;
+
         /**
          * @brief Returns a JSON string of all managed window titles and classes.
          * It is being used by the D-Bus interface.

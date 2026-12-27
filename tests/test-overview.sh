@@ -74,6 +74,7 @@ capture_view() {
 }
 sleep 2
 qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadedEffects | grep -Fx kwin4_effect_shapecorners
+qdbus6 org.kde.KWin /ShapeCornersEffect org.kde.kwin.ShapeCorners.WindowManager.thumbnailEffects | grep -Fx windowview
 python3 "$work/window.py" fulltest '#34bde1' &
 sample=$!
 sleep 1

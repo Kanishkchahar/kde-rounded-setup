@@ -104,7 +104,7 @@ With a release archive, run `bash install.sh --setup` from the newly extracted f
 
 If a Global Theme resets your popups, select **Default Rounded Popups** in **System Settings → Plasma Style**. With [color sync](docs/setup.md#profiles-and-automation) enabled, Rounded Setup restores the style automatically after a reset to Breeze. You can still select another Plasma style manually.
 
-Run `bash install.sh --diagnose` to check the desktop version, loaded effect and optional helpers. You can also open **Saved looks → Advanced options → Diagnostic report** in the panel.
+Run `bash install.sh --diagnose` to check the desktop version, loaded effect and optional helpers. On supported KWin versions, `thumbnailSupport` lists `overview` and `windowview`. If it reports an older plugin, sign out and back in once. You can also open **Saved looks → Advanced options → Diagnostic report** in the panel.
 
 [Troubleshooting](docs/setup.md#troubleshooting) · [Build and benchmark](docs/development.md) · [CI results](https://github.com/Kanishkchahar/kde-rounded-setup/actions/workflows/validate.yml) · [Changelog](CHANGELOG.md)
 

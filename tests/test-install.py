@@ -64,6 +64,16 @@ with tempfile.TemporaryDirectory(prefix="rounded test ") as tmp:
             disable) rm -f "$HOME/watcher-enabled" "$HOME/watcher-active" ;;
         esac""")
     fake("qdbus6", """echo "$*" >> "$XDG_CACHE_HOME/dbus-calls"
+    if [ "$2" = /ShapeCornersEffect ]; then
+        if [ -z "$3" ]; then
+            echo 'method QString org.kde.kwin.ShapeCorners.WindowManager.get_window_titles()'
+            if [ -z "$OLD_EFFECT" ]; then echo 'method QStringList org.kde.kwin.ShapeCorners.WindowManager.thumbnailEffects()'; fi
+        elif [ "$3" = org.kde.kwin.ShapeCorners.WindowManager.thumbnailEffects ]; then
+            echo overview
+            echo windowview
+        else exit 1; fi
+        exit 0
+    fi
     case "$3" in
         *.loadedEffects) echo kwin4_effect_shapecorners ;;
         *.isEffectLoaded)
@@ -184,6 +194,10 @@ END""")
     assert "defaultWallpaperTheme" in (dest / "plasmarc").read_text()
     report = json.loads(run("./install.sh", "--diagnose"))
     assert report["paused"] is False and report["roundedTheme"] is True
+    assert report["thumbnailSupport"] == ["overview", "windowview"]
+    os.environ["OLD_EFFECT"] = "1"
+    assert "Sign out" in json.loads(run("./install.sh", "--diagnose"))["thumbnailSupport"]
+    del os.environ["OLD_EFFECT"]
     for flag in ("DisableRoundTile", "DisableRoundMaximize"):
         assert run("kreadconfig6", *size_key[:-1], flag) == "false"
     assert run("kreadconfig6", *size_key[:-1], "DisableRoundFullScreen") == "true"

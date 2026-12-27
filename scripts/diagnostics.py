@@ -18,6 +18,23 @@ def version(command):
         return "unavailable"
 
 
+def thumbnail_support():
+    """Ask the live KWin module instead of inferring support from installed files."""
+    command = ["qdbus6", "org.kde.KWin", "/ShapeCornersEffect"]
+    try:
+        methods = subprocess.check_output(command, stderr=subprocess.DEVNULL,
+                                          timeout=3, text=True)
+        if "thumbnailEffects()" not in methods:
+            if "get_window_titles()" in methods:
+                return "Older plugin loaded. Sign out and back in after updating."
+            return None
+        effects = subprocess.check_output(command + ["org.kde.kwin.ShapeCorners.WindowManager.thumbnailEffects"],
+                                          stderr=subprocess.DEVNULL, timeout=3, text=True)
+        return [name for name in effects.splitlines() if name in ("overview", "windowview")]
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
 def report():
     try:
         active = active_theme() == THEME
@@ -25,6 +42,7 @@ def report():
         active = None
     return {"Plasma": version("plasmashell"), "KWin": version("kwin_wayland"),
             "session": os.getenv("XDG_SESSION_TYPE","unknown"), "effect": status(),
+            "thumbnailSupport": thumbnail_support(),
             "blurLoaded": query("isEffectLoaded","blur"), "roundedTheme": active,
             "paused": PAUSED.exists(), "notificationInstall": (STATE/"user-notifications.json").is_file(),
             "scheduled": (STATE/"schedule.json").is_file(),
