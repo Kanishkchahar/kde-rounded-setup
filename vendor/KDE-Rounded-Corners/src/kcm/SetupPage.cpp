@@ -9,6 +9,9 @@
 #include <QColorDialog>
 #include <QDir>
 #include <QFileInfo>
+#include <QFileDialog>
+#include <QTimeEdit>
+#include <QPlainTextEdit>
 #include <QInputDialog>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -344,6 +347,34 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
         row->addWidget(button);
     profileLayout->setContentsMargins(0, 0, 0, 0);
     profileLayout->addLayout(row);
+    auto *tools = new QHBoxLayout;
+    profilesLayout->addLayout(tools);
+    auto *importLook = new QPushButton(i18n("Import…"));
+    auto *exportLook = new QPushButton(i18n("Export current…"));
+    auto *schedule = new QPushButton(i18n("Day and night…"));
+    for (auto *button : {importLook, exportLook, schedule}) tools->addWidget(button);
+    tools->addStretch();
+    connect(schedule, &QPushButton::clicked, this, &SetupPage::scheduleLooks);
+    connect(exportLook, &QPushButton::clicked, this, [this] {
+        const auto path = QFileDialog::getSaveFileName(this, i18n("Export current appearance"),
+            u"rounded-look.json"_s, i18n("JSON profiles (*.json)"));
+        if (path.isEmpty()) return;
+        auto current = popupValues();
+        current.insert(u"advanced"_s, windowValues());
+        const auto data = QJsonDocument(current).toJson();
+        QSaveFile file(path);
+        if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size() || !file.commit())
+            QMessageBox::warning(this, i18n("Export failed"), file.errorString());
+    });
+    connect(importLook, &QPushButton::clicked, this, [this] {
+        const auto path = QFileDialog::getOpenFileName(this, i18n("Preview a look"), {}, i18n("JSON profiles (*.json)"));
+        if (path.isEmpty()) return;
+        const auto value = readJson(u"profiles.py"_s, {u"import"_s, path});
+        if (value.isEmpty()) return;
+        selectLook(value);
+        ui.tabWidget->setCurrentWidget(this);
+        status->setText(i18n("Imported for review. Choose Apply to use it or save a copy under Saved looks."));
+    });
     auto *moreSaved = new QToolButton(profilesPage);
     moreSaved->setText(i18n("Advanced options"));
     moreSaved->setCheckable(true);
@@ -361,6 +392,23 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
     auto *check = new QPushButton(i18n("Check compatibility"), this);
     auto *restore = new QPushButton(i18n("Restore previous setup…"), this);
     actions->addWidget(check);
+    auto *diagnostics = new QPushButton(i18n("Diagnostic report…"));
+    actions->addWidget(diagnostics);
+    connect(diagnostics, &QPushButton::clicked, this, [this] {
+        QByteArray report;
+        if (!run(u"python3"_s, {root + u"/scripts/diagnostics.py"_s}, &report)) return;
+        QDialog dialog(this);
+        dialog.setWindowTitle(i18n("Diagnostic report"));
+        auto *layout = new QVBoxLayout(&dialog);
+        auto *text = new QPlainTextEdit(QString::fromUtf8(report));
+        text->setReadOnly(true);
+        layout->addWidget(text);
+        auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close);
+        layout->addWidget(buttons);
+        connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        dialog.resize(520, 380);
+        dialog.exec();
+    });
     actions->addWidget(restore);
     profilesLayout->addWidget(savedTools);
     profilesLayout->addStretch();
@@ -669,6 +717,56 @@ void SetupPage::updateProfiles(const QString &selected)
     profiles->clear();
     profiles->addItems(savedProfiles.keys());
     profiles->setCurrentIndex(qMax(0, profiles->findText(selected)));
+}
+
+void SetupPage::scheduleLooks()
+{
+    QDialog dialog(this);
+    dialog.setWindowTitle(i18n("Day and night"));
+    auto *form = new QFormLayout(&dialog);
+    QFile file(state + u"schedule.json"_s);
+    QJsonObject saved;
+    if (file.open(QIODevice::ReadOnly)) saved = QJsonDocument::fromJson(file.readAll()).object();
+    auto *active = new QCheckBox(i18n("Automatically switch saved looks"));
+    active->setChecked(!saved.isEmpty());
+    form->addRow(active);
+    auto period = [&](const QString &name, const QString &key, QTime fallback) {
+        auto *box = new QComboBox;
+        box->addItems(savedProfiles.keys());
+        box->setCurrentText(saved.value(key + u"Name"_s).toString());
+        auto *clock = new QTimeEdit;
+        clock->setDisplayFormat(u"HH:mm"_s);
+        const auto time = QTime::fromString(saved.value(key + u"Start"_s).toString(), u"HH:mm"_s);
+        clock->setTime(time.isValid() ? time : fallback);
+        auto *row = new QHBoxLayout;
+        row->addWidget(box,1);
+        row->addWidget(clock);
+        form->addRow(name, row);
+        return std::pair(box,clock);
+    };
+    const auto day = period(i18n("Day"), u"day"_s, QTime(7,0));
+    const auto night = period(i18n("Night"), u"night"_s, QTime(19,0));
+    auto *hint = new QLabel(i18n("Save two looks first. The timer uses copies of the selected looks at local times and after login. Saving this schedule takes effect independently of Apply."));
+    hint->setWordWrap(true);
+    form->addRow(hint);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    form->addRow(buttons);
+    dialog.resize(460, dialog.sizeHint().height());
+    if (!dialog.exec()) return;
+    QStringList args{root + u"/scripts/profiles.py"_s};
+    if (active->isChecked()) {
+        if (day.first->currentText() == night.first->currentText()) {
+            QMessageBox::warning(this,i18n("Day and night"),i18n("Choose two different saved looks."));
+            return;
+        }
+        args << u"schedule"_s << day.second->text() << night.second->text()
+             << day.first->currentText() << night.first->currentText();
+    } else args << u"disable"_s;
+    if (run(u"python3"_s, args))
+        QMessageBox::information(this, i18n("Day and night"), active->isChecked() ?
+            i18n("Schedule enabled.") : i18n("Schedule disabled."));
 }
 
 void SetupPage::saveProfile(bool remove)

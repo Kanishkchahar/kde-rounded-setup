@@ -59,6 +59,7 @@ class SetupPage final : public QWidget
     QPushButton *undo, *redo;
     void rememberEdit();
     void expandedPreview();
+    void scheduleLooks();
     void reviewChanges();
     QSlider *transparency;
     QJsonObject baseline, baselineWindows, schema, savedProfiles;

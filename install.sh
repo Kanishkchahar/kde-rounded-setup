@@ -52,6 +52,7 @@ EOF
 if [[ "${1:-}" == --restore || "${1:-}" == --uninstall ]]; then
   (( $# == 1 )) || { echo "Use $1 on its own." >&2; exit 2; }
   state="${XDG_STATE_HOME:-$HOME/.local/state}/kde-rounded-setup"
+  if [[ -f "$state/schedule.json" ]]; then python3 "$ROOT/scripts/profiles.py" disable; fi
   if [[ "$1" == --restore || -f "$state/settings.json" ]]; then
     python3 "$ROOT/scripts/state.py" restore
   fi
