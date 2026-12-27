@@ -3,13 +3,19 @@
 #include "Preview.h"
 #include <KLocalizedString>
 #include <QButtonGroup>
+#include <QCheckBox>
+#include <QSettings>
+#include <QSlider>
+#include <QSpinBox>
+#include <QTimer>
 #include <QPushButton>
 #include <QLabel>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QGridLayout>
 #include <QFrame>
-#include <QMenu>
+#include <QStylePainter>
+#include <QStyleOptionButton>
 #include <QPainter>
 #include <QPainterPath>
 #include <QProcess>
@@ -26,8 +32,8 @@ using namespace ShapeCorners;
 using namespace Qt::StringLiterals;
 namespace {
 const QStringList titles{ i18n("App windows"),i18n("Notifications"),i18n("Menus & popups") };
-const QStringList popupCorners{i18n("Square"), i18n("Soft"), i18n("Round")};
-const QStringList windowCorners{i18n("Square"), i18n("Small curve"), i18n("Soft square"), i18n("Launcher-style")};
+const QStringList popupCorners{i18n("Square"), i18n("Small"), i18n("Medium"), i18n("Round")};
+const QStringList windowCorners{i18n("Square"), i18n("Small curve"), i18n("Soft square"), i18n("Circular")};
 const int launcherStyle = 3;
 const QJsonObject launcherCorners{
     {u"activeRadius"_s, 24},
@@ -49,14 +55,91 @@ const QJsonObject launcherCorners{
     {u"inactivePrimaryGradient"_s, false},
     {u"markTranslucent"_s, true},
 };
+
+QColor mix(const QColor &base, const QColor &tint, double amount)
+{
+    return QColor::fromRgbF(std::lerp(base.redF(), tint.redF(), amount),
+                            std::lerp(base.greenF(), tint.greenF(), amount),
+                            std::lerp(base.blueF(), tint.blueF(), amount));
+}
+
+// Keep keyboard navigation and accessibility from the native checkbox.
+class PowerSwitch final : public QCheckBox {
+public:
+    using QCheckBox::QCheckBox;
+    QSize sizeHint() const override { return QSize(54, 34); }
+    bool hitButton(const QPoint &pos) const override { return rect().contains(pos); }
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        const auto color = isChecked() ? palette().highlight() : palette().mid();
+        const QRectF track(4, (height() - 26) / 2., 46, 26);
+        p.setPen(Qt::NoPen);
+        p.setBrush(color);
+        p.drawRoundedRect(track, 13, 13);
+        p.setBrush(isChecked() ? palette().highlightedText() : palette().window());
+        p.drawEllipse(track.center() + QPointF(isChecked() ? 10 : -10, 0), 10, 10);
+        if (hasFocus() || underMouse()) {
+            p.setPen(QPen(color, 1.5));
+            p.setBrush(Qt::NoBrush);
+            p.drawRoundedRect(track.adjusted(-3,-3,3,3),16,16);
+        }
+    }
+};
+
+class CornerChoice final : public QPushButton {
+public:
+    CornerChoice(int index, const QString &text, QWidget *owner)
+        : QPushButton(text, owner), index(index)
+    {
+        setMinimumHeight(84);
+        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    }
+    QSize sizeHint() const override
+    {
+        return QSize(fontMetrics().horizontalAdvance(text()) + 24, 66 + fontMetrics().height());
+    }
+    void paintEvent(QPaintEvent *) override
+    {
+        QStylePainter p(this);
+        QStyleOptionButton option;
+        initStyleOption(&option);
+        option.text.clear();
+        p.drawControl(QStyle::CE_PushButton, option);
+        p.setRenderHint(QPainter::Antialiasing);
+        const QColor color = isChecked() ? palette().highlight().color() : palette().buttonText().color();
+        const double x = width() / 2.;
+        const double y = (height() - fontMetrics().height()) / 2. - 1;
+        const QRectF sample(x - 24, y - 17, 48, 34);
+        const bool window = property("windowShape").toBool();
+        const double radius = window ? std::array{0, 6, 14, 16}[index] : std::array{0, 6, 10, 16}[index];
+        auto tint = color;
+        tint.setAlpha(isChecked() ? 45 : 16);
+        p.setBrush(tint);
+        p.setPen(QPen(color, 1.6));
+        p.drawPath(previewCornerPath(sample, radius, window && index < 3 ? 0.55 : 0.0));
+        if (isChecked()) {
+            p.setPen(QPen(color, 2.2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            p.drawPolyline(QPolygonF{{x-6,y}, {x-2,y+4}, {x+6,y-5}});
+        }
+        p.setPen(palette().buttonText().color());
+        p.drawText(rect().adjusted(2,0,-2,-9), Qt::AlignHCenter | Qt::AlignBottom, text());
+    }
+private:
+    const int index;
+};
+
 QButtonGroup *segments(QLayout *layout,const QStringList &labels,const QString &name,QWidget *owner)
 {
     auto *group=new QButtonGroup(owner);
     group->setObjectName(name);
     for(int index=0;index<labels.size();++index) {
-        auto *button=new QPushButton(QString(labels[index]).replace(u"&"_s,u"&&"_s),owner);
+        QPushButton *button = qobject_cast<QGridLayout *>(layout)
+            ? new CornerChoice(index, labels[index], owner)
+            : new QPushButton(QString(labels[index]).replace(u"&"_s,u"&&"_s), owner);
         button->setObjectName(name+QString::number(index));
-        button->setCheckable(true); button->setMinimumHeight(38);
+        button->setCheckable(true); button->setMinimumHeight(qMax(36, button->minimumHeight()));
         button->setCursor(Qt::PointingHandCursor);
         group->addButton(button,index);
         if (auto *grid = qobject_cast<QGridLayout *>(layout))
@@ -67,27 +150,35 @@ QButtonGroup *segments(QLayout *layout,const QStringList &labels,const QString &
     return group;
 }
 
-QString surfaceStyle(bool dark)
+QString surfaceStyle(const QPalette &palette)
 {
-    const QString background = dark ? u"#101619"_s : u"#f1f5f4"_s;
-    const QString panel = dark ? u"#182125"_s : u"#ffffff"_s;
-    const QString border = dark ? u"#354347"_s : u"#cddbd7"_s;
-    const QString ink = dark ? u"#eaf6f2"_s : u"#162b29"_s;
-    const QString muted = dark ? u"#a5b8b6"_s : u"#526763"_s;
-    const QString accent = dark ? u"#79e2c6"_s : u"#126555"_s;
-    const QString selected = dark ? u"#203d36"_s : u"#def1e9"_s;
-    const QString onAccent = dark ? u"#0d2921"_s : u"#ffffff"_s;
+    const auto window = palette.window().color();
+    const auto text = palette.windowText().color();
+    const bool dark = window.lightness() < 128;
+    const auto background = mix(window, Qt::black, dark ? .17 : .015).name();
+    const auto panel = mix(window, Qt::white, dark ? .028 : .90).name();
+    const auto border = mix(window, text, .16).name();
+    const auto ink = text.name();
+    const auto muted = mix(window, text, .73).name();
+    const auto highlight = palette.highlight().color();
+    const auto accent = mix(highlight, text, dark ? .30 : .40).name();
+    const auto selected = mix(QColor(panel), highlight, dark ? .17 : .11).name();
+    const auto onAccent = dark ? QStringLiteral("#12151c") : QStringLiteral("#ffffff");
     return QString::fromLatin1(R"(
         #surfaceSettings { background: %1; }
         #surfaceBody { background: %1; }
-        #surfaceSettings QLabel { color: %4; }
+        #surfaceSettings QLabel, #surfaceSettings QCheckBox { color: %4; }
+        #surfaceSettings QCheckBox { spacing: 8px; }
+        #surfaceSettings QCheckBox#surfaceLive, #surfaceSettings QCheckBox#surfaceMaster { font-weight: bold; }
+        #surfaceSettings QSlider::groove:horizontal { background: %3; height: 5px; border-radius: 2px; }
+        #surfaceSettings QSlider::sub-page:horizontal { background: %6; border-radius: 2px; }
+        #surfaceSettings QSlider::handle:horizontal { background: %6; width: 15px; margin: -5px 0; border-radius: 7px; }
         #surfaceSettings QLabel[secondary="true"] { color: %5; }
-        #surfaceSettings #surfaceWordmark { color: %6; font-weight: bold; }
-        #surfaceSettings #surfaceNavigation, #surfaceSettings #surfaceFooter {
+        #surfaceSettings #surfaceNavigation {
             background: %2; border: 1px solid %3; border-radius: 10px;
         }
         #surfaceSettings QFrame#previewCard, #surfaceSettings QFrame#controlCard {
-            background: %2; border: 1px solid %3; border-radius: 14px;
+            background: %2; border: 1px solid %3; border-radius: 12px;
         }
         #surfaceSettings QPushButton {
             color: %4; background: %2; border: 1px solid %3; border-radius: 7px;
@@ -99,7 +190,11 @@ QString surfaceStyle(bool dark)
         #surfaceSettings QPushButton[section="true"]:checked, #surfaceSettings QPushButton[section="true"]:focus {
             border-color: %6;
         }
-        #surfaceSettings QPushButton[cornerChoice="true"] { padding-left: 5px; padding-right: 5px; }
+        #surfaceSettings QPushButton#surfaceDefaults { border: none; color: %6; padding: 3px 5px; }
+        #surfaceSettings QPushButton#surfaceDefaults:hover, #surfaceSettings QPushButton#surfaceDefaults:focus { background: %7; }
+        #surfaceSettings QPushButton[cornerChoice="true"] { border-radius: 10px; }
+        #surfaceSettings QPushButton[cornerChoice="true"]:checked { border-width: 2px; }
+        #surfaceSettings QFrame#surfaceLine { background: %3; border: none; }
         #surfaceSettings QPushButton#surfaceApply { background: %6; color: %8; border-color: %6; font-weight: bold; }
         #surfaceSettings QPushButton:disabled, #surfaceSettings QPushButton#surfaceApply:disabled {
             background: %1; color: %5; border-color: %3;
@@ -107,35 +202,52 @@ QString surfaceStyle(bool dark)
     )").arg(background, panel, border, ink, muted, accent, selected, onAccent);
 }
 
-QIcon cornerIcon(int style, const QColor &color)
+// A scalable dusk landscape makes changes to glass and window edges visible.
+void paintLandscape(QPainter &p, const QRectF &bounds, bool dark)
 {
-    QPixmap icon(32, 32);
-    icon.setDevicePixelRatio(2);
-    icon.fill(Qt::transparent);
-    QPainter painter(&icon);
-    painter.setRenderHint(QPainter::Antialiasing);
-    painter.setPen(QPen(color, 1.2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-    QPainterPath stroke;
-    stroke.moveTo(3, 13);
-    if (style == 0) {
-        stroke.lineTo(3, 3);
-    } else if (style == 1) {
-        stroke.lineTo(3, 7);
-        stroke.quadTo(3, 3, 7, 3);
-    } else if (style == launcherStyle) {
-        stroke.arcTo(QRectF(3, 3, 20, 20), 180, -90);
-    } else {
-        stroke.cubicTo(3, 5, 5, 3, 13, 3);
+    p.save();
+    p.translate(bounds.topLeft());
+    const double w = bounds.width(), h = bounds.height();
+    QLinearGradient sky(0, 0, 0, h * .72);
+    sky.setColorAt(0, QColor(dark ? "#282953" : "#70b4eb"));
+    sky.setColorAt(.58, QColor(dark ? "#9069b8" : "#c3c9f8"));
+    sky.setColorAt(1, QColor(dark ? "#ffad94" : "#ffe0bf"));
+    p.fillRect(QRectF(0, 0, w, h), sky);
+    p.setPen(Qt::NoPen);
+    const QPointF sun(.74*w, .17*h);
+    const double r = qMin(w, h) * .049;
+    QRadialGradient halo(sun, 4*r);
+    halo.setColorAt(0, QColor(255,228,190,92));
+    halo.setColorAt(1, Qt::transparent);
+    p.setBrush(halo);
+    p.drawEllipse(sun, 4*r, 4*r);
+    p.setBrush(QColor("#fff2d8"));
+    p.drawEllipse(sun, r, r);
+    if (dark) {
+        for (int i=1; i<=76; ++i) {
+            p.setBrush(QColor(255,255,255,70+i*23%155));
+            const double size = i%7 == 1 ? 1.05 : .58;
+            p.drawEllipse(QPointF(w*(i*73%97)/97., h*(i*i*7%103)/234.), size, size);
+        }
     }
-    stroke.lineTo(13, 3);
-    painter.drawPath(stroke);
-    if (style == launcherStyle) {
-        QColor rim = color;
-        rim.setAlphaF(0.45);
-        painter.setPen(QPen(rim, 1));
-        painter.drawArc(QRectF(6, 6, 14, 14), 90 * 16, 90 * 16);
-    }
-    return QIcon(icon);
+    const auto ridge = [&](const QPolygonF &points, const QColor &top, const QColor &bottom) {
+        QLinearGradient slope(0, .38*h, 0, h);
+        slope.setColorAt(0, top);
+        slope.setColorAt(1, bottom);
+        p.setBrush(slope);
+        p.drawPolygon(points);
+    };
+    ridge({{0,.35*h},{.1*w,.42*h},{.22*w,.37*h},{.61*w,.56*h},{.92*w,.38*h},
+           {w,.32*h},{w,h},{0,h}}, "#8273bb", "#f0afad");
+    ridge({{0,.5*h},{.16*w,.6*h},{.32*w,.52*h},{.59*w,.67*h},{.82*w,.57*h},
+           {w,.46*h},{w,h},{0,h}}, "#52539a", "#baa3d7");
+    ridge({{0,.54*h},{.32*w,.71*h},{.68*w,.82*h},{w,.68*h},{w,h},{0,h}},
+          "#343d78", "#737bb3");
+    ridge({{0,.87*h},{.22*w,.8*h},{.4*w,.84*h},{.76*w,.74*h},{w,.62*h},{w,h},{0,h}},
+          "#162954", "#4d5990");
+    ridge({{0,.72*h},{.18*w,.84*h},{.52*w,.93*h},{.72*w,.91*h},{w,.79*h},{w,h},{0,h}},
+          "#121d3d", "#23355d");
+    p.restore();
 }
 void select(QButtonGroup *group,int id)
 {
@@ -159,7 +271,7 @@ int cornerIndex(const QJsonObject &v,bool window)
         if(std::abs(v.value(u"squircleness"_s).toDouble()-0.55)>0.001) return -1;
         return radius==12?1:radius==24?2:-1;
     }
-    return QStringList{u"square"_s,u"small"_s,u"large"_s}.indexOf(v.value(u"radius"_s).toString());
+    return QStringList{u"square"_s,u"small"_s,u"medium"_s,u"large"_s}.indexOf(v.value(u"radius"_s).toString());
 }
 }
 
@@ -173,19 +285,12 @@ public:
         QPainter p(this);p.setRenderHint(QPainter::Antialiasing);
         const bool dark = palette().window().color().lightness() < 128;
         const QColor ink = palette().text().color();
-        const QColor accent = dark ? QColor("#79e2c6") : QColor("#268270");
+        const QColor accent = palette().highlight().color();
         const QRectF bounds = rect().adjusted(1, 1, -1, -1);
         QPainterPath clip;
         clip.addRoundedRect(bounds, 10, 10);
         p.setClipPath(clip);
-        QLinearGradient backdrop(bounds.topLeft(), bounds.bottomRight());
-        backdrop.setColorAt(0, dark ? QColor("#14252a") : QColor("#e1efec"));
-        backdrop.setColorAt(1, dark ? QColor("#243d37") : QColor("#c8e1d7"));
-        p.fillRect(bounds, backdrop);
-        p.setPen(dark ? QColor(169, 222, 207, 26) : QColor(37, 99, 83, 24));
-        for (int x = 20; x < width(); x += 20)
-            for (int y = 20; y < height(); y += 20)
-                p.drawPoint(x, y);
+        paintLandscape(p, bounds, dark);
 
         // Keep the sample at the same proportions at different panel sizes.
         constexpr double canvasWidth = 530;
@@ -196,12 +301,25 @@ public:
         p.translate(-canvasWidth / 2, -canvasHeight / 2);
         auto card=[&](QRectF box,double radius,bool glass,bool drawRim=true,double blend=0) {
             QColor fill=palette().base().color();if(glass) fill.setAlphaF(1.0-value.value(u"transparency"_s).toInt(16)/100.0);
+            const auto shape = previewCornerPath(box,radius,blend);
+            p.setPen(Qt::NoPen);
+            if (!glass || fill.alpha() > 0) {
+                p.save();
+                QPainterPath outside;
+                outside.addRect(box.adjusted(-24,-24,24,32));
+                outside.addPath(shape);
+                p.setClipPath(outside, Qt::IntersectClip);
+                p.setBrush(QColor(10,12,38,7));
+                for (int i=1; i<=16; ++i)
+                    p.drawPath(previewCornerPath(box.adjusted(-i,6-i,i,6+i),radius+i,blend));
+                p.restore();
+            }
             p.setBrush(fill);
             if (drawRim)
                 p.setPen(QPen(QColor(dark?"#62616c":"#c2c1cb"),1));
             else
                 p.setPen(Qt::NoPen);
-            p.drawPath(previewCornerPath(box,radius,blend));
+            p.drawPath(shape);
         };
         auto text=[&](QRectF box,const QString &label,int size,bool bold=false) {QFont f=font();f.setPointSize(size);f.setBold(bold);p.setFont(f);p.setPen(ink);p.drawText(box,Qt::AlignVCenter|Qt::AlignLeft,label);};
         const double r=category==0?value.value(u"activeRadius"_s).toDouble():value.value(u"radius"_s)==u"square"_s?0:value.value(u"radius"_s)==u"small"_s?12:value.value(u"radius"_s)==u"medium"_s?18:24;
@@ -209,7 +327,7 @@ public:
         setProperty("category",category);
         const bool glass=value.value(u"glass"_s).toBool();
         if(category==0) {
-            const QRectF box(38, 44, canvasWidth - 76, canvasHeight - 88);
+            const QRectF box(32, 24, canvasWidth - 64, canvasHeight - 48);
             const double blend = value.value(u"squircle"_s).toBool()
                 ? value.value(u"squircleness"_s).toDouble() : 0;
             card(box,r,false,false,blend);
@@ -229,17 +347,41 @@ public:
                 p.setPen(QPen(rim, outline));
                 p.drawPath(previewCornerPath(box.adjusted(inset, inset, -inset, -inset), rimRadius, blend));
             }
-            text(QRectF(box.x()+20,box.y()+8,box.width()-70,30),i18n("Files"),11,true);
-            text(QRectF(box.right()-28,box.y()+8,20,30),u"×"_s,14);
-            p.setPen(QPen(palette().mid().color(),1));p.drawLine(QPointF(box.left()+1,box.top()+46),QPointF(box.right()-1,box.top()+46));
-            text(QRectF(box.x()+18,box.y()+60,85,25),i18n("Home"),10);
-            text(QRectF(box.x()+18,box.y()+90,85,25),i18n("Downloads"),9);
-            p.setPen(QPen(palette().mid().color(), 1));
-            p.drawLine(QPointF(box.left()+108,box.top()+46), QPointF(box.left()+108,box.bottom()-16));
+            const auto separator = mix(palette().base().color(), ink, .13);
+            text(QRectF(54,34,250,30), i18n("Files"), 12, true);
+            p.setPen(QPen(ink,1.6));
+            p.drawLine(404,52,415,52);
+            p.drawRect(QRectF(434,44,10,10));
+            p.drawLine(464,44,474,54);
+            p.drawLine(464,54,474,44);
+            p.setPen(QPen(separator,1));
+            p.drawLine(33,74,497,74);
+            p.drawLine(161,74,161,275);
+            p.setPen(Qt::NoPen);
+            p.setBrush(mix(palette().base().color(), accent, .23));
+            p.drawRoundedRect(QRectF(43,88,107,32),6,6);
+            text(QRectF(54,88,102,32), i18n("Home"), 10, true);
+            text(QRectF(54,126,102,30), i18n("Downloads"), 10);
+            text(QRectF(54,162,102,30), i18n("Recent"), 10);
             const auto names=QStringList{i18n("Documents"),i18n("Pictures"),i18n("Music")};
-            for(int i=0;i<3;++i) {const double x = box.x() + 142 + i * 98;
-                p.setPen(Qt::NoPen);p.setBrush(accent);p.drawRoundedRect(QRectF(x,box.y()+80,43,31),5,5);p.drawRoundedRect(QRectF(x,box.y()+74,20,15),3,3);
-                text(QRectF(x-5,box.y()+117,85,24),names[i],9);
+            for (int i=0; i<3; ++i) {
+                const double x = 218 + i * 110;
+                p.setPen(Qt::NoPen);
+                p.setBrush(accent.darker(127));
+                p.drawRoundedRect(QRectF(x-25,129,23,14),4,4);
+                p.drawRoundedRect(QRectF(x-25,134,50,34),5,5);
+                p.setBrush(QColor("#f4f6fc"));
+                p.drawRoundedRect(QRectF(x-21,137,42,16),2,2);
+                QLinearGradient folder(0,140,0,171);
+                folder.setColorAt(0, accent.lighter(121));
+                folder.setColorAt(1, accent);
+                p.setBrush(folder);
+                p.drawRoundedRect(QRectF(x-25,141,50,31),5,5);
+                QFont label = font();
+                label.setPointSize(10);
+                p.setFont(label);
+                p.setPen(ink);
+                p.drawText(QRectF(x-54,182,108,24),Qt::AlignCenter,names[i]);
             }
         } else if(category==1) {
             QRectF box(canvasWidth*0.13,canvasHeight/2.0-65,canvasWidth*0.74,130);card(box,r,glass);
@@ -251,14 +393,19 @@ public:
             p.setPen(Qt::NoPen);p.setBrush(palette().mid());p.drawRoundedRect(QRectF(box.x()+78,box.y()+99,box.width()-103,5),2,2);
             p.setBrush(accent);p.drawRoundedRect(QRectF(box.x()+78,box.y()+99,(box.width()-103)*0.6,5),2,2);
         } else {
-            QRectF cal(canvasWidth*0.51,22,canvasWidth*0.34,canvasHeight-44);card(cal,r,glass);
+            QRectF cal(canvasWidth*0.54,22,canvasWidth*0.40,canvasHeight-44);card(cal,r,glass);
             text(QRectF(cal.x()+18,cal.y()+12,cal.width()-30,26),i18n("Calendar"),11,true);
-            for(int row=0;row<4;++row) for(int col=0;col<7;++col) {
+            QFont dayFont = font();
+            dayFont.setPointSize(9);
+            p.setFont(dayFont);
+            for(int row=0;row<5;++row) for(int col=0;col<7;++col) {
                 int day=row*7+col+1;QRectF cell(cal.x()+12+col*(cal.width()-24)/7,cal.y()+55+row*30,(cal.width()-24)/7,25);
                 if(day==16){p.setBrush(accent);p.setPen(Qt::NoPen);p.drawRoundedRect(cell,6,6);}
-                text(cell,QString::number(day),8);
+                if (day > 31) break;
+                p.setPen(day == 16 ? palette().highlightedText().color() : ink);
+                p.drawText(cell, Qt::AlignCenter, QString::number(day));
             }
-            QRectF volume(canvasWidth*0.1,canvasHeight*0.42,canvasWidth*0.52,85);card(volume,r,glass);
+            QRectF volume(canvasWidth*0.06,canvasHeight*0.36,canvasWidth*0.44,85);card(volume,r,glass);
             text(QRectF(volume.x()+18,volume.y()+9,volume.width()-30,24),i18n("Volume"),10,true);
             p.setPen(QPen(palette().mid().color(),6,Qt::SolidLine,Qt::RoundCap));p.drawLine(QPointF(volume.x()+22,volume.y()+56),QPointF(volume.right()-22,volume.y()+56));
             p.setPen(QPen(accent,6,Qt::SolidLine,Qt::RoundCap));p.drawLine(QPointF(volume.x()+22,volume.y()+56),QPointF(volume.x()+volume.width()*0.65,volume.y()+56));
@@ -271,24 +418,46 @@ SurfacePage::SurfacePage(QWidget *parent):QWidget(parent)
 {
     setObjectName(u"surfaceSettings"_s);
     setAttribute(Qt::WA_StyledBackground);
-    const bool dark = palette().window().color().lightness() < 128;
-    setStyleSheet(surfaceStyle(dark));
-
+    setStyleSheet(surfaceStyle(palette()));
     auto *outer = new QVBoxLayout(this);
-    outer->setContentsMargins(22, 18, 22, 18);
-    outer->setSpacing(14);
+    outer->setContentsMargins(20, 18, 20, 16);
+    outer->setSpacing(16);
 
-    auto *wordmark = new QLabel(i18n("Rounded Setup"), this);
-    wordmark->setObjectName(u"surfaceWordmark"_s);
-    outer->addWidget(wordmark);
+    auto *power = new QHBoxLayout;
+    auto *intro = new QVBoxLayout;
+    intro->setSpacing(3);
+    auto *title = new QLabel(i18n("Rounded Setup"), this);
+    auto titleFont = font();
+    titleFont.setPointSizeF(titleFont.pointSizeF() + 6);
+    titleFont.setBold(true);
+    title->setFont(titleFont);
+    intro->addWidget(title);
+    masterInfo = new QLabel(this);
+    masterInfo->setProperty("secondary", true);
+    masterInfo->setTextFormat(Qt::PlainText);
+    masterInfo->setWordWrap(true);
+    intro->addWidget(masterInfo);
+    power->addLayout(intro, 1);
+    powerState = new QLabel(this);
+    power->addWidget(powerState);
+    master = new PowerSwitch(this);
+    master->setFixedSize(master->sizeHint());
+    master->setObjectName(u"surfaceMaster"_s);
+    master->setAccessibleName(i18n("Enable Rounded Setup"));
+    master->setToolTip(i18n("Turn off to restore your previous desktop appearance. Your settings are saved."));
+    power->addWidget(master);
+    outer->addLayout(power);
 
     auto *navigation = new QFrame(this);
     navigation->setObjectName(u"surfaceNavigation"_s);
     auto *nav = new QHBoxLayout(navigation);
     nav->setContentsMargins(5, 5, 5, 5);
     tabs = segments(nav, titles, u"surfaceTab"_s, navigation);
-    for (auto *button : tabs->buttons())
+    const QStringList icons{u"window"_s, u"preferences-desktop-notification"_s, u"application-menu"_s};
+    for (auto *button : tabs->buttons()) {
         button->setProperty("section", true);
+        button->setIcon(QIcon::fromTheme(icons[tabs->id(button)]));
+    }
     outer->addWidget(navigation);
 
     auto *scroll = new QScrollArea(this);
@@ -303,57 +472,74 @@ SurfacePage::SurfacePage(QWidget *parent):QWidget(parent)
     scroll->setWidget(body);
     outer->addWidget(scroll, 1);
 
-    heading = new QLabel(body);
-    QFont title = font();
-    title.setPointSize(title.pointSize() + 10);
-    title.setBold(true);
-    heading->setFont(title);
-    layout->addWidget(heading);
-    subtitle = new QLabel(body);
-    subtitle->setProperty("secondary", true);
-    subtitle->setWordWrap(true);
-    layout->addWidget(subtitle);
-
     auto *workspace = new QHBoxLayout;
     workspace->setSpacing(14);
     layout->addLayout(workspace, 1);
 
-    auto *controls = new QFrame(body);
+    controls = new QFrame(body);
     controls->setObjectName(u"controlCard"_s);
-    controls->setMinimumWidth(292);
-    controls->setMaximumWidth(310);
+    controls->setMinimumWidth(285);
+    controls->setMaximumWidth(360);
     auto *rows = new QVBoxLayout(controls);
     rows->setContentsMargins(16, 16, 16, 16);
-    rows->setSpacing(12);
+    rows->setSpacing(10);
     QFont bold = font();
     bold.setBold(true);
     auto *cornerLabel = new QLabel(i18n("Corner style"), controls);
     cornerLabel->setFont(bold);
-    rows->addWidget(cornerLabel);
+    auto *cornerHeader = new QHBoxLayout;
+    cornerHeader->addWidget(cornerLabel, 1);
+    auto *defaultsButton = new QPushButton(i18n("Defaults"), controls);
+    defaultsButton->setObjectName(u"surfaceDefaults"_s);
+    defaultsButton->setToolTip(i18n("Use the recommended settings for this tab"));
+    connect(defaultsButton, &QPushButton::clicked, this, &SurfacePage::defaults);
+    cornerHeader->addWidget(defaultsButton);
+    rows->addLayout(cornerHeader);
     auto *cornerGrid = new QGridLayout;
     cornerGrid->setColumnStretch(0, 1);
     cornerGrid->setColumnStretch(1, 1);
     corners = segments(cornerGrid, windowCorners, u"surfaceCorner"_s, controls);
     for (auto *button : corners->buttons()) {
         button->setProperty("cornerChoice", true);
-        button->setIcon(cornerIcon(corners->id(button), dark ? QColor("#79e2c6") : QColor("#126555")));
-        button->setIconSize(QSize(16, 16));
     }
-    corners->button(launcherStyle)->setToolTip(i18n("24 px circular corners with a subtle one-pixel rim."));
+    cornerGrid->setSpacing(9);
     rows->addLayout(cornerGrid);
     detail = new QLabel(controls);
     detail->setProperty("secondary", true);
     detail->setWordWrap(true);
     rows->addWidget(detail);
+    auto *line = new QFrame(controls);
+    line->setObjectName(u"surfaceLine"_s);
+    line->setFixedHeight(1);
+    rows->addWidget(line);
 
     auto *finishLabel = new QLabel(i18n("Background"), controls);
     finishLabel->setObjectName(u"surfaceFinishLabel"_s);
     finishLabel->setFont(bold);
-    rows->addSpacing(6);
     rows->addWidget(finishLabel);
     auto *finishRow = new QHBoxLayout;
     finish = segments(finishRow, {i18n("Solid"), i18n("Glass")}, u"surfaceFinish"_s, controls);
     rows->addLayout(finishRow);
+    amountLabel = new QLabel(controls);
+    amountLabel->setFont(bold);
+    rows->addWidget(amountLabel);
+    auto *adjust = new QHBoxLayout;
+    slider = new QSlider(Qt::Horizontal, controls);
+    slider->setObjectName(u"surfaceSlider"_s);
+    slider->setRange(0, 100);
+    amount = new QSpinBox(controls);
+    amount->setObjectName(u"surfaceAmount"_s);
+    amount->setRange(0, 100);
+    amount->setKeyboardTracking(false);
+    adjust->addWidget(slider, 1);
+    adjust->addWidget(amount);
+    rows->addLayout(adjust);
+    maximized = new QCheckBox(i18n("Round maximized windows"), controls);
+    tiled = new QCheckBox(i18n("Round tiled windows"), controls);
+    maximized->setObjectName(u"surfaceMaximized"_s);
+    tiled->setObjectName(u"surfaceTiled"_s);
+    rows->addWidget(maximized);
+    rows->addWidget(tiled);
     custom = new QLabel(controls);
     custom->setWordWrap(true);
     custom->setProperty("secondary", true);
@@ -361,9 +547,18 @@ SurfacePage::SurfacePage(QWidget *parent):QWidget(parent)
     changes = new QLabel(controls);
     changes->setObjectName(u"surfaceChanges"_s);
     changes->setWordWrap(true);
+    changes->setTextFormat(Qt::PlainText);
     changes->setProperty("secondary", true);
     rows->addWidget(changes);
-    workspace->addWidget(controls, 2, Qt::AlignTop);
+    rows->addStretch();
+    more = new QPushButton(i18n("Advanced settings…"), controls);
+    more->setObjectName(u"surfaceMore"_s);
+    more->setMinimumHeight(38);
+    more->setIcon(QIcon::fromTheme(u"configure"_s));
+    more->setToolTip(i18n("Outlines, app rules, saved looks and desktop settings"));
+    connect(more, &QPushButton::clicked, this, &SurfacePage::advancedRequested);
+    rows->addWidget(more);
+    workspace->addWidget(controls, 4);
 
     auto *card = new QFrame(body);
     card->setObjectName(u"previewCard"_s);
@@ -379,19 +574,18 @@ SurfacePage::SurfacePage(QWidget *parent):QWidget(parent)
     previewLayout->addLayout(previewHeader);
     preview = new SurfacePreview(card);
     previewLayout->addWidget(preview, 1);
-    workspace->addWidget(card, 5);
+    workspace->addWidget(card, 6);
 
     auto *actionBar = new QFrame(this);
     actionBar->setObjectName(u"surfaceFooter"_s);
     auto *footer = new QHBoxLayout(actionBar);
-    footer->setContentsMargins(10, 7, 10, 7);
-    more = new QPushButton(i18n("More settings…"), actionBar);
-    more->setObjectName(u"surfaceMore"_s);
-    auto *menu = new QMenu(more);
-    menu->addAction(i18n("Recommended defaults for this tab"), this, &SurfacePage::defaults);
-    menu->addAction(i18n("Detailed settings…"), this, [this] { Q_EMIT advancedRequested(); });
-    more->setMenu(menu);
-    footer->addWidget(more);
+    footer->setContentsMargins(0, 0, 0, 0);
+    footer->setSpacing(12);
+    live = new QCheckBox(i18n("Apply live"), actionBar);
+    live->setObjectName(u"surfaceLive"_s);
+    live->setToolTip(i18n("Save edits automatically on these three tabs after a short pause."));
+    live->setChecked(QSettings(u"kde-rounded-setup"_s, u"panel"_s).value(u"live"_s, true).toBool());
+    footer->addWidget(live);
     scope = new QLabel(actionBar);
     scope->setProperty("secondary", true);
     scope->setWordWrap(true);
@@ -403,23 +597,134 @@ SurfacePage::SurfacePage(QWidget *parent):QWidget(parent)
     apply = new QPushButton(i18n("Apply changes"), actionBar);
     apply->setObjectName(u"surfaceApply"_s);
     apply->setMinimumHeight(38);
+    reset->setMinimumHeight(38);
     footer->addWidget(apply);
     outer->addWidget(actionBar);
     select(comparison,1);select(tabs,0);
-    connect(tabs,&QButtonGroup::idClicked,this,[this](int id){selected=id;error.clear();select(comparison,1);refresh();});
+    delay = new QTimer(this);
+    delay->setSingleShot(true);
+    delay->setInterval(320);
+    connect(delay, &QTimer::timeout, this, &SurfacePage::drain);
+    connect(live, &QCheckBox::toggled, this, [this](bool enabled) {
+        QSettings(u"kde-rounded-setup"_s, u"panel"_s).setValue(u"live"_s, enabled);
+        delay->stop();
+        pending.fill(false);
+        if (enabled && canApply(selected)) edit();
+        else refresh();
+    });
+    connect(tabs, &QButtonGroup::idClicked, this, [this](int id) {
+        selected = id;
+        select(comparison, 1);
+        refresh();
+    });
     connect(corners,&QButtonGroup::idClicked,this,&SurfacePage::setCorner);
     connect(finish,&QButtonGroup::idClicked,this,&SurfacePage::setFinish);
     connect(comparison,&QButtonGroup::idClicked,this,[this]{refresh();});
-    connect(reset,&QPushButton::clicked,this,[this]{draft[selected]=saved[selected];error.clear();select(comparison,1);refresh();Q_EMIT edited();});
-    connect(apply,&QPushButton::clicked,this,&SurfacePage::applyCurrent);
-    process=new QProcess(this);
-    connect(process,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,[this](int code,QProcess::ExitStatus status){
-        if(code==0 && status==QProcess::NormalExit) {saved[applying]=submitted;error=i18n("Applied to %1.",titles[applying].toLower());}
-        else error=i18n("Could not apply: %1",QString::fromUtf8(process->readAllStandardError()).trimmed());
-        applying=-1;refresh();Q_EMIT edited();
+    connect(slider, &QSlider::valueChanged, amount, &QSpinBox::setValue);
+    connect(amount, &QSpinBox::valueChanged, this, [this](int value) {
+        if (selected == 0) {
+            draft[0][u"activeRadius"_s] = value;
+            draft[0][u"inactiveRadius"_s] = value;
+        } else {
+            draft[selected][u"transparency"_s] = value;
+        }
+        edit();
     });
-    connect(process,&QProcess::errorOccurred,this,[this](QProcess::ProcessError e){if(e==QProcess::FailedToStart){applying=-1;error=process->errorString();refresh();Q_EMIT edited();}});
+    connect(maximized, &QCheckBox::clicked, this, [this](bool checked) {
+        draft[0][u"skipMaximized"_s] = !checked;
+        edit();
+    });
+    connect(tiled, &QCheckBox::clicked, this, [this](bool checked) {
+        draft[0][u"skipTiled"_s] = !checked;
+        edit();
+    });
+    connect(reset, &QPushButton::clicked, this, [this] {
+        draft[selected] = live->isChecked() ? original[selected] : saved[selected];
+        edit();
+    });
+    connect(apply,&QPushButton::clicked,this,&SurfacePage::applyCurrent);
+    process = new QProcess(this);
+    connect(master, &QCheckBox::clicked, this, [this](bool checked) {
+        if (busy()) return;
+        delay->stop();
+        pending.fill(false);
+        switching = true;
+        switchError.clear();
+        refresh();
+        Q_EMIT edited();
+        process->start(u"python3"_s, {setupRoot() + u"/scripts/master.py"_s, checked ? u"on"_s : u"off"_s});
+    });
+    connect(process, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
+        completed(code == 0 && status == QProcess::NormalExit,
+                  QString::fromUtf8(process->readAllStandardError()).trimmed());
+    });
+    connect(process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
+        if (e == QProcess::FailedToStart) completed(false, process->errorString());
+    });
 }
+
+void SurfacePage::edit()
+{
+    messages[selected].clear();
+    select(comparison, 1);
+    // Keep the newest edit even if a previous slider position is still being saved.
+    pending[selected] = live->isChecked() && (canApply(selected) || applying == selected);
+    if (pending[selected]) delay->start();
+    refresh();
+    Q_EMIT edited();
+}
+
+bool SurfacePage::canApply(int tab) const
+{
+    return enabled && draft[tab] != saved[tab] &&
+        (tab == 0 ? !draft[0].value(u"includePopups"_s).toBool() : available);
+}
+
+void SurfacePage::drain()
+{
+    if (busy() || delay->isActive()) return;
+    for (int tab = 0; tab < 3; ++tab) {
+        if (!pending[tab]) continue;
+        pending[tab] = false;
+        if (canApply(tab)) {
+            submit(tab);
+            return;
+        }
+    }
+    refresh();
+}
+
+void SurfacePage::completed(bool success, const QString &message)
+{
+    if (switching) {
+        switching = false;
+        if (success) {
+            enabled = master->isChecked();
+            windowsLive = enabled;
+            messages.fill(QString());
+        } else {
+            switchError = message.isEmpty() ? i18n("Could not switch Rounded Setup.") : message;
+        }
+        refresh();
+        Q_EMIT edited();
+        return;
+    }
+    const int tab = applying;
+    if (tab < 0) return;
+    applying = -1;
+    if (success) {
+        saved[tab] = submitted;
+        if (tab == 0) windowsLive = message.isEmpty();
+        messages[tab] = message;
+    } else {
+        pending[tab] = false;
+        messages[tab] = i18n("Could not apply changes. %1", message);
+    }
+    drain();
+    refresh();
+    Q_EMIT edited();
+}
+
 void SurfacePage::showEvent(QShowEvent *event)
 {
     QWidget::showEvent(event);
@@ -431,31 +736,53 @@ bool SurfacePage::eventFilter(QObject *watched,QEvent *event)
     if(watched==host && event->type()==QEvent::Close && (busy() || changed())) {
         auto *close=static_cast<QCloseEvent *>(event);
         if(busy()){close->ignore();return true;}
-        QStringList pending;for(int i=0;i<3;++i)if(draft[i]!=saved[i])pending<<titles[i];
+        // The modal prompt runs its own event loop. Never save while asking
+        // whether to discard the pending edits.
+        const bool resume = delay->isActive();
+        delay->stop();
+        QStringList titlesPending;
+        for (int i = 0; i < 3; ++i)
+            if (draft[i] != saved[i]) titlesPending << titles[i];
         const auto answer=QMessageBox::warning(this,i18n("Unapplied changes"),
-            i18n("Changes in %1 have not been applied. Discard them and close?",pending.join(u", "_s)),
+            i18n("Changes in %1 have not been applied. Discard them and close?",titlesPending.join(u", "_s)),
             QMessageBox::Discard|QMessageBox::Cancel,QMessageBox::Cancel);
-        if(answer!=QMessageBox::Discard){close->ignore();return true;}
-        draft=saved;Q_EMIT edited();
+        if (answer != QMessageBox::Discard) {
+            if (resume) delay->start();
+            close->ignore();
+            return true;
+        }
+        pending.fill(false);
+        draft = saved;
+        Q_EMIT edited();
     }
     return QWidget::eventFilter(watched,event);
 }
 SurfacePage::~SurfacePage()
 {
+    delay->stop();
+    pending.fill(false);
     // Let an in-flight atomic file update finish if the host is being torn down.
     if(process->state()!=QProcess::NotRunning) process->waitForFinished(30000);
 }
 bool SurfacePage::changed() const {return draft!=saved;}
-bool SurfacePage::busy() const {return applying>=0;}
+bool SurfacePage::busy() const {return applying>=0 || switching;}
 void SurfacePage::reload(const QJsonObject &windows)
 {
     if(busy()) return;
+    delay->stop();
+    pending.fill(false);
+    messages.fill(QString());
     saved[0]=windows;
     QProcess reader;reader.start(u"python3"_s,{setupRoot()+u"/scripts/surface-style.py"_s,u"read"_s});reader.waitForFinished(10000);
     const auto values=QJsonDocument::fromJson(reader.readAllStandardOutput()).object();
     available=values.value(u"available"_s).toBool();
     saved[1]=values.value(u"notifications"_s).toObject();saved[2]=values.value(u"popups"_s).toObject();
-    error=reader.exitCode()==0?QString():QString::fromUtf8(reader.readAllStandardError());
+    windowsLive = values.value(u"windowsLive"_s).toBool();
+    enabled = values.value(u"enabled"_s).toBool(true);
+    switchError.clear();
+    if (values.isEmpty())
+        messages.fill(i18n("Could not read Rounded Setup settings. Check the installation."));
+    original = saved;
     draft=saved;select(comparison,1);refresh();
 }
 QString SurfacePage::cornerName(const QJsonObject &v) const {const int index=cornerIndex(v,selected==0);return index<0?i18n("Custom"):(selected==0?windowCorners:popupCorners).value(index);}
@@ -466,14 +793,12 @@ QString SurfacePage::finishName(const QJsonObject &v) const
 void SurfacePage::setCorner(int index)
 {
     auto &v=draft[selected];
-    if (index == launcherStyle) {
-        if (selected != 0)
-            return;
+    if (selected == 0 && index == launcherStyle) {
         for (auto it = launcherCorners.constBegin(); it != launcherCorners.constEnd(); ++it)
             v.insert(it.key(), it.value());
     } else if(selected==0){v[u"activeRadius"_s]=QList<int>{0,12,24}[index];v[u"inactiveRadius"_s]=v[u"activeRadius"_s];v[u"squircle"_s]=true;v[u"squircleness"_s]=0.55;}
-    else v[u"radius"_s]=QStringList{u"square"_s,u"small"_s,u"large"_s}[index];
-    error.clear();select(comparison,1);refresh();Q_EMIT edited();
+    else v[u"radius"_s]=QStringList{u"square"_s,u"small"_s,u"medium"_s,u"large"_s}[index];
+    edit();
 }
 void SurfacePage::setFinish(int index)
 {
@@ -481,29 +806,38 @@ void SurfacePage::setFinish(int index)
         return;
     auto &v = draft[selected];
     v[u"glass"_s] = index == 1;
-    if (index == 1)
-        v[u"transparency"_s] = 16;
-    error.clear();select(comparison,1);refresh();Q_EMIT edited();
+    edit();
 }
 void SurfacePage::defaults()
 {
-    setCorner(2);
-    if (selected != 0)
+    setCorner(selected == 0 ? 2 : 3);
+    if (selected != 0) {
+        draft[selected][u"transparency"_s] = 16;
         setFinish(1);
+    }
 }
 void SurfacePage::refresh()
 {
-    heading->setText(titles[selected]);
-    subtitle->setText(QStringList{i18n("Change the edges of your application windows."),i18n("Style the alerts that appear on your desktop."),i18n("Style volume, calendar and desktop menus.")}[selected]);
+    if (!switching) master->setChecked(enabled);
+    master->setEnabled(!busy());
+    powerState->setText(master->isChecked() ? i18n("On") : i18n("Off"));
+    masterInfo->setText(switching ? i18n("Switching appearance…") :
+        !switchError.isEmpty() ? switchError :
+        enabled ? i18n("Customize your windows and Plasma popups.") :
+                  i18n("Your previous appearance is active. Your settings are saved."));
+    controls->setEnabled(enabled && !switching);
     const auto &v=draft[selected];const bool dirty=v!=saved[selected];
-    corners->button(launcherStyle)->setVisible(selected==0);
+    corners->button(launcherStyle)->setToolTip(selected == 0 ?
+        i18n("24 px circular corners with a subtle one-pixel rim.") : i18n("24 px circular corners."));
     const auto &styles = selected == 0 ? windowCorners : popupCorners;
-    for (int index = 0; index < styles.size(); ++index)
+    for (int index = 0; index < styles.size(); ++index) {
+        corners->button(index)->setProperty("windowShape", selected == 0);
         corners->button(index)->setText(styles[index]);
+    }
     select(corners,cornerIndex(v,selected==0));
     const QStringList windowDescriptions{i18n("Straight edges and square corners."), i18n("A compact 12 px curve."),
         i18n("24 px squircle corners with flatter sides."), i18n("24 px circular corners with a thin rim.")};
-    const QStringList popupDescriptions{i18n("Straight edges and square corners."), i18n("12 px circular corners."), i18n("24 px circular corners.")};
+    const QStringList popupDescriptions{i18n("Straight edges and square corners."), i18n("12 px circular corners."), i18n("18 px circular corners."), i18n("24 px circular corners.")};
     detail->setText((selected == 0 ? windowDescriptions : popupDescriptions).value(corners->checkedId()));
     detail->setVisible(corners->checkedId() >= 0);
     const bool backgrounds = selected != 0;
@@ -511,35 +845,80 @@ void SurfacePage::refresh()
     for (auto *button : finish->buttons())
         button->setVisible(backgrounds);
     select(finish, v.value(u"glass"_s).toBool() ? 1 : 0);
+    const bool adjust = !backgrounds || v.value(u"glass"_s).toBool();
+    amountLabel->setText(backgrounds ? i18n("Transparency") : i18n("Corner radius"));
+    amountLabel->setVisible(adjust);
+    slider->setVisible(adjust);
+    amount->setVisible(adjust);
+    slider->setAccessibleName(amountLabel->text());
+    amount->setAccessibleName(amountLabel->text());
+    const QSignalBlocker blockSlider(slider), blockAmount(amount);
+    amount->setSuffix(backgrounds ? u" %"_s : i18n(" px"));
+    const int value = backgrounds ? v.value(u"transparency"_s).toInt(16) : v.value(u"activeRadius"_s).toInt();
+    slider->setValue(value);
+    amount->setValue(value);
+    maximized->setVisible(!backgrounds);
+    tiled->setVisible(!backgrounds);
+    maximized->setChecked(!v.value(u"skipMaximized"_s).toBool(true));
+    tiled->setChecked(!v.value(u"skipTiled"_s).toBool(true));
     custom->setVisible(corners->checkedId() < 0);
-    custom->setText(i18n("Your custom settings are kept. Choose a style above to replace that part."));
+    custom->setText(i18n("Custom shape. Choose a preset or adjust the radius above."));
     QStringList lines;
     if(cornerName(v)!=cornerName(saved[selected]))lines<<i18n("Corners: %1 → %2",cornerName(saved[selected]),cornerName(v));
     if (backgrounds && finishName(v) != finishName(saved[selected]))
         lines << i18n("Background: %1 → %2", finishName(saved[selected]), finishName(v));
-    if(dirty && lines.isEmpty())lines<<i18n("The selected style will replace your custom values.");
-    QString message = lines.join(u"\n"_s);
-    if(!error.isEmpty())message=error;
-    const bool coupled=selected==0 && v.value(u"includePopups"_s).toBool();
-    if(coupled)message=i18n("Your detailed window rules also affect popups. Turn off “Round menus, tooltips and notifications” in More settings first.");
-    if(selected!=0 && !available)message=i18n("Independent styling needs the updated notification applet. Install it, then sign out and back in.");
-    changes->setText(busy() ? i18n("Applying changes…") : message);
-    changes->setVisible(!changes->text().isEmpty());
-    scope->setText(dirty ? i18n("Unapplied changes") : i18n("All changes saved in this tab"));
-    apply->setEnabled(dirty && !busy() && !coupled && (selected==0 || available));
-    reset->setEnabled(dirty && !busy());more->setEnabled(!busy());
-    for(auto *group:{tabs,corners,finish,comparison})for(auto *button:group->buttons())button->setEnabled(!busy());
+    QString message = messages[selected];
+    const bool coupled = !backgrounds && v.value(u"includePopups"_s).toBool();
+    if (message.isEmpty() && coupled)
+        message = i18n("Turn off popup rounding in Advanced settings → Performance to edit windows separately.");
+    if (message.isEmpty() && backgrounds && !available)
+        message = i18n("Use Advanced settings for a shared style. Separate styles need the optional notification applet.");
+    if (message.isEmpty() && !backgrounds && !windowsLive)
+        message = i18n("KWin has no active corner effect. Enable Rounded Setup in Desktop Effects.");
+    if (message.isEmpty() && dirty && !live->isChecked()) message = lines.join(u"\n"_s);
+    changes->setText(message);
+    changes->setVisible(enabled && !message.isEmpty());
+    const bool automatic = live->isChecked();
+    const bool waiting = pending[selected] || applying == selected;
+    const bool previewOnly = !enabled || (backgrounds && !available) || coupled;
+    scope->setText(previewOnly ? i18n("Preview only") : waiting ? i18n("Applying changes…") : dirty ? i18n("Unapplied changes") :
+        automatic ? i18n("Changes save automatically") : i18n("All changes saved in this tab"));
+    apply->setVisible(!previewOnly && (!automatic || (dirty && !waiting)));
+    apply->setEnabled(canApply(selected) && !busy());
+    reset->setText(automatic ? i18n("Restore original") : i18n("Reset"));
+    reset->setToolTip(automatic ? i18n("Restore this tab to how it was when opened") :
+                                 i18n("Undo unapplied changes in this tab"));
+    reset->setEnabled(enabled && (automatic ? v != original[selected] : dirty) && !busy());
+    live->setEnabled(!previewOnly && !busy());
+    more->setEnabled(enabled && !busy());
     for(int i=0;i<3;++i)tabs->button(i)->setText(QString(titles[i]).replace(u"&"_s,u"&&"_s)+(draft[i]!=saved[i]?u" •"_s:QString()));
-    preview->category=selected;preview->value=comparison->checkedId()==0?saved[selected]:v;preview->update();
+    preview->category=selected;preview->value=comparison->checkedId()==0?(automatic?original[selected]:saved[selected]):v;preview->update();
     setProperty("selectedCategory",selected);setProperty("pendingChanges",changed());
 }
 void SurfacePage::applyCurrent()
 {
-    if(!apply->isEnabled() || busy())return;
-    applying=selected;submitted=draft[selected];error.clear();
+    if (!busy() && canApply(selected)) submit(selected);
+}
+
+void SurfacePage::submit(int tab)
+{
+    pending[tab] = false;
+    applying = tab;
+    submitted = draft[tab];
+    messages[tab].clear();
     QStringList args;
-    if(selected==0){QJsonObject patch;for(auto it=submitted.begin();it!=submitted.end();++it)if(it.value()!=saved[0].value(it.key()))patch.insert(it.key(),it.value());
-        args={setupRoot()+u"/scripts/effect-controls.py"_s,u"apply"_s,QString::fromUtf8(QJsonDocument(patch).toJson(QJsonDocument::Compact))};}
-    else args={setupRoot()+u"/scripts/surface-style.py"_s,u"apply"_s,selected==1?u"notifications"_s:u"popups"_s,QString::fromUtf8(QJsonDocument(submitted).toJson(QJsonDocument::Compact))};
-    refresh();process->start(u"python3"_s,args);
+    if (tab == 0) {
+        QJsonObject patch;
+        for (auto it = submitted.begin(); it != submitted.end(); ++it)
+            if (it.value() != saved[0].value(it.key())) patch.insert(it.key(), it.value());
+        args = {setupRoot()+u"/scripts/effect-controls.py"_s, u"apply"_s,
+                QString::fromUtf8(QJsonDocument(patch).toJson(QJsonDocument::Compact))};
+    } else {
+        args = {setupRoot()+u"/scripts/surface-style.py"_s, u"apply"_s,
+                tab == 1 ? u"notifications"_s : u"popups"_s,
+                QString::fromUtf8(QJsonDocument(submitted).toJson(QJsonDocument::Compact))};
+    }
+    refresh();
+    Q_EMIT edited();
+    process->start(u"python3"_s, args);
 }

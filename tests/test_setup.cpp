@@ -26,7 +26,6 @@
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QToolButton>
-#include <QMenu>
 using namespace Qt::StringLiterals;
 
 int main(int argc, char **argv)
@@ -91,8 +90,8 @@ int main(int argc, char **argv)
     module->load();
     if(!form->findChild<QWidget *>(u"detailedSettings"_s)->isHidden())return 57;
     auto *simpleMore=form->findChild<QPushButton *>(u"surfaceMore"_s);
-    if(!simpleMore || !simpleMore->menu()) return 56;
-    simpleMore->menu()->actions().last()->trigger();
+    if(!simpleMore) return 56;
+    simpleMore->click();
     form->setMinimumSize(820,640);
     form->setParent(&parent, Qt::Widget);
     auto *hostLayout = parent.layout();

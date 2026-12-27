@@ -1,5 +1,8 @@
 #include "SurfacePage.h"
 #include <QApplication>
+#include <QCheckBox>
+#include <QSpinBox>
+#include <QSlider>
 #include <QTemporaryDir>
 #include <QDir>
 #include <QFile>
@@ -53,6 +56,11 @@ fi
     auto button=[&](const QString &name){auto *b=page.findChild<QPushButton *>(name);if(!b)qFatal("Missing button");return b;};
     auto click=[&](const QString &name){button(name)->click();app.processEvents();};
     auto finish=[&]{QElapsedTimer timer;timer.start();while(page.busy() && timer.elapsed()<15000){app.processEvents();QThread::msleep(5);}app.processEvents();return !page.busy();};
+    auto *live = page.findChild<QCheckBox *>(u"surfaceLive"_s);
+    auto *slider = page.findChild<QSlider *>(u"surfaceSlider"_s);
+    auto *amount = page.findChild<QSpinBox *>(u"surfaceAmount"_s);
+    if (!live || !live->isChecked() || !slider || !amount || amount->value()!=24) return 30;
+    live->click();
     if(page.changed() || button(u"surfaceApply"_s)->isEnabled())return 1;
     if (button(u"surfaceFinish0"_s)->isVisible()) return 28;
     click(u"surfaceCorner1"_s);if(!page.changed())return 2;
@@ -86,7 +94,7 @@ fi
     if (button(u"surfaceCorner3"_s)->isChecked()) return 21;
     click(u"surfaceCorner3"_s);
     click(u"surfaceTab2"_s);
-    if (button(u"surfaceCorner3"_s)->isVisible()) return 22;
+    if (button(u"surfaceCorner3"_s)->text() != u"Round"_s) return 22;
     const auto popup = read(theme+u"dialogs/background.svgz"_s);
     click(u"surfaceTab0"_s);
     click(u"surfaceApply"_s);
@@ -104,6 +112,49 @@ fi
     if (!reader.waitForFinished() || reader.exitCode() != 0) return 26;
     page.reload(QJsonDocument::fromJson(reader.readAllStandardOutput()).object());
     if (!button(u"surfaceCorner3"_s)->isChecked() || page.changed()) return 27;
+    write(command,"#!/bin/sh\necho ' * Default-Rounded-Popups (current theme for this Plasma session)'\n");
+    live->click();
+    auto settle = [&] {
+        QElapsedTimer timer;
+        timer.start();
+        while ((page.changed() || page.busy()) && timer.elapsed()<5000) {
+            app.processEvents();
+            QThread::msleep(5);
+        }
+        return !page.changed() && !page.busy();
+    };
+    slider->setValue(30);
+    slider->setValue(37);
+    if (amount->value()!=37 || page.busy()) return 31;
+    click(u"surfaceTab1"_s);
+    click(u"surfaceFinish1"_s);
+    amount->setValue(33);
+    if (!settle() || !read(home.path()+u"/kwinrc"_s).contains("Size=37")) return 32;
+    if (QJsonDocument::fromJson(read(state+u"surfaces.json"_s)).object().value(u"notifications"_s)
+            .toObject().value(u"transparency"_s).toInt()!=33) return 33;
+    click(u"surfaceTab0"_s);
+    click(u"surfaceCompare0"_s);
+    page.grab();
+    if (preview->property("effectiveRadius").toInt()!=24) return 34;
+    click(u"surfaceReset"_s);
+    if (!settle() || !read(home.path()+u"/kwinrc"_s).contains("Size=24")) return 35;
+    // A second edit while the helper runs must supersede its result.
+    slider->setValue(41);
+    page.applyCurrent();
+    if (!page.busy()) return 36;
+    slider->setValue(17);
+    if (!settle() || !read(home.path()+u"/kwinrc"_s).contains("Size=17")) return 37;
+    click(u"surfaceReset"_s);
+    if (!settle() || !read(home.path()+u"/kwinrc"_s).contains("Size=24")) return 38;
+    auto *master = page.findChild<QCheckBox *>(u"surfaceMaster"_s);
+    if (!master || !master->isChecked()) return 39;
+    master->click();
+    if (!finish() || master->isChecked() || slider->isEnabled() || live->isEnabled() ||
+        !QFile::exists(state+u"paused.json"_s)) return 40;
+    if (argc>1) page.grab().save(QString::fromLocal8Bit(argv[1])+u"-off.png"_s);
+    master->click();
+    if (!finish() || !master->isChecked() || !slider->isEnabled() || !live->isEnabled() ||
+        QFile::exists(state+u"paused.json"_s) || amount->value()!=24) return 41;
     if(argc>1){
         page.grab().save(QString::fromLocal8Bit(argv[1])+u"-launcher.png"_s);
         page.resize(760, 700);
@@ -112,6 +163,7 @@ fi
         for(int i=0;i<3;++i){click(u"surfaceTab"_s+QString::number(i));page.defaults();if(i==1){click(u"surfaceCorner1"_s);click(u"surfaceFinish0"_s);}app.processEvents();page.grab().save(QString::fromLocal8Bit(argv[1])+QString::number(i)+u".png"_s);}
         page.resize(760,700);page.grab().save(QString::fromLocal8Bit(argv[1])+u"-compact.png"_s);
     }
+    live->setChecked(false);
     windows[u"activeRadius"_s]=29;page.reload(windows);click(u"surfaceTab0"_s);
     if(page.changed() || button(u"surfaceCorner2"_s)->isChecked())return 17;
     click(u"surfaceCorner1"_s);

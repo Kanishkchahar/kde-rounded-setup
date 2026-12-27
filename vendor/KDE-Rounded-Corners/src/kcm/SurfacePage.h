@@ -4,6 +4,11 @@
 #include <array>
 #include <QPointer>
 class QButtonGroup;
+class QCheckBox;
+class QSlider;
+class QSpinBox;
+class QTimer;
+class QFrame;
 class QLabel;
 class QPushButton;
 class QProcess;
@@ -26,16 +31,33 @@ Q_SIGNALS:
     void edited();
     void advancedRequested();
 private:
-    std::array<QJsonObject,3> saved, draft;
+    std::array<QJsonObject,3> saved, draft, original;
+    std::array<QString,3> messages;
+    std::array<bool,3> pending{};
+    QCheckBox *master, *live, *maximized, *tiled;
+    QLabel *masterInfo;
+    QFrame *controls;
+    bool enabled = true;
+    bool switching = false;
+    QString switchError;
+    QTimer *delay;
+    QSlider *slider;
+    QSpinBox *amount;
+    QLabel *amountLabel;
+    bool windowsLive = false;
+    void edit();
+    bool canApply(int tab) const;
+    void submit(int tab);
+    void drain();
+    void completed(bool success, const QString &message);
     QButtonGroup *tabs,*corners,*finish,*comparison;
-    QLabel *heading,*subtitle,*detail,*changes,*scope,*custom;
+    QLabel *powerState,*detail,*changes,*scope,*custom;
     QPushButton *apply,*reset,*more;
     SurfacePreview *preview;
     QProcess *process;
     QPointer<QWidget> host;
     int selected=0,applying=-1;
     bool available=false;
-    QString error;
     QJsonObject submitted;
     void refresh();
     void setCorner(int index);
