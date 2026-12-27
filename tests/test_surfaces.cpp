@@ -163,7 +163,7 @@ fi
     if (!finish() || page.changed()) return 23;
     const auto config = read(home.path()+u"/kwinrc"_s);
     for (const auto *entry : {"Size=24", "InactiveCornerRadius=24", "UseSquircleShape=false",
-                              "OutlineThickness=1", "InactiveOutlineThickness=1",
+                              "OutlineThickness=2", "InactiveOutlineThickness=2",
                               "ActiveOutlineAlpha=204", "InactiveOutlineAlpha=51",
                               "DisableOutlineTile=false",
                               "ActiveOutlinePalette=12", "InactiveOutlinePalette=0",

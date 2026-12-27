@@ -283,7 +283,7 @@ END""")
                "--key", "kwin4_effect_shapecornersEnabled") == "true"
     defaults = json.loads(run(sys.executable, "scripts/effect-controls.py", "read"))
     assert defaults["markTranslucent"] is True
-    assert defaults["outline"] == defaults["inactiveOutline"] == 1
+    assert defaults["outline"] == defaults["inactiveOutline"] == 2
     assert defaults["activePrimaryRole"] == 12 and defaults["inactivePrimaryRole"] == 0
     assert defaults["activePrimaryAlpha"] == 204 and defaults["inactivePrimaryAlpha"] == 51
     assert not defaults["skipTileOutline"] and defaults["skipFullOutline"] and defaults["skipMaxOutline"]

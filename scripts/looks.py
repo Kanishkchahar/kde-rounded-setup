@@ -12,7 +12,7 @@ RADII = {"small": 12, "medium": 18, "large": 24, "square": 0}
 def look(size, accent, strength, duration):
     radius = RADII[size]
     advanced = dict(activeRadius=radius, inactiveRadius=radius, duration=duration,
-                    squircle=True, squircleness=strength, outline=1, inactiveOutline=1, skipTileOutline=False)
+                    squircle=True, squircleness=strength, outline=2, inactiveOutline=2, skipTileOutline=False)
     for side, alpha, role in (("active", 204, 12), ("inactive", 51, 0)):
         advanced.update({side+"PrimaryAlpha": alpha, side+"PrimaryPalette": True,
                          side+"PrimaryRole": role, side+"PrimaryCustom": False,

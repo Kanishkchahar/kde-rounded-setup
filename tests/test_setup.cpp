@@ -262,7 +262,7 @@ int main(int argc, char **argv)
     glass->click();
     auto *primary = form->findChild<QGroupBox *>(u"primaryOutline"_s);
     auto *thickness = form->findChild<QDoubleSpinBox *>(u"kcfg_OutlineThickness"_s);
-    if (!primary || !thickness || !thickness->isVisibleTo(primary) || thickness->value() != 1) return 31;
+    if (!primary || !thickness || !thickness->isVisibleTo(primary) || thickness->value() != 2) return 31;
     primary->setChecked(false);
     if (thickness->isVisibleTo(primary)) return 32;
     primary->setChecked(true);
@@ -296,7 +296,7 @@ int main(int argc, char **argv)
     const int revision = scene->property("revision").toInt();
     auto *outline = form->findChild<QDoubleSpinBox *>(u"kcfg_OutlineThickness"_s);
     const double previousOutline = outline->value();
-    outline->setValue(2);
+    outline->setValue(previousOutline == 2 ? 1 : 2);
     app.processEvents();
     if (scene->property("revision").toInt() == revision) return 39;
     outline->setValue(previousOutline);
