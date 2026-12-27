@@ -34,8 +34,8 @@ InactiveCornerRadius=16
 UseSquircleShape=false
 DisableRoundFullScreen=true
 MarkWindowsTranslucent=true
-OutlineThickness=2
-InactiveOutlineThickness=2
+OutlineThickness=3
+InactiveOutlineThickness=3
 ActiveOutlineAlpha=204
 ActiveOutlineUsePalette=true
 ActiveOutlinePalette=12
@@ -163,12 +163,12 @@ for name in ("after", "square", "restored", "unloaded"):
     if scale == 1 and name in ("after", "restored"):
         col, row = (x + r) // 2, (y + b) // 2
         for px, py, dx, dy in ((x, row, 1, 0), (r-1, row, -1, 0), (col, y, 0, 1), (col, b-1, 0, -1)):
-            inside = image.getpixel((px + 2*dx, py + 2*dy))
+            inside = image.getpixel((px + 3*dx, py + 3*dy))
             fill = image.getpixel((px + 8*dx, py + 8*dy))
-            assert max(abs(a - b) for a, b in zip(inside, fill)) < 5, "outline wider than 2 px"
+            assert max(abs(a - b) for a, b in zip(inside, fill)) < 5, "outline wider than 3 px"
             # Applying alpha twice would mute the red channel by about 38 levels.
             expected = [round(.8 * a + .2 * b) for a, b in zip((240, 30, 35), fill)]
-            for offset in (0, 1):
+            for offset in range(3):
                 edge = image.getpixel((px + offset*dx, py + offset*dy))
                 assert max(abs(a - b) for a, b in zip(edge, expected)) < 8, (name, edge, expected)
     for left, dx in ((x, 1), (r - 1, -1)):
