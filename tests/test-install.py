@@ -162,7 +162,9 @@ END""")
     cache = build / "CMakeCache.txt"
     old_source = home / "old checkout/vendor/KDE-Rounded-Corners"
     cache.write_text(f"CMAKE_HOME_DIRECTORY:INTERNAL={old_source}\n")
-    run("./install.sh")
+    run("./install.sh", "--setup", "--solid", fail=True)
+    run("./install.sh", "--setup")
+    assert json.loads(run("./install.sh", "--diagnose"))["paused"] is False
     assert not cache.exists() and not cmake_files.exists()
     assert not old_plugin.exists() and not old_desktop.exists()
     retired = list(state.glob("retired-panel-*"))
@@ -189,7 +191,7 @@ END""")
     assert json.loads(run(sys.executable, runtime / "scripts/surface-style.py", "read"))["windowsLive"] is True
     originals = {file: file.read_bytes() for file in (home / "CONFIG/kwinrc", state / "surfaces.json",
                                                      state / "preset.json", state / "settings.json")}
-    run("./install.sh", "--upgrade")
+    run("./install.sh", "--setup")
     assert not launcher.exists() and not old_restore.exists() and not old_profile.exists()
     assert json.loads((state / "user-effect.json").read_text()) == manifest
     launcher.write_text("custom launcher")

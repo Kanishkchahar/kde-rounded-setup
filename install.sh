@@ -19,7 +19,9 @@ NOTIFICATIONS_SOURCE=""
 CHECK=0
 usage() {
   cat <<'EOF'
-Usage: ./install.sh [options]
+Usage: bash install.sh [options]
+  --setup                                Install defaults or upgrade an existing user effect, preserving its settings
+  --diagnose                             Print a local desktop and plugin report
   --tooltip-radius follow|small|medium|large|square   Tooltip corner size
   --radius small|medium|large|square            Popup corner size
   --accent system|lavender|blue|neutral|#RRGGBB
@@ -48,6 +50,16 @@ Usage: ./install.sh [options]
   --help                                 Show this help
 EOF
 }
+if [[ "${1:-}" == --setup || "${1:-}" == --diagnose ]]; then
+  (( $# == 1 )) || { echo "Use $1 on its own." >&2; exit 2; }
+  if [[ "$1" == --diagnose ]]; then
+    exec python3 "$ROOT/scripts/diagnostics.py"
+  fi
+  if [[ -f "${XDG_STATE_HOME:-$HOME/.local/state}/kde-rounded-setup/user-effect.json" ]]; then
+    UPGRADE=1
+  fi
+  shift
+fi
 # Restoration also works from the installed copy, without any build tools.
 if [[ "${1:-}" == --restore || "${1:-}" == --uninstall ]]; then
   (( $# == 1 )) || { echo "Use $1 on its own." >&2; exit 2; }
