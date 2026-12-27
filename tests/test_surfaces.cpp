@@ -176,6 +176,7 @@ fi
         page.resize(760, 700);
         page.grab().save(QString::fromLocal8Bit(argv[1])+u"-launcher-compact.png"_s);
         page.resize(900, 800);
+        live->setChecked(false);
         for(int i=0;i<3;++i){click(u"surfaceTab"_s+QString::number(i));page.defaults();if(i==1){click(u"surfaceCorner1"_s);click(u"surfaceFinish0"_s);}app.processEvents();page.grab().save(QString::fromLocal8Bit(argv[1])+QString::number(i)+u".png"_s);}
         page.resize(760,700);page.grab().save(QString::fromLocal8Bit(argv[1])+u"-compact.png"_s);
     }

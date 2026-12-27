@@ -162,6 +162,7 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
         const bool backwards = button == undo;
         button->setToolTip(backwards ? i18n("Undo") : i18n("Redo"));
         button->setAccessibleName(button->toolTip());
+        button->setText(button->toolTip());
         button->setObjectName(backwards ? u"advancedUndo"_s : u"advancedRedo"_s);
         button->setShortcut(backwards ? QKeySequence::Undo : QKeySequence::Redo);
         connect(button, &QPushButton::clicked, this, [this, backwards] {

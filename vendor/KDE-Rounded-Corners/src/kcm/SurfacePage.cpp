@@ -432,6 +432,7 @@ SurfacePage::SurfacePage(QWidget *parent):QWidget(parent)
         const bool backwards = button == undo;
         button->setToolTip(backwards ? i18n("Undo") : i18n("Redo"));
         button->setAccessibleName(button->toolTip());
+        button->setText(button->toolTip());
         button->setObjectName(backwards ? u"surfaceUndo"_s : u"surfaceRedo"_s);
         button->setShortcut(backwards ? QKeySequence::Undo : QKeySequence::Redo);
         connect(button, &QPushButton::clicked, this, [this, backwards] {
