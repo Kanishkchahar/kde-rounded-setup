@@ -8,6 +8,10 @@
 #include <QLabel>
 #include <QScreen>
 #include <QTimer>
+#include <QSettings>
+#include <QApplication>
+#include <QCompleter>
+#include <QToolButton>
 #include <KCMultiDialog>
 #include <QMessageBox>
 
@@ -32,6 +36,7 @@ public:
         connect(navigation, &QListWidget::currentRowChanged, chooser, &QComboBox::setCurrentIndex);
     }
 
+    QLineEdit *search = nullptr;
     QListWidget *navigation;
     QComboBox *chooser;
 
@@ -41,6 +46,7 @@ protected:
         QWidget::resizeEvent(event);
         const bool compact = width() < 860;
         navigation->setVisible(!compact);
+        if (search) search->setVisible(!compact);
         chooser->setVisible(compact);
     }
 };
@@ -147,7 +153,59 @@ ShapeCorners::KCM::KCM(QObject *parent, const KPluginMetaData &args) : KCModule(
     titleFont.setBold(true);
     title->setFont(titleFont);
     header->addWidget(title);
-    header->addStretch();
+    auto *search = new QLineEdit(details);
+    search->setObjectName(QStringLiteral("advancedSearch"));
+    search->setPlaceholderText(i18n("Find a setting…"));
+    search->setClearButtonEnabled(true);
+    search->setAccessibleName(i18n("Find a setting"));
+    advanced->search = search;
+    QStringList terms;
+    QVector<QPair<int, QPointer<QWidget>>> destinations;
+    for (int i = 0; i < ui->tabWidget->count(); ++i) {
+        auto *page = ui->tabWidget->widget(i);
+        terms << ui->tabWidget->tabText(i);
+        destinations.append({i, page});
+        for (auto *control : page->findChildren<QWidget *>()) {
+            QString text;
+            if (auto *button = qobject_cast<QAbstractButton *>(control)) text = button->text();
+            else if (auto *label = qobject_cast<QLabel *>(control)) text = label->text();
+            else if (auto *group = qobject_cast<QGroupBox *>(control)) text = group->title();
+            else text = control->accessibleName();
+            text = text.remove(u'&').simplified();
+            if (text.isEmpty() || text.size() > 76 || terms.contains(text)) continue;
+            terms << text;
+            destinations.append({i, control});
+        }
+    }
+    auto *matches = new QCompleter(terms, search);
+    matches->setFilterMode(Qt::MatchContains);
+    matches->setCaseSensitivity(Qt::CaseInsensitive);
+    search->setCompleter(matches);
+    connect(matches, qOverload<const QString &>(&QCompleter::activated), details,
+            [this, terms, destinations, search](const QString &term) {
+        const int match = terms.indexOf(term);
+        if (match < 0) return;
+        const auto [index, guarded] = destinations.at(match);
+        auto *target = guarded.data();
+        if (!target) return;
+        auto *page = ui->tabWidget->widget(index);
+        ui->tabWidget->setCurrentIndex(index);
+        if (!target->isVisibleTo(page)) {
+            for (auto *toggle : page->findChildren<QToolButton *>())
+                if (toggle->isCheckable() && toggle->isVisibleTo(page)) toggle->setChecked(true);
+        }
+        QTimer::singleShot(0, target, [search, target] {
+            search->clear();
+            target->setFocus();
+            for (auto *p = target->parentWidget(); p; p = p->parentWidget()) {
+                if (auto *area = qobject_cast<QScrollArea *>(p)) {
+                    area->ensureWidgetVisible(target);
+                    break;
+                }
+            }
+        });
+    });
+    header->addWidget(search, 1);
     header->addWidget(advanced->chooser);
     auto *showPreview = new QCheckBox(i18n("Preview"), details);
     showPreview->setObjectName(QStringLiteral("showAdvancedPreview"));
@@ -178,6 +236,8 @@ ShapeCorners::KCM::KCM(QObject *parent, const KPluginMetaData &args) : KCModule(
     body->addLayout(right, 1);
     detailsLayout->addLayout(body, 1);
     details->setStyleSheet(advancedStyle(details->palette()));
+    connect(widget(), &QObject::destroyed, this, [this] { qApp->removeEventFilter(this); });
+    qApp->installEventFilter(this);
     ui->verticalLayout_4->addWidget(details);
     details->hide();
     surfaces = new SurfacePage(widget());
@@ -203,10 +263,13 @@ ShapeCorners::KCM::KCM(QObject *parent, const KPluginMetaData &args) : KCModule(
     });
     connect(navigation, &QListWidget::currentRowChanged, ui->tabWidget, &QTabWidget::setCurrentIndex);
     connect(ui->tabWidget, &QTabWidget::currentChanged, navigation, qOverload<int>(&QListWidget::setCurrentRow));
-    navigation->setCurrentRow(0);
-    // KDE embeds the module in a scroll area and restores dialog geometry on show.
-    widget()->installEventFilter(this);
-    ui->tabWidget->setCurrentIndex(0);
+    QSettings prefs(QStringLiteral("kde-rounded-setup"), QStringLiteral("panel"));
+    const int section = qBound(0, prefs.value(QStringLiteral("section"), 0).toInt(), navigation->count()-1);
+    navigation->setCurrentRow(section);
+    connect(navigation, &QListWidget::currentRowChanged, details, [](int index) {
+        QSettings(QStringLiteral("kde-rounded-setup"), QStringLiteral("panel")).setValue(QStringLiteral("section"), index);
+    });
+    ui->tabWidget->setCurrentIndex(section);
     connect(setup, &SetupPage::edited, this, [this] {
         if (easy) easy->refresh();
         unmanagedWidgetChangeState(setup->changed() || rulesChanged);
@@ -375,17 +438,30 @@ ShapeCorners::KCM::KCM(QObject *parent, const KPluginMetaData &args) : KCModule(
 #ifdef ROUNDED_SETUP_ROOT
 bool ShapeCorners::KCM::eventFilter(QObject *object, QEvent *event)
 {
+    if (object == qApp && event->type() == QEvent::ApplicationPaletteChange) {
+        QTimer::singleShot(0, details, [page = details] { page->setStyleSheet(advancedStyle(qApp->palette())); });
+    }
     if (event->type() == QEvent::Show && object == widget()) {
-        object->removeEventFilter(this);
+
         if (auto *dialog = qobject_cast<KCMultiDialog *>(widget()->window())) {
+            if (dialog->property("roundedSized").toBool()) return false;
+            dialog->setProperty("roundedSized", true);
             // Let the host finish restoring its size first. Only enlarge once,
             // leaving maximized windows and subsequent manual resizes alone.
             QTimer::singleShot(0, dialog, [dialog] {
                 if (!dialog->isVisible() || dialog->isMaximized() || dialog->isFullScreen()) return;
                 const auto available = dialog->screen()->availableGeometry().size() - QSize(32, 64);
-                const auto target = QSize(1060, 880);
-                dialog->resize(dialog->size().expandedTo(target).boundedTo(available));
+                QSettings prefs(QStringLiteral("kde-rounded-setup"), QStringLiteral("panel"));
+                const auto target = prefs.value(QStringLiteral("dialogSize"), QSize(1060, 880)).toSize();
+                dialog->resize(target.expandedTo(QSize(600, 520)).boundedTo(available));
             });
+        }
+    }
+    if (event->type() == QEvent::Hide) {
+        if (auto *dialog = qobject_cast<KCMultiDialog *>(object); dialog && dialog == widget()->window()) {
+            if (!dialog->isMaximized() && !dialog->isFullScreen())
+                QSettings(QStringLiteral("kde-rounded-setup"), QStringLiteral("panel"))
+                    .setValue(QStringLiteral("dialogSize"), dialog->size());
         }
     }
     return KCModule::eventFilter(object, event);

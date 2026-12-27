@@ -104,6 +104,18 @@ int main(int argc, char **argv)
         auto *viewport = dialog.findChild<QScrollArea *>(u"sharedPreviewViewport"_s);
         if (!more || !picker || !sections || !preview || !viewport) return 73;
         more->click();
+        auto *expand = dialog.findChild<QPushButton *>(u"expandPreview"_s);
+        if (!expand || !dialog.findChild<QLineEdit *>(u"advancedSearch"_s)) return 78;
+        bool opened = false;
+        QTimer::singleShot(0, [&] {
+            auto *modal = app.activeModalWidget();
+            if (modal && modal != &dialog) {
+                opened = modal->findChild<QWidget *>(u"previewScene"_s);
+                modal->close();
+            }
+        });
+        expand->click();
+        if (!opened) return 79;
         for (int i = 0; i < sections->count(); ++i) {
             sections->setCurrentRow(i);
             if (!fits(u"-details"_s + QString::number(i)) || picker->currentIndex() != i) return 74;

@@ -1,5 +1,6 @@
 #pragma once
 #include <QWidget>
+#include "EditHistory.h"
 #include <QJsonObject>
 #include <array>
 #include <QPointer>
@@ -39,6 +40,8 @@ private:
     std::array<bool,3> pending{};
     QCheckBox *master, *live, *maximized, *tiled;
     QLabel *masterInfo;
+    std::array<EditHistory, 3> history;
+    QPushButton *undo, *redo;
     QFrame *controls;
     QBoxLayout *workspace;
     bool enabled = true;

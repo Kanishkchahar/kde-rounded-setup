@@ -14,6 +14,8 @@
 #include <QJsonDocument>
 #include <QMessageBox>
 #include <QPainter>
+#include <QPainterPath>
+#include <array>
 #include <QProcess>
 #include <QSaveFile>
 #include <QSlider>
@@ -104,7 +106,7 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
     preview = new Preview(previewPanel);
     preview->setFixedHeight(150);
     previewLayout->addWidget(preview);
-    before = new QCheckBox(i18n("Show before"), previewPanel);
+    before = new QCheckBox(i18n("Before"), previewPanel);
     before->setObjectName(u"compareSaved"_s);
     summary = new QLabel(previewPanel);
     summary->setObjectName(u"appearanceSummary"_s);
@@ -142,6 +144,30 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
     moreLayout->addLayout(previewOptions);
     auto *simulation = new QHBoxLayout;
     simulation->addWidget(before);
+    remember = new QTimer(this);
+    remember->setSingleShot(true);
+    connect(remember, &QTimer::timeout, this, &SetupPage::rememberEdit);
+    undo = new QPushButton(QIcon::fromTheme(u"edit-undo"_s), QString(), previewPanel);
+    redo = new QPushButton(QIcon::fromTheme(u"edit-redo"_s), QString(), previewPanel);
+    auto *expand = new QPushButton(QIcon::fromTheme(u"view-fullscreen"_s), QString(), previewPanel);
+    expand->setObjectName(u"expandPreview"_s);
+    expand->setToolTip(i18n("Open full-size preview"));
+    expand->setAccessibleName(expand->toolTip());
+    connect(expand, &QPushButton::clicked, this, &SetupPage::expandedPreview);
+    for (auto *button : {undo, redo}) {
+        const bool backwards = button == undo;
+        button->setToolTip(backwards ? i18n("Undo") : i18n("Redo"));
+        button->setAccessibleName(button->toolTip());
+        button->setObjectName(backwards ? u"advancedUndo"_s : u"advancedRedo"_s);
+        button->setShortcut(backwards ? QKeySequence::Undo : QKeySequence::Redo);
+        connect(button, &QPushButton::clicked, this, [this, backwards] {
+            rememberEdit();
+            selectLook(history.step(backwards ? -1 : 1));
+            rememberEdit();
+        });
+        simulation->addWidget(button);
+    }
+    simulation->addWidget(expand);
     sampleApp = new QLineEdit(u"org.kde.dolphin"_s,previewPanel);
     sampleApp->setObjectName(u"previewApp"_s);
     sampleApp->setPlaceholderText(i18n("Sample app class or title"));
@@ -162,7 +188,7 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
     simulation->addWidget(review);
     auto *previewMore = new QToolButton(previewPanel);
     previewMore->setObjectName(u"showPreviewOptions"_s);
-    previewMore->setText(i18n("Preview options"));
+    previewMore->setText(i18n("Options"));
     previewMore->setCheckable(true);
     previewMore->setArrowType(Qt::RightArrow);
     previewMore->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
@@ -351,13 +377,26 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
     const auto presets = readJson(u"looks.py"_s);
     int presetIndex = 0;
     const QStringList descriptions{i18n("12 px · Gray"), i18n("24 px · Glass"),
-                                   i18n("18 px · Lavender"), i18n("24 px · Solid")};
+                                   i18n("18 px · Lilac"), i18n("24 px · Solid")};
     for (const auto &name : {u"Minimal"_s, u"Glass"_s, u"Soft"_s, u"Extra Rounded"_s}) {
         auto *button = new QPushButton(name, this);
         button->setObjectName(name);
         button->setEnabled(presets.contains(name));
         button->setText(name + u"\n"_s + descriptions[presetIndex]);
-        button->setMinimumHeight(54);
+        const auto preset = presets.value(name).toObject();
+        QPixmap icon(72, 60);
+        icon.fill(Qt::transparent);
+        QPainter painter(&icon);
+        painter.setRenderHint(QPainter::Antialiasing);
+        paintLandscape(painter, icon.rect(), true);
+        QColor fill(34, 34, 46, preset.value(u"glass"_s).toBool() ? 150 : 255);
+        painter.setBrush(fill);
+        painter.setPen(QPen(presetIndex == 2 ? QColor(u"#c4a7e7"_s) : QColor(Qt::white), 2));
+        painter.drawPath(previewCornerPath(QRectF(7, 8, 58, 44), std::array{5,14,11,20}[presetIndex], 0));
+        painter.end();
+        button->setIcon(QIcon(icon));
+        button->setIconSize(QSize(36, 30));
+        button->setMinimumHeight(58);
         button->setToolTip(i18n("Load %1 into the preview. Click Apply to save it.", name));
         (presetIndex < 2 ? first : second)->addWidget(button, 1);
         ++presetIndex;
@@ -517,6 +556,10 @@ void SetupPage::reload()
     baseline[u"blur"_s] = kwin->group(u"Plugins"_s).readEntry("blurEnabled", false);
     baselineWindows = windowValues();
     setPopup(baseline);
+    auto initial = popupValues();
+    initial.insert(u"advanced"_s, baselineWindows);
+    history.reset(initial);
+    rememberEdit();
 }
 
 bool SetupPage::changed() const
@@ -692,11 +735,64 @@ void SetupPage::watchControls()
 void SetupPage::resizeEvent(QResizeEvent *event)
 {
     QWidget::resizeEvent(event);
-    looks->setDirection(width() < 660 ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+    looks->setDirection(width() < 770 ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+}
+
+void SetupPage::rememberEdit()
+{
+    auto current = popupValues();
+    current.insert(u"advanced"_s, windowValues());
+    history.record(current);
+    undo->setEnabled(history.canUndo());
+    redo->setEnabled(history.canRedo());
+}
+
+void SetupPage::expandedPreview()
+{
+    QDialog dialog(this);
+    dialog.setWindowTitle(i18n("Rounded Setup preview"));
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *scene = new Preview(&dialog);
+    scene->setMinimumHeight(250);
+    scene->setMaximumHeight(QWIDGETSIZE_MAX);
+    scene->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    layout->addWidget(scene, 1);
+    auto *bar = new QHBoxLayout;
+    layout->addLayout(bar);
+    auto *saved = new QCheckBox(i18n("Before"));
+    saved->setChecked(before->isChecked());
+    bar->addWidget(saved);
+    auto copy = [bar](QComboBox *source) {
+        auto *box = new QComboBox;
+        for (int i=0; i<source->count(); ++i) box->addItem(source->itemText(i));
+        box->setCurrentIndex(source->currentIndex());
+        box->setAccessibleName(source->accessibleName());
+        bar->addWidget(box);
+        return box;
+    };
+    auto *focus = copy(previewState);
+    auto *geometry = copy(windowState);
+    auto *type = copy(sampleType);
+    auto *zoom = copy(previewZoom);
+    const auto render = [=, this] {
+        scene->setState(saved->isChecked() ? baselineWindows : windowValues(),
+                        saved->isChecked() ? baseline : popupValues(), focus->currentIndex(),
+                        geometry->currentIndex(), type->currentIndex(), sampleApp->text(), zoom->currentIndex()+1);
+    };
+    for (auto *box : {focus, geometry, type, zoom})
+        connect(box, &QComboBox::currentIndexChanged, &dialog, render);
+    connect(saved, &QCheckBox::toggled, &dialog, render);
+    auto *play = new QPushButton(i18n("Play focus"));
+    bar->addWidget(play);
+    connect(play, &QPushButton::clicked, scene, &Preview::replayFocus);
+    render();
+    dialog.resize(window()->size());
+    dialog.exec();
 }
 
 void SetupPage::updatePreview()
 {
+    if (!updating) remember->start(0);
     const bool saved = before->isChecked();
     const auto popups = saved ? baseline : popupValues();
     const auto windows = saved ? baselineWindows : windowValues();
@@ -707,7 +803,7 @@ void SetupPage::updatePreview()
     int changes = 0;
     for (auto it = now.begin(); it != now.end(); ++it) changes += it.value()!=baselineWindows.value(it.key());
     for (auto it = popupNow.begin(); it != popupNow.end(); ++it) changes += it.value()!=baseline.value(it.key());
-    review->setText(i18n("Review changes (%1)",changes));
+    review->setText(i18n("Review (%1)",changes));
     review->setEnabled(changes>0);
     summary->setText((saved ? i18n("Saved") : i18n("Pending")) + u" · "_s +
         i18n("Window %1 px",preview->property("effectiveRadius").toDouble()) + u" · "_s + preview->explanation());

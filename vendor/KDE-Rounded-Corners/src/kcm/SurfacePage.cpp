@@ -3,6 +3,7 @@
 #include "Preview.h"
 #include <KLocalizedString>
 #include <QButtonGroup>
+#include <QApplication>
 #include <QCheckBox>
 #include <QSettings>
 #include <QSlider>
@@ -405,6 +406,7 @@ SurfacePage::SurfacePage(QWidget *parent):QWidget(parent)
     setObjectName(u"surfaceSettings"_s);
     setAttribute(Qt::WA_StyledBackground);
     setStyleSheet(surfaceStyle(palette()));
+    qApp->installEventFilter(this);
     auto *outer = new QVBoxLayout(this);
     outer->setContentsMargins(20, 18, 20, 16);
     outer->setSpacing(16);
@@ -424,6 +426,21 @@ SurfacePage::SurfacePage(QWidget *parent):QWidget(parent)
     masterInfo->setWordWrap(true);
     intro->addWidget(masterInfo);
     power->addLayout(intro, 1);
+    undo = new QPushButton(QIcon::fromTheme(u"edit-undo"_s), QString(), this);
+    redo = new QPushButton(QIcon::fromTheme(u"edit-redo"_s), QString(), this);
+    for (auto *button : {undo, redo}) {
+        const bool backwards = button == undo;
+        button->setToolTip(backwards ? i18n("Undo") : i18n("Redo"));
+        button->setAccessibleName(button->toolTip());
+        button->setObjectName(backwards ? u"surfaceUndo"_s : u"surfaceRedo"_s);
+        button->setShortcut(backwards ? QKeySequence::Undo : QKeySequence::Redo);
+        connect(button, &QPushButton::clicked, this, [this, backwards] {
+            draft[selected] = history[selected].step(backwards ? -1 : 1);
+            edit();
+        });
+        power->addWidget(button);
+    }
+    power->addSpacing(10);
     powerState = new QLabel(this);
     power->addWidget(powerState);
     master = new PowerSwitch(this);
@@ -587,7 +604,8 @@ SurfacePage::SurfacePage(QWidget *parent):QWidget(parent)
     reset->setMinimumHeight(38);
     footer->addWidget(apply);
     outer->addWidget(actionBar);
-    select(comparison,1);select(tabs,0);
+    selected = qBound(0, QSettings(u"kde-rounded-setup"_s, u"panel"_s).value(u"tab"_s,0).toInt(), 2);
+    select(comparison,1);select(tabs,selected);
     delay = new QTimer(this);
     delay->setSingleShot(true);
     delay->setInterval(320);
@@ -601,6 +619,7 @@ SurfacePage::SurfacePage(QWidget *parent):QWidget(parent)
     });
     connect(tabs, &QButtonGroup::idClicked, this, [this](int id) {
         selected = id;
+        QSettings(u"kde-rounded-setup"_s, u"panel"_s).setValue(u"tab"_s, id);
         select(comparison, 1);
         refresh();
     });
@@ -652,6 +671,7 @@ SurfacePage::SurfacePage(QWidget *parent):QWidget(parent)
 
 void SurfacePage::edit()
 {
+    history[selected].record(draft[selected]);
     messages[selected].clear();
     select(comparison, 1);
     // Keep the newest edit even if a previous slider position is still being saved.
@@ -725,11 +745,12 @@ void SurfacePage::resizeEvent(QResizeEvent *event)
 void SurfacePage::showEvent(QShowEvent *event)
 {
     QWidget::showEvent(event);
-    if(host && host!=window())host->removeEventFilter(this);
-    host=window();host->installEventFilter(this);
+    host = window();
 }
 bool SurfacePage::eventFilter(QObject *watched,QEvent *event)
 {
+    if (watched == qApp && event->type() == QEvent::ApplicationPaletteChange)
+        QTimer::singleShot(0, this, [this] { setStyleSheet(surfaceStyle(qApp->palette())); });
     if(watched==host && event->type()==QEvent::Close && (busy() || changed())) {
         auto *close=static_cast<QCloseEvent *>(event);
         if(busy()){close->ignore();return true;}
@@ -780,6 +801,7 @@ void SurfacePage::reload(const QJsonObject &windows)
     if (values.isEmpty())
         messages.fill(i18n("Could not read Rounded Setup settings. Check the installation."));
     original = saved;
+    for (int i = 0; i < 3; ++i) history[i].reset(saved[i]);
     draft=saved;select(comparison,1);refresh();
 }
 QString SurfacePage::cornerName(const QJsonObject &v) const {const int index=cornerIndex(v,selected==0);return index<0?i18n("Custom"):(selected==0?windowCorners:popupCorners).value(index);}
@@ -807,10 +829,10 @@ void SurfacePage::setFinish(int index)
 }
 void SurfacePage::defaults()
 {
-    setCorner(selected == 0 ? 2 : 3);
-    if (selected != 0) {
-        draft[selected][u"transparency"_s] = 16;
-        setFinish(1);
+    if (selected == 0) setCorner(2);
+    else {
+        draft[selected] = {{u"radius"_s,u"large"_s},{u"glass"_s,true},{u"transparency"_s,16}};
+        edit();
     }
 }
 void SurfacePage::refresh()
@@ -823,6 +845,8 @@ void SurfacePage::refresh()
         enabled ? i18n("Customize your windows and Plasma popups.") :
                   i18n("Your previous appearance is active. Your settings are saved."));
     controls->setEnabled(enabled && !switching);
+    undo->setEnabled(enabled && !busy() && history[selected].canUndo());
+    redo->setEnabled(enabled && !busy() && history[selected].canRedo());
     const auto &v=draft[selected];const bool dirty=v!=saved[selected];
     corners->button(launcherStyle)->setToolTip(selected == 0 ?
         i18n("24 px circular corners with a subtle one-pixel rim.") : i18n("24 px circular corners."));

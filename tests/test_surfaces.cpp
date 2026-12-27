@@ -64,6 +64,8 @@ fi
     if(page.changed() || button(u"surfaceApply"_s)->isEnabled())return 1;
     if (button(u"surfaceFinish0"_s)->isVisible()) return 28;
     click(u"surfaceCorner1"_s);if(!page.changed())return 2;
+    click(u"surfaceUndo"_s); if (page.changed()) return 60;
+    click(u"surfaceRedo"_s); if (!page.changed()) return 61;
     auto *preview=page.findChild<QWidget *>(u"surfacePreview"_s);page.grab();
     if(preview->property("effectiveRadius").toDouble()!=12)return 3;
     click(u"surfaceCompare0"_s);page.grab();if(preview->property("effectiveRadius").toDouble()!=24)return 4;

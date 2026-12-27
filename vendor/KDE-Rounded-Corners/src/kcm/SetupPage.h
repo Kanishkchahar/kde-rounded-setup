@@ -2,6 +2,7 @@
 
 #include <QJsonObject>
 #include <QWidget>
+#include "EditHistory.h"
 
 class QBoxLayout;
 class QCheckBox;
@@ -53,6 +54,11 @@ class SetupPage final : public QWidget
     QLineEdit *sampleApp;
     QPushButton *review;
     QTimer *refreshTimer;
+    EditHistory history;
+    QTimer *remember;
+    QPushButton *undo, *redo;
+    void rememberEdit();
+    void expandedPreview();
     void reviewChanges();
     QSlider *transparency;
     QJsonObject baseline, baselineWindows, schema, savedProfiles;
