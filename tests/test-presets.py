@@ -23,7 +23,7 @@ if "--render" in sys.argv:
 def render_corners(path, radius, opacity, square=False):
     renderer = QSvgRenderer(str(path))
     assert renderer.isValid(), path
-    for scale in (1, 1.25, 1.5, 2):
+    for scale in (1, 1.25, 1.5, 1.75, 2):
         size = round(radius * scale)
         for corner in ("topleft", "topright", "bottomleft", "bottomright"):
             images = []
@@ -53,8 +53,14 @@ def render_corners(path, radius, opacity, square=False):
                 for x in range(size):
                     coverage = pixel(mask, x, y)
                     edge = color(visible, x, y)
-                    assert coverage != 0 or edge.alpha() <= 1, (path, corner, scale, x, y)
-                    if 0 < coverage <= 128:
+                    # KSvg's binary blur region includes even one unit of mask
+                    # alpha. It must never reach a faint antialiased pixel.
+                    if coverage:
+                        assert edge.alpha() >= round(255 * opacity) - 3, (path, corner, scale, x, y)
+                    # Guard against shrinking the mask too far into the frame.
+                    if (size-x)**2 + (size-y)**2 <= (size-1.5*scale)**2:
+                        assert coverage >= 250, (path, corner, scale, x, y)
+                    if 0 < edge.alpha() <= 128 * opacity:
                         # Compare in premultiplied space to account for 8-bit rounding on the edge.
                         difference = max(abs(a - b) for a, b in zip(edge.getRgb()[:3], fill))
                         assert difference * edge.alphaF() <= 3, (path, corner, scale, x, y)
@@ -90,7 +96,7 @@ with tempfile.TemporaryDirectory() as tmp:
                     assert mask.get("transform").startswith(scale)
                     assert tile[0].get("d") == mask[0].get("d")
                     assert tile[1].get("class") == "ColorScheme-Text"
-                    assert len(mask) == 1
+                    assert mask[0].get("transform") and mask[1].get("fill") == "none"
                 for name in ("center", "top", "bottom", "left", "right", "topleft", "topright",
                              "bottomleft", "bottomright"):
                     assert f"opacity:{opacity}" in tiles[name].get("style")

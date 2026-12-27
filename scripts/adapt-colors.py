@@ -62,6 +62,25 @@ if accent is not None:
 from xml.dom import minidom
 
 
+def inset_corner_mask(document, tile, name, scale):
+    """Keep KWin's binary blur region inside the antialiased frame."""
+    # KSvg includes every nonzero mask pixel, even a barely covered one.
+    # Shrink the quarter circle about its center by just over one logical
+    # pixel. A transparent rect keeps KSvg from stretching it back to fit.
+    x = 16 if "left" in name else 48
+    y = 16 if "top" in name else 48
+    shrink = 1 - 1.25 / (16 * scale)
+    arc = tile.getElementsByTagName("path")[0]
+    arc.setAttribute("transform", f"translate({x} {y}) scale({shrink}) translate({-x} {-y})")
+    bounds = document.createElement("rect")
+    bounds.setAttribute("x", "0" if x == 16 else "48")
+    bounds.setAttribute("y", "0" if y == 16 else "48")
+    bounds.setAttribute("width", "16")
+    bounds.setAttribute("height", "16")
+    bounds.setAttribute("fill", "none")
+    tile.appendChild(bounds)
+
+
 def add_rim(document, tile, name, scale):
     """Draw a one-pixel rim inside the antialiased silhouette."""
     outer = 1 / scale
@@ -105,7 +124,7 @@ for path in frames:
     translucent = glass and path.relative_to(theme).parts[0] not in ("opaque", "solid")
     if is_dialog:
         # Use one palette-aware frame for every compositor variant.
-        # Its visible tiles and blur mask share exactly the same contour.
+        # The blur mask stays just inside the visible corner tiles.
         template = Path(__file__).resolve().parents[1] / "assets/plasma/Default-Rounded-Popups/dialogs/background.svgz"
         document = minidom.parseString(gzip.decompress(template.read_bytes()))
         tile_scale = (4 if tooltip else 6) * factor / 16
@@ -132,6 +151,8 @@ for path in frames:
             continue
         if is_dialog and not element.getAttribute("id").startswith("mask-"):
             add_rim(document, element, name, tile_scale)
+        elif is_dialog and sys.argv[2] != "square" and name in ("topleft", "topright", "bottomleft", "bottomright"):
+            inset_corner_mask(document, element, name, tile_scale)
         sx = tile_scale if "left" in name or "right" in name else 1
         sy = tile_scale if "top" in name or "bottom" in name else 1
         if element.getAttribute("id").startswith(("header-bottom", "footer-top")):
