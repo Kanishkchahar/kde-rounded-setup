@@ -96,12 +96,18 @@ with tempfile.TemporaryDirectory() as tmp:
             for path in frames + tooltips:
                 svg = ET.fromstring(gzip.decompress(path.read_bytes()))
                 tiles = {item.get("id"): item for item in svg}
-                padding = "6" if path.stem == "tooltip" else "8"
                 for edge, axis in (("left", "width"), ("right", "width"), ("top", "height"), ("bottom", "height")):
+                    padding = "6" if path.stem == "tooltip" else "8"
+                    if path in frames and size == "large" and axis == "height":
+                        padding = "10"
                     assert tiles[f"hint-{edge}-margin"].get(axis) == padding
                     run, bounds = tiles["mask-" + edge]
                     assert bounds.get("fill") == "none"
                     assert float(run.get(axis)) < float(bounds.get(axis))
+                if path in frames:
+                    height = 30 + sum(int(tiles[f"hint-{edge}-margin"].get("height"))
+                                      for edge in ("top", "bottom"))
+                    assert height > 2 * radius, (path, "compact KRunner", height, radius)
                 tile_radius = radius * 2 / 3 if path.stem == "tooltip" else radius
                 opacity = 0.84 if finish == "glass" and path.relative_to(theme).parts[0] not in (
                     "solid", "opaque") else 1

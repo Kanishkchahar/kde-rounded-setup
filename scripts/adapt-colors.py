@@ -159,9 +159,13 @@ for path in frames:
         if is_dialog and translucent and element.getAttribute("class") == "ColorScheme-Background":
             element.setAttribute("style", f"fill:currentColor;opacity:{opacity}")
         if is_dialog and name.startswith("hint-") and name.endswith("-margin"):
-            # Content padding stays fixed as the corner and mask tiles scale.
+            # Compact KRunner has a 30 px search row. At 46 px total height
+            # KSvg drops the lower mask corners because two 24 px tiles overlap.
             axis = "height" if name in ("hint-top-margin", "hint-bottom-margin") else "width"
-            element.setAttribute(axis, "6" if tooltip else "8")
+            padding = 6 if tooltip else 8
+            if not tooltip and size == "large" and axis == "height":
+                padding = 10
+            element.setAttribute(axis, str(padding))
         for prefix in ("header-", "footer-", "mask-"):
             name = name.removeprefix(prefix)
         if name not in ("topleft", "topright", "bottomleft", "bottomright", "left", "right", "top", "bottom"):
