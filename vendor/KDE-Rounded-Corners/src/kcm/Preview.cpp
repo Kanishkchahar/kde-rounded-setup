@@ -136,6 +136,54 @@ QString Preview::explanation() const
     return notes.join(u" · "_s);
 }
 
+// A scalable dusk landscape makes changes to glass and window edges visible.
+void ShapeCorners::paintLandscape(QPainter &p, const QRectF &bounds, bool dark)
+{
+    p.save();
+    p.translate(bounds.topLeft());
+    const double w = bounds.width(), h = bounds.height();
+    QLinearGradient sky(0, 0, 0, h * .72);
+    sky.setColorAt(0, QColor(dark ? "#282953" : "#70b4eb"));
+    sky.setColorAt(.58, QColor(dark ? "#9069b8" : "#c3c9f8"));
+    sky.setColorAt(1, QColor(dark ? "#ffad94" : "#ffe0bf"));
+    p.fillRect(QRectF(0, 0, w, h), sky);
+    p.setPen(Qt::NoPen);
+    const QPointF sun(w > 3*h ? .5*w : .74*w, .17*h);
+    const double r = qMin(w, h) * .049;
+    QRadialGradient halo(sun, 4*r);
+    halo.setColorAt(0, QColor(255,228,190,92));
+    halo.setColorAt(1, Qt::transparent);
+    p.setBrush(halo);
+    p.drawEllipse(sun, 4*r, 4*r);
+    p.setBrush(QColor("#fff2d8"));
+    p.drawEllipse(sun, r, r);
+    if (dark) {
+        for (int i=1; i<=76; ++i) {
+            p.setBrush(QColor(255,255,255,70+i*23%155));
+            const double size = i%7 == 1 ? 1.05 : .58;
+            p.drawEllipse(QPointF(w*(i*73%97)/97., h*(i*i*7%103)/234.), size, size);
+        }
+    }
+    const auto ridge = [&](const QPolygonF &points, const QColor &top, const QColor &bottom) {
+        QLinearGradient slope(0, .38*h, 0, h);
+        slope.setColorAt(0, top);
+        slope.setColorAt(1, bottom);
+        p.setBrush(slope);
+        p.drawPolygon(points);
+    };
+    ridge({{0,.35*h},{.1*w,.42*h},{.22*w,.37*h},{.61*w,.56*h},{.92*w,.38*h},
+           {w,.32*h},{w,h},{0,h}}, "#8273bb", "#f0afad");
+    ridge({{0,.5*h},{.16*w,.6*h},{.32*w,.52*h},{.59*w,.67*h},{.82*w,.57*h},
+           {w,.46*h},{w,h},{0,h}}, "#52539a", "#baa3d7");
+    ridge({{0,.54*h},{.32*w,.71*h},{.68*w,.82*h},{w,.68*h},{w,h},{0,h}},
+          "#343d78", "#737bb3");
+    ridge({{0,.87*h},{.22*w,.8*h},{.4*w,.84*h},{.76*w,.74*h},{w,.62*h},{w,h},{0,h}},
+          "#162954", "#4d5990");
+    ridge({{0,.72*h},{.18*w,.84*h},{.52*w,.93*h},{.72*w,.91*h},{w,.79*h},{w,h},{0,h}},
+          "#121d3d", "#23355d");
+    p.restore();
+}
+
 void Preview::paintEvent(QPaintEvent *)
 {
     QPainter p(this);
@@ -150,19 +198,13 @@ void Preview::paintEvent(QPaintEvent *)
     backdrop.fill(palette().alternateBase().color());
     {
         QPainter b(&backdrop); b.setRenderHint(QPainter::Antialiasing);
-        b.setPen(Qt::NoPen);
-        QColor shade(accent); shade.setAlpha(90); b.setBrush(shade);
-        b.drawEllipse(QPointF(width()*0.65, height()*0.3), width()*0.2, height()*0.9);
-        shade.setAlpha(50); b.setBrush(shade);
-        b.drawEllipse(QPointF(width()*0.9, height()), width()*0.25, height());
-        shade.setAlpha(42); b.setPen(QPen(shade, 2));
-        for (int x = 0; x < width(); x += 22) b.drawLine(x, 0, x+80, height());
+        paintLandscape(b, rect(), palette().window().color().lightness() < 128);
     }
     p.setClipPath(previewCornerPath(rect(), 14, 0));
     p.drawImage(0, 0, backdrop);
     const double cardWidth = (width()-84)/2.0;
-    const QRectF card(28+(1-motion)*40, 27, cardWidth, height()-54);
-    const QRectF popup(width()/2.0+14, 35, cardWidth, height()-70);
+    const QRectF card(28+(1-motion)*40, 18, cardWidth, height()-36);
+    const QRectF popup(width()/2.0+14, 23, cardWidth, height()-46);
     const bool enabled = eligible();
     const double radius = enabled && !skipRound() ? number(u"activeRadius"_s,u"inactiveRadius"_s)*zoom : 0;
     const double blend = windows.value(u"squircle"_s).toBool() ? windows.value(u"squircleness"_s).toDouble() : 0;
@@ -198,9 +240,13 @@ void Preview::paintEvent(QPaintEvent *)
     p.save(); p.setClipPath(windowPath,Qt::IntersectClip);
     p.setPen(palette().text().color());
     const QString title = QStringList{i18n("Documents"),i18n("Dialog"),i18n("Application menu"),i18n("Link preview"),i18n("Download complete")}.value(type);
-    p.drawText(card.adjusted(18,12,-18,-12),Qt::AlignLeft|Qt::AlignTop,title);
+    auto heading = font();
+    heading.setBold(true);
+    p.setFont(heading);
+    p.drawText(card.adjusted(18,14,-18,-12),Qt::AlignLeft|Qt::AlignTop,title);
+    p.setFont(font());
     p.setPen(mix(palette().text().color(),palette().base().color(),0.35));
-    p.drawText(card.adjusted(18,38,-18,-12),Qt::AlignLeft|Qt::AlignTop,
+    p.drawText(card.adjusted(18,42,-18,-12),Qt::AlignLeft|Qt::AlignTop,
                i18n("%1 · %2 px",focus > 0.5 ? i18n("Unfocused") : i18n("Focused"),qRound(radius/zoom)));
     QColor bar(accent); bar.setAlpha(100); p.setPen(Qt::NoPen); p.setBrush(bar);
     p.drawRoundedRect(card.adjusted(18,card.height()-31,-18,-24),3,3);
@@ -218,8 +264,10 @@ void Preview::paintEvent(QPaintEvent *)
     fill.setAlphaF(popups.value(u"glass"_s).toBool() ? 1-popups.value(u"transparency"_s).toDouble(16)/100 : 1);
     p.fillPath(popupPath,fill);
     p.setPen(palette().text().color());
-    p.drawText(popup.adjusted(18,12,-18,-12),Qt::AlignLeft|Qt::AlignTop,i18n("Plasma popup"));
-    p.drawText(popup.adjusted(18,37,-18,-12),Qt::AlignLeft|Qt::AlignTop,i18n("%1 px · %2% transparent",popupRadius,
+    p.setFont(heading);
+    p.drawText(popup.adjusted(18,14,-18,-12),Qt::AlignLeft|Qt::AlignTop,i18n("Plasma popup"));
+    p.setFont(font());
+    p.drawText(popup.adjusted(18,42,-18,-12),Qt::AlignLeft|Qt::AlignTop,i18n("%1 px · %2% transparent",popupRadius,
         popups.value(u"glass"_s).toBool() ? popups.value(u"transparency"_s).toInt(16):0));
     p.setPen(QPen(accent,4,Qt::SolidLine,Qt::RoundCap));
     p.drawLine(popup.bottomLeft()+QPointF(18,-23),popup.bottomRight()+QPointF(-18,-23));

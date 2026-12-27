@@ -98,7 +98,7 @@ public:
     }
     QSize sizeHint() const override
     {
-        return QSize(fontMetrics().horizontalAdvance(text()) + 24, 66 + fontMetrics().height());
+        return QSize(fontMetrics().size(Qt::TextHideMnemonic, text()).width() + 24, 66 + fontMetrics().height());
     }
     void paintEvent(QPaintEvent *) override
     {
@@ -124,7 +124,7 @@ public:
             p.drawPolyline(QPolygonF{{x-6,y}, {x-2,y+4}, {x+6,y-5}});
         }
         p.setPen(palette().buttonText().color());
-        p.drawText(rect().adjusted(2,0,-2,-9), Qt::AlignHCenter | Qt::AlignBottom, text());
+        p.drawText(rect().adjusted(2,0,-2,-9), Qt::AlignHCenter | Qt::AlignBottom | Qt::TextHideMnemonic, text());
     }
 private:
     const int index;
@@ -202,53 +202,6 @@ QString surfaceStyle(const QPalette &palette)
     )").arg(background, panel, border, ink, muted, accent, selected, onAccent);
 }
 
-// A scalable dusk landscape makes changes to glass and window edges visible.
-void paintLandscape(QPainter &p, const QRectF &bounds, bool dark)
-{
-    p.save();
-    p.translate(bounds.topLeft());
-    const double w = bounds.width(), h = bounds.height();
-    QLinearGradient sky(0, 0, 0, h * .72);
-    sky.setColorAt(0, QColor(dark ? "#282953" : "#70b4eb"));
-    sky.setColorAt(.58, QColor(dark ? "#9069b8" : "#c3c9f8"));
-    sky.setColorAt(1, QColor(dark ? "#ffad94" : "#ffe0bf"));
-    p.fillRect(QRectF(0, 0, w, h), sky);
-    p.setPen(Qt::NoPen);
-    const QPointF sun(.74*w, .17*h);
-    const double r = qMin(w, h) * .049;
-    QRadialGradient halo(sun, 4*r);
-    halo.setColorAt(0, QColor(255,228,190,92));
-    halo.setColorAt(1, Qt::transparent);
-    p.setBrush(halo);
-    p.drawEllipse(sun, 4*r, 4*r);
-    p.setBrush(QColor("#fff2d8"));
-    p.drawEllipse(sun, r, r);
-    if (dark) {
-        for (int i=1; i<=76; ++i) {
-            p.setBrush(QColor(255,255,255,70+i*23%155));
-            const double size = i%7 == 1 ? 1.05 : .58;
-            p.drawEllipse(QPointF(w*(i*73%97)/97., h*(i*i*7%103)/234.), size, size);
-        }
-    }
-    const auto ridge = [&](const QPolygonF &points, const QColor &top, const QColor &bottom) {
-        QLinearGradient slope(0, .38*h, 0, h);
-        slope.setColorAt(0, top);
-        slope.setColorAt(1, bottom);
-        p.setBrush(slope);
-        p.drawPolygon(points);
-    };
-    ridge({{0,.35*h},{.1*w,.42*h},{.22*w,.37*h},{.61*w,.56*h},{.92*w,.38*h},
-           {w,.32*h},{w,h},{0,h}}, "#8273bb", "#f0afad");
-    ridge({{0,.5*h},{.16*w,.6*h},{.32*w,.52*h},{.59*w,.67*h},{.82*w,.57*h},
-           {w,.46*h},{w,h},{0,h}}, "#52539a", "#baa3d7");
-    ridge({{0,.54*h},{.32*w,.71*h},{.68*w,.82*h},{w,.68*h},{w,h},{0,h}},
-          "#343d78", "#737bb3");
-    ridge({{0,.87*h},{.22*w,.8*h},{.4*w,.84*h},{.76*w,.74*h},{w,.62*h},{w,h},{0,h}},
-          "#162954", "#4d5990");
-    ridge({{0,.72*h},{.18*w,.84*h},{.52*w,.93*h},{.72*w,.91*h},{w,.79*h},{w,h},{0,h}},
-          "#121d3d", "#23355d");
-    p.restore();
-}
 void select(QButtonGroup *group,int id)
 {
     group->setExclusive(false);
@@ -273,6 +226,39 @@ int cornerIndex(const QJsonObject &v,bool window)
     }
     return QStringList{u"square"_s,u"small"_s,u"medium"_s,u"large"_s}.indexOf(v.value(u"radius"_s).toString());
 }
+}
+
+QString ShapeCorners::advancedStyle(const QPalette &palette)
+{
+    const auto window = palette.window().color();
+    const auto text = palette.windowText().color();
+    const auto accent = palette.highlight().color();
+    const bool dark = window.lightness() < 128;
+    return QString::fromLatin1(R"(
+        #detailedSettings { background: %1; }
+        #settingsNavigation, #advancedEditor, #previewPanel {
+            background: %2; border: 1px solid %3; border-radius: 12px;
+        }
+        #settingsNavigation { padding: 4px; outline: none; }
+        #settingsNavigation::item { border: 1px solid transparent; border-radius: 7px; padding-left: 6px; }
+        #settingsNavigation::item:hover { background: %4; }
+        #settingsNavigation::item:selected { background: %4; color: %5; border-color: %6; }
+        #settingsNavigation::item:focus { border-color: %6; }
+        #advancedEditor QScrollArea, #advancedEditor QScrollArea > QWidget > QWidget,
+        #sharedPreviewViewport, #advancedEditor QTabWidget::pane { background: transparent; border: none; }
+        #detailedSettings QPushButton, #detailedSettings QToolButton {
+            background: %2; border: 1px solid %3; border-radius: 7px; padding: 6px 10px;
+        }
+        #detailedSettings QPushButton:hover, #detailedSettings QToolButton:hover,
+        #detailedSettings QPushButton:focus, #detailedSettings QToolButton:focus { border-color: %6; }
+        #detailedSettings QPushButton:pressed, #detailedSettings QToolButton:checked { background: %4; }
+        #detailedSettings QPushButton:disabled { color: %7; }
+        #detailedSettings QLabel[secondary="true"] { color: %8; }
+    )").arg(mix(window, Qt::black, dark ? .17 : .015).name(),
+            mix(window, Qt::white, dark ? .028 : .90).name(), mix(window, text, .16).name(),
+            mix(window, accent, dark ? .22 : .14).name(), text.name(),
+            mix(accent, text, dark ? .30 : .40).name(), mix(window, text, .48).name(),
+            mix(window, text, .73).name());
 }
 
 // A category-specific illustration. It never reads or writes desktop state.
@@ -461,6 +447,7 @@ SurfacePage::SurfacePage(QWidget *parent):QWidget(parent)
     outer->addWidget(navigation);
 
     auto *scroll = new QScrollArea(this);
+    scroll->setObjectName(u"surfaceScroll"_s);
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
     auto *body = new QWidget;
@@ -472,7 +459,7 @@ SurfacePage::SurfacePage(QWidget *parent):QWidget(parent)
     scroll->setWidget(body);
     outer->addWidget(scroll, 1);
 
-    auto *workspace = new QHBoxLayout;
+    workspace = new QHBoxLayout;
     workspace->setSpacing(14);
     layout->addLayout(workspace, 1);
 
@@ -723,6 +710,16 @@ void SurfacePage::completed(bool success, const QString &message)
     drain();
     refresh();
     Q_EMIT edited();
+}
+
+void SurfacePage::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    const bool stacked = width() < 710;
+    layout()->setContentsMargins(stacked ? 12 : 20, stacked ? 10 : 18, stacked ? 12 : 20, stacked ? 10 : 16);
+    layout()->setSpacing(stacked ? 10 : 16);
+    workspace->setDirection(stacked ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+    controls->setMaximumWidth(stacked ? QWIDGETSIZE_MAX : 360);
 }
 
 void SurfacePage::showEvent(QShowEvent *event)

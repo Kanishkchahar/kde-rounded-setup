@@ -14,6 +14,7 @@ QLabel *description(const QString &text, QVBoxLayout *layout)
 {
     auto *label = new QLabel(text);
     label->setWordWrap(true);
+    label->setProperty("secondary", true);
     layout->addWidget(label);
     return label;
 }
@@ -27,12 +28,13 @@ Page page(Ui::Form &ui, QWidget *original, const QString &title, const QString &
     layout->setContentsMargins(20,16,20,16);
     layout->setSpacing(14);
     auto *heading = description(title,layout);
+    heading->setProperty("secondary", false);
     auto font = heading->font(); font.setPointSize(font.pointSize()+3); font.setBold(true); heading->setFont(font);
     description(help,layout);
     auto *body = new QVBoxLayout; body->setSpacing(14); layout->addLayout(body);
     auto *advanced = new QToolButton(result);
     advanced->setObjectName(u"advanced_"_s+original->objectName());
-    advanced->setText(i18n("Advanced options"));
+    advanced->setText(i18n("More controls"));
     advanced->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     advanced->setArrowType(Qt::RightArrow); advanced->setCheckable(true);
     layout->addWidget(advanced,0,Qt::AlignLeft);
@@ -55,6 +57,7 @@ QComboBox *choice(QVBoxLayout *layout, const QString &label, const QStringList &
     box->addItems(options); box->setMinimumHeight(34);
     box->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     box->setMinimumContentsLength(16);
+    box->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     row->addRow(label,box); layout->addLayout(row);
     return box;
 }
@@ -67,13 +70,12 @@ EasyControls::EasyControls(Ui::Form &ui, QObject *parent) : QObject(parent)
     auto corners = page(ui,ui.roundnessTab,i18n("Corners"),i18n("Choose how round your app windows should look."));
     auto *size = choice(corners.body,i18n("Corner style"),
         {i18n("Square"),i18n("A little round"),i18n("Rounded"),i18n("Very rounded"),i18n("Custom size")},u"easyCornerStyle"_s);
-    auto *same = new QCheckBox(i18n("Use the same corners for background windows"));
+    auto *same = new QCheckBox(i18n("Match the radius on unfocused windows"));
     same->setObjectName(u"easySameCorners"_s); corners.body->addWidget(same);
     auto *shape = choice(corners.body,i18n("Corner shape"),
         {i18n("Round"),i18n("Soft square"),i18n("Custom shape")},u"easyCornerShape"_s);
-    auto *square = new QCheckBox(i18n("Keep full-size and tiled windows square (recommended)"));
+    auto *square = new QCheckBox(i18n("Keep maximized, fullscreen and tiled windows square"));
     square->setObjectName(u"easySquareLarge"_s); corners.body->addWidget(square);
-    description(i18n("Background windows are the ones you are not using right now."),corners.body);
     connect(size,&QComboBox::activated,this,[&ui,same](int index) {
         if (index>3) return;
         const bool linked=same->isChecked();
@@ -105,7 +107,7 @@ EasyControls::EasyControls(Ui::Form &ui, QObject *parent) : QObject(parent)
     auto *colorRow=new QFormLayout;
     auto *color=new KColorButton; color->setObjectName(u"easyBorderColor"_s); color->setAccessibleName(i18n("Border color"));
     colorRow->addRow(i18n("Choose a color"),color); borders.body->addLayout(colorRow);
-    description(i18n("These choices give all windows one simple border. Extra layers and different background-window colors are in Advanced."),borders.body);
+    description(i18n("Open More controls to adjust individual layers and unfocused window colors."),borders.body);
     connect(border,&QComboBox::activated,this,[&ui](int index) {
         if(index==4) return;
         const int width=QList<int>{0,1,2,4}[index];
@@ -139,13 +141,19 @@ EasyControls::EasyControls(Ui::Form &ui, QObject *parent) : QObject(parent)
         color->setEnabled(!use && index!=0); accent->setEnabled(index!=0);
     });
 
-    auto apps=page(ui,ui.inclusionsTab,i18n("Apps"),i18n("Most apps use your rounded style. Add an exception if an app looks better with square corners."));
+    auto apps=page(ui,ui.inclusionsTab,i18n("App rules"),i18n("Most apps use your rounded style. Add an exception if an app looks better with square corners."));
     auto *picker=choice(apps.body,i18n("Choose an open app"),{},u"easyAppPicker"_s);
     auto *exclude=new QPushButton(i18n("Keep this app square")); exclude->setObjectName(u"easyExcludeApp"_s); apps.body->addWidget(exclude);
     description(i18n("Apps that stay square"),apps.body);
     auto *excluded=new QListWidget; excluded->setObjectName(u"easyExcludedApps"_s); excluded->setMaximumHeight(120); apps.body->addWidget(excluded);
-    auto *remove=new QPushButton(i18n("Remove selected exception")); remove->setObjectName(u"easyRemoveException"_s); apps.body->addWidget(remove);
-    auto *refreshApps=new QPushButton(i18n("Refresh app list")); apps.body->addWidget(refreshApps);
+    auto *actions = new QHBoxLayout;
+    auto *remove = new QPushButton(i18n("Remove exception"));
+    remove->setObjectName(u"easyRemoveException"_s);
+    auto *refreshApps = new QPushButton(i18n("Refresh app list"));
+    actions->addWidget(remove);
+    actions->addWidget(refreshApps);
+    actions->addStretch();
+    apps.body->addLayout(actions);
     connect(refreshApps,&QPushButton::clicked,ui.refreshButton,&QPushButton::click);
     connect(exclude,&QPushButton::clicked,this,[&ui,picker] {
         const int row=picker->currentData().toInt();
@@ -182,8 +190,8 @@ EasyControls::EasyControls(Ui::Form &ui, QObject *parent) : QObject(parent)
 
     auto *performance=ui.tabWidget->findChild<QWidget *>(u"performancePage"_s);
     if(performance) {
-        auto speed=page(ui,performance,i18n("Speed"),i18n("Keep the desktop responsive and choose how gently windows change focus."));
-        auto *lightweight=new QPushButton(i18n("Use the lightweight setup (recommended)"));
+        auto speed=page(ui,performance,i18n("Performance"),i18n("Keep the desktop responsive and choose how gently windows change focus."));
+        auto *lightweight=new QPushButton(i18n("Use lightweight rendering"));
         lightweight->setObjectName(u"easyLightweight"_s); speed.body->addWidget(lightweight);
         auto *oldLight=ui.tabWidget->findChild<QPushButton *>(u"lightweightWindows"_s);
         connect(lightweight,&QPushButton::clicked,oldLight,&QPushButton::click);

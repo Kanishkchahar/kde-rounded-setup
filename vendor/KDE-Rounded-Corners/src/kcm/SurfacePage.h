@@ -4,6 +4,7 @@
 #include <array>
 #include <QPointer>
 class QButtonGroup;
+class QBoxLayout;
 class QCheckBox;
 class QSlider;
 class QSpinBox;
@@ -13,6 +14,7 @@ class QLabel;
 class QPushButton;
 class QProcess;
 namespace ShapeCorners {
+QString advancedStyle(const QPalette &palette);
 class SurfacePreview;
 class SurfacePage final : public QWidget {
     Q_OBJECT
@@ -25,6 +27,7 @@ public:
     void defaults();
     void applyCurrent();
 protected:
+    void resizeEvent(QResizeEvent *event) override;
     void showEvent(QShowEvent *event) override;
     bool eventFilter(QObject *watched,QEvent *event) override;
 Q_SIGNALS:
@@ -37,6 +40,7 @@ private:
     QCheckBox *master, *live, *maximized, *tiled;
     QLabel *masterInfo;
     QFrame *controls;
+    QBoxLayout *workspace;
     bool enabled = true;
     bool switching = false;
     QString switchError;

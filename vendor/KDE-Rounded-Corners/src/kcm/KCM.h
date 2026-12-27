@@ -79,6 +79,7 @@ namespace ShapeCorners {
         Config config;
         bool rulesChanged = false;
 #ifdef ROUNDED_SETUP_ROOT
+        bool eventFilter(QObject *object, QEvent *event) override;
         SetupPage *setup = nullptr;
         EasyControls *easy = nullptr;
         SurfacePage *surfaces = nullptr;

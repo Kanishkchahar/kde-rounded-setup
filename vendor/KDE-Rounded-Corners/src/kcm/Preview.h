@@ -7,6 +7,7 @@
 class QPainterPath;
 
 namespace ShapeCorners {
+void paintLandscape(QPainter &p, const QRectF &bounds, bool dark);
 QPainterPath previewCornerPath(QRectF box, double radius, double squircleBlend);
 
 // A local illustration only: never changes KWin or desktop configuration.

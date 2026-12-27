@@ -82,26 +82,27 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
     auto *layout = new QVBoxLayout(content);
     layout->setContentsMargins(16, 12, 16, 12);
     layout->setSpacing(10);
-    auto *heading = new QLabel(i18n("Pick a look you like"), this);
+    auto *heading = new QLabel(i18n("Style presets"), content);
     auto headingFont = heading->font();
-    headingFont.setPointSize(headingFont.pointSize() + 4);
+    headingFont.setPointSizeF(headingFont.pointSizeF() + 3);
     headingFont.setBold(true);
     heading->setFont(headingFont);
     layout->addWidget(heading);
-    auto *hint = new QLabel(i18n("Start with a style below. You can change any part of it later."), this);
-    hint->setWordWrap(true);
-    layout->addWidget(hint);
-    auto *presetGroup = new QGroupBox(i18n("One-click styles"), this);
-    auto *looks = new QGridLayout(presetGroup);
+    looks = new QBoxLayout(QBoxLayout::TopToBottom);
+    auto *first = new QHBoxLayout;
+    auto *second = new QHBoxLayout;
+    looks->addLayout(first, 1);
+    looks->addLayout(second, 1);
 
-    previewPanel = new QGroupBox(i18n("See how it will look"), this);
+    previewPanel = new QFrame(this);
     previewPanel->setObjectName(u"previewPanel"_s);
     previewPanel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-    previewPanel->setMinimumHeight(280);
+
     auto *previewLayout = new QVBoxLayout(previewPanel);
-    previewLayout->setContentsMargins(12, 8, 12, 8);
+    previewLayout->setContentsMargins(12, 12, 12, 12);
+    previewLayout->setSpacing(8);
     preview = new Preview(previewPanel);
-    preview->setFixedHeight(160);
+    preview->setFixedHeight(150);
     previewLayout->addWidget(preview);
     before = new QCheckBox(i18n("Show before"), previewPanel);
     before->setObjectName(u"compareSaved"_s);
@@ -112,7 +113,7 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
     morePreview->setObjectName(u"advancedPreview"_s);
     auto *moreLayout = new QVBoxLayout(morePreview);
     moreLayout->setContentsMargins(0,0,0,0);
-    auto *previewOptions = new QHBoxLayout;
+    auto *previewOptions = new QGridLayout;
     previewState = new QComboBox(previewPanel);
     previewState->setObjectName(u"previewWindowState"_s);
     previewState->addItems({i18n("Focused"), i18n("Unfocused")});
@@ -129,12 +130,14 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
     previewZoom->setObjectName(u"previewZoom"_s);
     previewZoom->addItems({i18n("1× detail"),i18n("2× detail"),i18n("3× detail")});
     previewZoom->setAccessibleName(i18n("Preview detail scale"));
-    for (auto *box : {previewState,windowState,sampleType,previewZoom})
-        previewOptions->addWidget(box, 1);
+    previewOptions->addWidget(previewState, 0, 0);
+    previewOptions->addWidget(windowState, 0, 1);
+    previewOptions->addWidget(sampleType, 1, 0);
+    previewOptions->addWidget(previewZoom, 1, 1);
     auto *play = new QPushButton(i18n("Play focus"), previewPanel);
     play->setObjectName(u"replayFocus"_s);
     play->setToolTip(i18n("Replay the selected active/inactive transition duration. Zero duration is instant."));
-    previewOptions->addWidget(play);
+    previewOptions->addWidget(play, 0, 2);
     connect(play,&QPushButton::clicked,preview,&Preview::replayFocus);
     moreLayout->addLayout(previewOptions);
     auto *simulation = new QHBoxLayout;
@@ -151,24 +154,22 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
     motionDemo->setObjectName(u"replayMotion"_s);
     motionDemo->setToolTip(i18n("Illustrates the desktop animation speed factor; individual KDE animations differ."));
     connect(motionDemo,&QPushButton::clicked,preview,&Preview::replayMotion);
-    simulation->addWidget(motionDemo);
+    previewOptions->addWidget(motionDemo, 1, 2);
+    simulation->addStretch();
     review = new QPushButton(i18n("Review changes"),previewPanel);
     review->setObjectName(u"reviewChanges"_s);
     connect(review,&QPushButton::clicked,this,&SetupPage::reviewChanges);
     simulation->addWidget(review);
     auto *previewMore = new QToolButton(previewPanel);
     previewMore->setObjectName(u"showPreviewOptions"_s);
-    previewMore->setText(i18n("More options"));
+    previewMore->setText(i18n("Preview options"));
     previewMore->setCheckable(true);
     previewMore->setArrowType(Qt::RightArrow);
     previewMore->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     simulation->addWidget(previewMore);
     previewLayout->addLayout(simulation);
-    auto *previewHelp=new QLabel(i18n("Nothing changes on your desktop until you press Apply."),previewPanel);
-    previewHelp->setWordWrap(true);
-    previewLayout->addWidget(previewHelp);
     moreLayout->addWidget(summary);
-    auto *limits = new QLabel(i18n("Illustrative preview: compositor blur, decoration shadows and animation curves may differ."),previewPanel);
+    auto *limits = new QLabel(i18n("Blur, shadows and motion may look slightly different on your desktop."),previewPanel);
     limits->setWordWrap(true);
     moreLayout->addWidget(limits);
     previewLayout->addWidget(morePreview);
@@ -176,35 +177,49 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
     connect(previewMore,&QToolButton::toggled,this,[this,morePreview,previewMore](bool open) {
         morePreview->setVisible(open);
         previewMore->setArrowType(open?Qt::DownArrow:Qt::RightArrow);
-        previewPanel->setMinimumHeight(open?410:280);
-        Q_EMIT previewHeightChanged(open?420:290);
+        Q_EMIT previewHeightChanged(open ? 410 : 220);
     });
     refreshTimer = new QTimer(this);
     refreshTimer->setSingleShot(true);
     connect(refreshTimer,&QTimer::timeout,this,&SetupPage::updatePreview);
-    layout->addWidget(presetGroup);
-    auto *popupGroup = new QGroupBox(i18n("Menus and popups"), this);
+    layout->addLayout(looks);
+    auto *hint = new QLabel(i18n("Presets change window and popup settings. Choose Apply to save your changes."), content);
+    hint->setProperty("secondary", true);
+    hint->setWordWrap(true);
+    layout->addWidget(hint);
+    auto *popupTitle = new QLabel(i18n("Menus and popups"), content);
+    popupTitle->setFont(headingFont);
+    layout->addSpacing(10);
+    layout->addWidget(popupTitle);
+    auto *popupGroup = new QWidget(content);
     auto *fields = new QFormLayout(popupGroup);
+    fields->setContentsMargins(0, 0, 0, 0);
+    fields->setHorizontalSpacing(16);
+    fields->setVerticalSpacing(12);
     fields->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
     fields->setRowWrapPolicy(QFormLayout::WrapLongRows);
     layout->addWidget(popupGroup);
     radius = new QComboBox(this);
     radius->setObjectName(u"popupRadius"_s);
-    radius->addItems({i18n("A little round"), i18n("Rounded"), i18n("Very rounded"), i18n("Square")});
+    radius->addItems({i18n("Small (12 px)"), i18n("Medium (18 px)"), i18n("Large (24 px)"), i18n("Square")});
     auto *sizeRow = new QHBoxLayout;
+    sizeRow->setSpacing(10);
     sizeRow->addWidget(radius, 1);
-    auto *match = new QPushButton(i18n("Use this for app windows too"), this);
+    auto *match = new QPushButton(i18n("Copy to windows"), this);
+    match->setToolTip(i18n("Use the popup radius for focused and unfocused windows."));
     sizeRow->addWidget(match);
-    fields->addRow(i18n("How round?"), sizeRow);
+    fields->addRow(i18n("Corner radius"), sizeRow);
     auto *colors = new QHBoxLayout;
+    colors->setSpacing(10);
     accent = new QComboBox(this);
     const QStringList accentLabels{i18n("My desktop color"),i18n("Purple"),i18n("Blue"),i18n("Gray")};
     for(int i=0;i<accents.size();++i) accent->addItem(accentLabels[i],accents[i]);
     colors->addWidget(accent, 1);
     auto *pick = new QPushButton(i18n("Choose color…"), this);
+    pick->setMinimumWidth(match->sizeHint().width());
     colors->addWidget(pick);
     fields->addRow(i18n("Highlight color"), colors);
-    glass = new QCheckBox(i18n("Make popups see-through"), this);
+    glass = new QCheckBox(i18n("Enable transparency"), this);
     glass->setObjectName(u"glassPopups"_s);
     transparency = new QSlider(Qt::Horizontal, this);
     transparency->setObjectName(u"popupTransparency"_s);
@@ -224,12 +239,13 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
     connect(amount, &QSpinBox::valueChanged, transparency, &QSlider::setValue);
     connect(glass, &QCheckBox::toggled, amount, &QSpinBox::setEnabled);
     auto *transparencyRow = new QHBoxLayout;
+    transparencyRow->setSpacing(10);
     transparencyRow->addWidget(transparency, 1);
     transparencyRow->addWidget(amount);
-    fields->addRow(i18n("How see-through?"), transparencyRow);
+    fields->addRow(i18n("Transparency"), transparencyRow);
     connect(transparency, &QSlider::valueChanged, amount, &QSpinBox::setValue);
     connect(glass, &QCheckBox::toggled, transparency, &QSlider::setEnabled);
-    blur = new QCheckBox(i18n("Soften the background behind popups"), this);
+    blur = new QCheckBox(i18n("Blur behind popups"), this);
     blur->setObjectName(u"popupBlur"_s);
     blur->setToolTip(i18n("Uses KDE's global blur effect. Leave off for lower rendering cost."));
     fields->addRow(blur);
@@ -267,22 +283,25 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
         selectLook(values);
         status->setText(i18n("Lightweight window settings selected. Click Apply to save."));
     });
-    auto *profileGroup = new QGroupBox(i18n("Your saved looks"), this);
+    auto *profileGroup = new QWidget(this);
     auto *profileLayout = new QVBoxLayout(profileGroup);
     auto *profilesPage = new QWidget(ui.tabWidget);
     profilesPage->setObjectName(u"profilesPage"_s);
     auto *profilesLayout = new QVBoxLayout(profilesPage);
     profilesLayout->setContentsMargins(18, 16, 18, 16);
-    auto *profileIntro = new QLabel(i18n("Save a look you like so you can return to it later."), profilesPage);
+    auto *profileIntro = new QLabel(i18n("Saved looks"), profilesPage);
+    profileIntro->setFont(headingFont);
     profileIntro->setWordWrap(true);
     profilesLayout->addWidget(profileIntro);
     profilesLayout->addWidget(profileGroup);
-    auto *profileHint = new QLabel(i18n("Saving remembers this look immediately. To use a saved look, choose it, then press Apply."), profilesPage);
+    auto *profileHint = new QLabel(i18n("Saving stores a copy immediately. To activate a look, select it and choose Use this look, then Apply."), profilesPage);
     profileHint->setWordWrap(true);
+    profileHint->setProperty("secondary", true);
     profilesLayout->addWidget(profileHint);
     ui.tabWidget->addTab(profilesPage, i18n("Saved looks"));
     auto *row = new QHBoxLayout;
     profiles = new QComboBox(this);
+    profiles->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     profiles->setPlaceholderText(i18n("Choose a saved look"));
     row->addWidget(profiles, 1);
     auto *load = new QPushButton(i18n("Use this look"), this);
@@ -290,6 +309,7 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
     auto *remove = new QPushButton(i18n("Delete"), this);
     for (auto *button : {load, save})
         row->addWidget(button);
+    profileLayout->setContentsMargins(0, 0, 0, 0);
     profileLayout->addLayout(row);
     auto *moreSaved = new QToolButton(profilesPage);
     moreSaved->setText(i18n("Advanced options"));
@@ -316,6 +336,7 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
     status->setTextFormat(Qt::PlainText);
     status->setWordWrap(true);
     outer->addWidget(status);
+    status->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
     profiles->setObjectName(u"setupProfiles"_s);
     load->setObjectName(u"loadProfile"_s);
     auto available = [this, load, remove] {
@@ -329,8 +350,8 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
     schema = readJson(u"effect-controls.py"_s, {u"schema"_s});
     const auto presets = readJson(u"looks.py"_s);
     int presetIndex = 0;
-    const QStringList descriptions{i18n("Simple and subtle"), i18n("See-through popups · fast"),
-                                   i18n("Gentle curves · purple"), i18n("A rounder, bolder look")};
+    const QStringList descriptions{i18n("12 px · Gray"), i18n("24 px · Glass"),
+                                   i18n("18 px · Lavender"), i18n("24 px · Solid")};
     for (const auto &name : {u"Minimal"_s, u"Glass"_s, u"Soft"_s, u"Extra Rounded"_s}) {
         auto *button = new QPushButton(name, this);
         button->setObjectName(name);
@@ -338,7 +359,7 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
         button->setText(name + u"\n"_s + descriptions[presetIndex]);
         button->setMinimumHeight(54);
         button->setToolTip(i18n("Load %1 into the preview. Click Apply to save it.", name));
-        looks->addWidget(button, presetIndex / 2, presetIndex % 2);
+        (presetIndex < 2 ? first : second)->addWidget(button, 1);
         ++presetIndex;
         connect(button, &QPushButton::clicked, this,
                 [this, values = presets.value(name).toObject()] { selectLook(values); });
@@ -668,6 +689,12 @@ void SetupPage::watchControls()
     }
 }
 
+void SetupPage::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    looks->setDirection(width() < 660 ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+}
+
 void SetupPage::updatePreview()
 {
     const bool saved = before->isChecked();
@@ -680,7 +707,7 @@ void SetupPage::updatePreview()
     int changes = 0;
     for (auto it = now.begin(); it != now.end(); ++it) changes += it.value()!=baselineWindows.value(it.key());
     for (auto it = popupNow.begin(); it != popupNow.end(); ++it) changes += it.value()!=baseline.value(it.key());
-    review->setText(i18n("What will change? (%1)",changes));
+    review->setText(i18n("Review changes (%1)",changes));
     review->setEnabled(changes>0);
     summary->setText((saved ? i18n("Saved") : i18n("Pending")) + u" · "_s +
         i18n("Window %1 px",preview->property("effectiveRadius").toDouble()) + u" · "_s + preview->explanation());

@@ -1,5 +1,7 @@
 // Load the real effect KCM against a disposable home and desktop session.
 #include <KCModuleLoader>
+#include <KCMultiDialog>
+#include <QScreen>
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
@@ -70,6 +72,51 @@ int main(int argc, char **argv)
     qInfo() << meta.fileName();
     if (!meta.isValid())
         return 3;
+    // Exercise KDE's outer scroll area as well as the module's own layouts.
+    // A standalone form cannot detect a clipped launch in System Settings.
+    {
+        KCMultiDialog dialog;
+        if (!dialog.addModule(meta)) return 70;
+        dialog.resize(604, 766);
+        dialog.show();
+        const auto fits = [&](const QString &name) {
+            QEventLoop settle;
+            QTimer::singleShot(40, &settle, &QEventLoop::quit);
+            settle.exec();
+            if (argc > 1)
+                dialog.grab().save(QString::fromLocal8Bit(argv[1]) + name + u".png"_s);
+            for (auto *area : dialog.findChildren<QScrollArea *>()) {
+                if (area->isVisible() && area->horizontalScrollBar()->maximum() > 0) {
+                    qWarning() << name << "horizontal overflow" << area->objectName();
+                    return false;
+                }
+            }
+            return true;
+        };
+        if (!fits(u"-simple"_s)) return 71;
+        const auto available = dialog.screen()->availableGeometry().size();
+        if (dialog.width() < qMin(1000, available.width() - 32) ||
+            dialog.height() < qMin(840, available.height() - 64)) return 72;
+        auto *more = dialog.findChild<QPushButton *>(u"surfaceMore"_s);
+        auto *picker = dialog.findChild<QComboBox *>(u"compactNavigation"_s);
+        auto *sections = dialog.findChild<QListWidget *>(u"settingsNavigation"_s);
+        auto *preview = dialog.findChild<QCheckBox *>(u"showAdvancedPreview"_s);
+        auto *viewport = dialog.findChild<QScrollArea *>(u"sharedPreviewViewport"_s);
+        if (!more || !picker || !sections || !preview || !viewport) return 73;
+        more->click();
+        for (int i = 0; i < sections->count(); ++i) {
+            sections->setCurrentRow(i);
+            if (!fits(u"-details"_s + QString::number(i)) || picker->currentIndex() != i) return 74;
+        }
+        dialog.resize(610, 760);
+        picker->setCurrentIndex(0);
+        if (!fits(u"-narrow"_s) || sections->isVisible() || !picker->isVisible() ||
+            sections->currentRow() != 0) return 75;
+        preview->click();
+        if (viewport->isVisible()) return 76;
+        dialog.findChild<QPushButton *>(u"backToSimple"_s)->click();
+        if (!fits(u"-stacked"_s) || dialog.width() != 610) return 77;
+    }
     QWidget parent;
     auto *module = KCModuleLoader::loadModule(meta, &parent);
     auto *form = module->widget();

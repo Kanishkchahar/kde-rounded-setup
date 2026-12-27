@@ -3,6 +3,7 @@
 #include <QJsonObject>
 #include <QWidget>
 
+class QBoxLayout;
 class QCheckBox;
 class QComboBox;
 class QLabel;
@@ -39,6 +40,8 @@ class SetupPage final : public QWidget
     void previewHeightChanged(int height);
 
   private:
+    void resizeEvent(QResizeEvent *event) override;
+    QBoxLayout *looks;
     Ui::Form &ui;
     QComboBox *radius, *accent, *profiles;
     QComboBox *previewState = nullptr;
