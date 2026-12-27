@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Apply a shared popup and notification style from the main panel without installing the optional applet.
+- Add a popup repair action and `--repair-popups` to clear cached popup blur while keeping KWin blur and saved styles.
+- Expose fullscreen rounding beside maximized and tiled modes. Show when a new session is needed for window previews.
+- Skip unchanged artwork during color sync.
+
 - Round previews in Overview and Present Windows, including fullscreen video previews. Preserve square app rules and keep fullscreen playback edge to edge.
 - Reduce text blur near native thumbnail size. Check contrast and corners on a virtual KWin display.
 - Keep popup blur inside the selected style’s settings. Refresh Plasma when the blur request changes and show when the rounded style is inactive.

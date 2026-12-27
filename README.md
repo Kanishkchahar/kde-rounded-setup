@@ -61,11 +61,13 @@ Use **Before** and **After** to compare changes. **Apply live** saves after a sh
 | App windows · [Light](docs/screenshots/combined-settings.png) | Advanced settings · [Compact](docs/screenshots/compact.png) |
 | --- | --- |
 | ![App windows tab with four corner presets, a radius slider and a live preview](docs/screenshots/combined-settings-dark.png) | ![Advanced settings with a search box, style presets and a shared window and popup preview](docs/screenshots/advanced.png) |
-| Set a radius and choose whether maximized and tiled windows should also have rounded corners. | Search for a setting or choose a section. **Expand** opens a larger preview. The panel remembers its size and section. |
+| Choose a radius and set maximized, tiled and fullscreen rounding separately. Leave **Round fullscreen windows** off for edge-to-edge video. | Search for a setting or choose a section. **Expand** opens a larger preview. The panel remembers its size and section. |
 
 ## Menus and notifications
 
-Try a solid notification against a translucent menu. Independent live controls need the [notification applet](docs/setup.md#independent-notification-styles). Without it, these tabs show previews and you can edit the shared popup style in **Advanced settings → Looks**.
+On a standard install, open **Menus & popups**, adjust the preview and choose [**Apply shared style**](docs/screenshots/shared.png). Notifications follow that style. Saving briefly reloads the Plasma style. Slider movements only update the preview.
+
+The [optional notification applet](docs/setup.md#independent-notification-styles) unlocks separate live controls. For example, you can pair solid notifications with translucent popups.
 
 | Notifications · [Light](docs/screenshots/notification-light.png) | Menus & popups · [Light](docs/screenshots/popup-light.png) |
 | --- | --- |
@@ -77,7 +79,7 @@ Try a solid notification against a translucent menu. Independent live controls n
 <details>
 <summary>About the previews</summary>
 
-The desktop illustration combines the panel’s Files, notification and volume previews on one landscape. The window comparison uses a custom rose outline. The settings screenshots show the native panel with sample content and the optional notification controls enabled.
+The desktop illustration combines the panel’s Files, notification and volume previews on one landscape. The window comparison uses a custom rose outline. The settings screenshots show the native panel with sample content. The separate notification example uses the optional applet.
 
 </details>
 
@@ -102,7 +104,9 @@ With a release archive, run `bash install.sh --setup` from the newly extracted f
 
 ## Health checks
 
-If a Global Theme resets your popups, select **Default Rounded Popups** in **System Settings → Plasma Style**. With [color sync](docs/setup.md#profiles-and-automation) enabled, Rounded Setup restores the style automatically after a reset to Breeze. You can still select another Plasma style manually.
+If the launcher or clipboard has colored corners, choose **Menus & popups → Repair popup corners** or run `bash install.sh --repair-popups`. This activates **Default Rounded Popups**, reloads the style and disables its blur request. KWin blur and saved radii stay unchanged.
+
+If another Plasma style is active, the same button reads **Activate rounded style**. With [color sync](docs/setup.md#profiles-and-automation) enabled, Rounded Setup restores the style automatically after a reset to Breeze. You can still select another Plasma style manually.
 
 Run `bash install.sh --diagnose` to check the desktop version, loaded effect and optional helpers. On supported KWin versions, `thumbnailSupport` lists `overview` and `windowview`. If it reports an older plugin, sign out and back in once. You can also open **Saved looks → Advanced options → Diagnostic report** in the panel.
 

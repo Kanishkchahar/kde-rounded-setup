@@ -25,6 +25,8 @@ The rounded style disables its own blur request by default. This keeps the trans
 
 ## Independent notification styles
 
+The standard install shares one style. Choose **Menus & popups → Apply shared style** to save it. A brief switch to Breeze lets Plasma reload the artwork. The Notifications tab previews the shared style. Edits there are temporary until the optional applet is installed.
+
 The optional applet lets notifications use different backgrounds and corners from desktop popups. It also clips image previews and adjusts the timeout line. The patches were tested on Plasma 6.8.4 and can depend on the exact Plasma version.
 
 Check `plasmashell --version` and obtain an unmodified [Plasma Workspace source tree](https://invent.kde.org/plasma/plasma-workspace) matching that version. It must contain `applets/notifications/CMakeLists.txt`. The build uses a private copy of the applet source and requires `patch`, CMake 3.24+, C++23, Qt Quick and Wayland, Plasma, PlasmaQuick, Plasma Wayland Protocols, LibNotificationManager, and the [listed Frameworks components](../notifications/CMakeLists.txt).
@@ -77,11 +79,12 @@ Open **Advanced settings → Saved looks → Advanced options → Diagnostic rep
 | --- | --- |
 | No Rounded Setup row | Sign out and back in. Check that `QT_PLUGIN_PATH` includes `~/.local/lib/qt6/plugins` and run `bash install.sh --check`. |
 | Only the old settings tabs appear | Close System Settings completely. Check for another copy of the same KWin effect installed by a package manager. |
-| Fullscreen video has rounded edges | Enable **Keep fullscreen windows square** under **Advanced settings → Corners**. This also covers browser video. Maximized windows have a separate setting. |
+| Fullscreen video has rounded edges | Turn off **App windows → Round fullscreen windows**. This also covers browser video. Maximized windows have a separate setting. |
 | A window stays square | Try a floating window. Check maximized and tiled options and app exclusions. Check whether KWin loaded the effect with `python3 scripts/compatibility.py`. |
 | Overview thumbnails stay square | After installing, start a fresh session. Check KWin 6.8+, Qt Quick Effects, the normal radius, app rules and exclusions. Test a floating app first. |
 | Corners have dark wedges | Enable **Repaint behind rounded corners** in Advanced settings. |
-| The popup tabs show Preview only | Select **Default Rounded Popups** under **Plasma Style** and reopen the panel. If the tabs still show previews, check the optional applet and `qdbus6`. You can still edit shared appearance in Advanced settings. |
+| The launcher or clipboard shows colored corners | Choose **Menus & popups → Repair popup corners** or run `bash install.sh --repair-popups`. This reloads the rounded style and sets `popupBlurRequested` to false while preserving KWin blur. |
+| The popup tabs show Preview only | Use **Menus & popups → Activate rounded style** if another style is active. For a shared install, edit **Menus & popups**. If you installed the optional applet, start a new session and check `qdbus6`. |
 | A CMake package is missing | Install the corresponding development package for your installed KWin and Qt versions. Use `CMAKE_PREFIX_PATH` for nonstandard development locations. |
 | Upgrade refuses to overwrite a file | Back up the named file and check who owns it. The installer checks saved hashes before replacing managed files. |
 

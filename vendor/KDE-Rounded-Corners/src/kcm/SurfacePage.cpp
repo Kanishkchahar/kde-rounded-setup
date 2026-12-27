@@ -170,6 +170,11 @@ QString surfaceStyle(const QPalette &palette)
         #surfaceBody { background: %1; }
         #surfaceSettings QLabel, #surfaceSettings QCheckBox { color: %4; }
         #surfaceSettings QCheckBox { spacing: 8px; }
+        #surfaceSettings QCheckBox::indicator:unchecked {
+            background: %2; border: 1px solid %5; border-radius: 3px;
+        }
+        #surfaceSettings QCheckBox::indicator:unchecked:hover,
+        #surfaceSettings QCheckBox::indicator:unchecked:focus { border-color: %6; background: %7; }
         #surfaceSettings QCheckBox#surfaceLive, #surfaceSettings QCheckBox#surfaceMaster { font-weight: bold; }
         #surfaceSettings QSlider::groove:horizontal { background: %3; height: 5px; border-radius: 2px; }
         #surfaceSettings QSlider::sub-page:horizontal { background: %6; border-radius: 2px; }
@@ -421,6 +426,7 @@ SurfacePage::SurfacePage(QWidget *parent):QWidget(parent)
     title->setFont(titleFont);
     intro->addWidget(title);
     masterInfo = new QLabel(this);
+    masterInfo->setObjectName(u"surfaceStatus"_s);
     masterInfo->setProperty("secondary", true);
     masterInfo->setTextFormat(Qt::PlainText);
     masterInfo->setWordWrap(true);
@@ -545,6 +551,10 @@ SurfacePage::SurfacePage(QWidget *parent):QWidget(parent)
     tiled->setObjectName(u"surfaceTiled"_s);
     rows->addWidget(maximized);
     rows->addWidget(tiled);
+    fullscreen = new QCheckBox(i18n("Round fullscreen windows"), controls);
+    fullscreen->setObjectName(u"surfaceFullscreen"_s);
+    fullscreen->setToolTip(i18n("Leave this off for edge-to-edge video and games."));
+    rows->addWidget(fullscreen);
     custom = new QLabel(controls);
     custom->setWordWrap(true);
     custom->setProperty("secondary", true);
@@ -555,6 +565,11 @@ SurfacePage::SurfacePage(QWidget *parent):QWidget(parent)
     changes->setTextFormat(Qt::PlainText);
     changes->setProperty("secondary", true);
     rows->addWidget(changes);
+    repair = new QPushButton(controls);
+    repair->setObjectName(u"surfaceRepair"_s);
+    repair->setIcon(QIcon::fromTheme(u"view-refresh"_s));
+    repair->setToolTip(i18n("Activate Default Rounded Popups and turn off its blur. KWin blur stays unchanged."));
+    rows->addWidget(repair);
     rows->addStretch();
     more = new QPushButton(i18n("Advanced settings…"), controls);
     more->setObjectName(u"surfaceMore"_s);
@@ -588,7 +603,7 @@ SurfacePage::SurfacePage(QWidget *parent):QWidget(parent)
     footer->setSpacing(12);
     live = new QCheckBox(i18n("Apply live"), actionBar);
     live->setObjectName(u"surfaceLive"_s);
-    live->setToolTip(i18n("Save edits automatically on these three tabs after a short pause."));
+    live->setToolTip(i18n("Save edits automatically after a short pause."));
     live->setChecked(QSettings(u"kde-rounded-setup"_s, u"panel"_s).value(u"live"_s, true).toBool());
     footer->addWidget(live);
     scope = new QLabel(actionBar);
@@ -645,12 +660,24 @@ SurfacePage::SurfacePage(QWidget *parent):QWidget(parent)
         draft[0][u"skipTiled"_s] = !checked;
         edit();
     });
+    connect(fullscreen, &QCheckBox::clicked, this, [this](bool checked) {
+        draft[0][u"skipFullscreen"_s] = !checked;
+        edit();
+    });
     connect(reset, &QPushButton::clicked, this, [this] {
-        draft[selected] = live->isChecked() ? original[selected] : saved[selected];
+        draft[selected] = automatic(selected) ? original[selected] : saved[selected];
         edit();
     });
     connect(apply,&QPushButton::clicked,this,&SurfacePage::applyCurrent);
     process = new QProcess(this);
+    connect(repair, &QPushButton::clicked, this, [this] {
+        if (busy() || !enabled || !canRepair) return;
+        repairing = true;
+        messages[2].clear();
+        refresh();
+        Q_EMIT edited();
+        process->start(u"python3"_s, {setupRoot() + u"/scripts/surface-style.py"_s, u"repair"_s});
+    });
     connect(master, &QCheckBox::clicked, this, [this](bool checked) {
         if (busy()) return;
         delay->stop();
@@ -676,16 +703,28 @@ void SurfacePage::edit()
     messages[selected].clear();
     select(comparison, 1);
     // Keep the newest edit even if a previous slider position is still being saved.
-    pending[selected] = live->isChecked() && (canApply(selected) || applying == selected);
+    pending[selected] = automatic(selected) && (canApply(selected) || applying == selected);
     if (pending[selected]) delay->start();
     refresh();
     Q_EMIT edited();
 }
 
+bool SurfacePage::automatic(int tab) const
+{
+    // Shared artwork needs a theme reload. Never run it on slider movement.
+    return live->isChecked() && !(tab == 2 && shared);
+}
+
+bool SurfacePage::previewOnly(int tab) const
+{
+    if (!enabled) return true;
+    if (tab == 0) return draft[0].value(u"includePopups"_s).toBool();
+    return !available && !(tab == 2 && shared && themeActive);
+}
+
 bool SurfacePage::canApply(int tab) const
 {
-    return enabled && draft[tab] != saved[tab] &&
-        (tab == 0 ? !draft[0].value(u"includePopups"_s).toBool() : available);
+    return !previewOnly(tab) && draft[tab] != saved[tab];
 }
 
 void SurfacePage::drain()
@@ -704,6 +743,16 @@ void SurfacePage::drain()
 
 void SurfacePage::completed(bool success, const QString &message)
 {
+    if (repairing) {
+        repairing = false;
+        readSurfaceState();
+        messages[2] = success ? i18n("Rounded style active. Popup blur is off.") :
+                                i18n("Could not repair popups. %1", message);
+        drain();
+        refresh();
+        Q_EMIT edited();
+        return;
+    }
     if (switching) {
         switching = false;
         if (success) {
@@ -723,6 +772,10 @@ void SurfacePage::completed(bool success, const QString &message)
     applying = -1;
     if (success) {
         saved[tab] = submitted;
+        if (tab == 2 && shared) {
+            saved[1] = draft[1] = original[1] = submitted;
+            history[1].reset(submitted);
+        }
         if (tab == 0) windowsLive = message.isEmpty();
         messages[tab] = message;
     } else {
@@ -784,8 +837,12 @@ SurfacePage::~SurfacePage()
     // Let an in-flight atomic file update finish if the host is being torn down.
     if(process->state()!=QProcess::NotRunning) process->waitForFinished(30000);
 }
-bool SurfacePage::changed() const {return draft!=saved;}
-bool SurfacePage::busy() const {return applying>=0 || switching;}
+bool SurfacePage::changed() const
+{
+    // Notification previews on a shared install cannot be saved independently.
+    return draft[0] != saved[0] || (!shared && draft[1] != saved[1]) || draft[2] != saved[2];
+}
+bool SurfacePage::busy() const {return applying>=0 || switching || repairing;}
 QJsonObject SurfacePage::readSurfaceState()
 {
     QProcess reader;
@@ -794,6 +851,9 @@ QJsonObject SurfacePage::readSurfaceState()
     const auto values = QJsonDocument::fromJson(reader.readAllStandardOutput()).object();
     themeActive = values.value(u"roundedTheme"_s).toBool();
     available = themeActive && values.value(u"available"_s).toBool();
+    shared = values.value(u"shared"_s).toBool();
+    canRepair = values.value(u"canRepair"_s).toBool();
+    needsRelogin = values.value(u"needsRelogin"_s).toBool();
     windowsLive = values.value(u"windowsLive"_s).toBool();
     return values;
 }
@@ -805,8 +865,8 @@ void SurfacePage::reload(const QJsonObject &windows)
     messages.fill(QString());
     saved[0]=windows;
     const auto values = readSurfaceState();
-    saved[1] = values.value(u"notifications"_s).toObject();
     saved[2] = values.value(u"popups"_s).toObject();
+    saved[1] = shared ? saved[2] : values.value(u"notifications"_s).toObject();
     enabled = values.value(u"enabled"_s).toBool(true);
     switchError.clear();
     if (values.isEmpty())
@@ -840,8 +900,12 @@ void SurfacePage::setFinish(int index)
 }
 void SurfacePage::defaults()
 {
-    if (selected == 0) setCorner(2);
-    else {
+    if (selected == 0) {
+        draft[0][u"skipMaximized"_s] = false;
+        draft[0][u"skipTiled"_s] = false;
+        draft[0][u"skipFullscreen"_s] = true;
+        setCorner(2);
+    } else {
         draft[selected] = {{u"radius"_s,u"large"_s},{u"glass"_s,true},{u"transparency"_s,16}};
         edit();
     }
@@ -853,6 +917,7 @@ void SurfacePage::refresh()
     powerState->setText(master->isChecked() ? i18n("On") : i18n("Off"));
     masterInfo->setText(switching ? i18n("Switching appearance…") :
         !switchError.isEmpty() ? switchError :
+        enabled && needsRelogin ? i18n("Sign out and back in to update window previews in Overview and Present Windows.") :
         enabled ? i18n("Customize your windows and Plasma popups.") :
                   i18n("Your previous appearance is active. Your settings are saved."));
     controls->setEnabled(enabled && !switching);
@@ -891,6 +956,8 @@ void SurfacePage::refresh()
     amount->setValue(value);
     maximized->setVisible(!backgrounds);
     tiled->setVisible(!backgrounds);
+    fullscreen->setVisible(!backgrounds);
+    fullscreen->setChecked(!v.value(u"skipFullscreen"_s).toBool(true));
     maximized->setChecked(!v.value(u"skipMaximized"_s).toBool(true));
     tiled->setChecked(!v.value(u"skipTiled"_s).toBool(true));
     custom->setVisible(corners->checkedId() < 0);
@@ -899,34 +966,53 @@ void SurfacePage::refresh()
     if(cornerName(v)!=cornerName(saved[selected]))lines<<i18n("Corners: %1 → %2",cornerName(saved[selected]),cornerName(v));
     if (backgrounds && finishName(v) != finishName(saved[selected]))
         lines << i18n("Background: %1 → %2", finishName(saved[selected]), finishName(v));
+    if (!backgrounds && v.value(u"activeRadius"_s) != saved[0].value(u"activeRadius"_s))
+        lines << i18n("Radius %1 → %2 px", saved[0].value(u"activeRadius"_s).toInt(), value);
+    if (backgrounds && adjust && v.value(u"transparency"_s) != saved[selected].value(u"transparency"_s))
+        lines << i18n("Transparency %1% → %2%", saved[selected].value(u"transparency"_s).toInt(), value);
     QString message = messages[selected];
     const bool coupled = !backgrounds && v.value(u"includePopups"_s).toBool();
     if (message.isEmpty() && coupled)
         message = i18n("Turn off popup rounding in Advanced settings → Performance to edit windows separately.");
     if (message.isEmpty() && backgrounds && !themeActive)
-        message = i18n("Select Default Rounded Popups in System Settings → Plasma Style, then reopen Rounded Setup.");
+        message = canRepair ? i18n("Activate Default Rounded Popups from Menus & popups to edit this style.") :
+                              i18n("Select Default Rounded Popups in System Settings → Plasma Style, then reopen Rounded Setup.");
     if (message.isEmpty() && backgrounds && !available)
-        message = i18n("Use Advanced settings for a shared style. Separate styles need the optional notification applet.");
+        message = !shared ? i18n("The notification applet is unavailable. Sign out and back in after installing it.") :
+            selected == 1 ? i18n("Notifications follow Menus & popups. Separate styles need the optional notification applet.") :
+                            i18n("Also applies to notifications. Saving briefly reloads the Plasma style.");
     if (message.isEmpty() && !backgrounds && !windowsLive)
         message = i18n("KWin has no active corner effect. Enable Rounded Setup in Desktop Effects.");
-    if (message.isEmpty() && dirty && !live->isChecked()) message = lines.join(u"\n"_s);
+    const bool saveLive = automatic(selected);
+    if (message.isEmpty() && dirty && !saveLive) message = lines.join(u"\n"_s);
     changes->setText(message);
     changes->setVisible(enabled && !message.isEmpty());
-    const bool automatic = live->isChecked();
+    repair->setVisible(selected == 2 && canRepair);
+    repair->setEnabled(!busy());
+    repair->setText(repairing ? i18n("Reloading style…") :
+        themeActive ? i18n("Repair popup corners") : i18n("Activate rounded style"));
     const bool waiting = pending[selected] || applying == selected;
-    const bool previewOnly = !enabled || (backgrounds && !available) || coupled;
-    scope->setText(previewOnly ? i18n("Preview only") : waiting ? i18n("Applying changes…") : dirty ? i18n("Unapplied changes") :
-        automatic ? i18n("Changes save automatically") : i18n("All changes saved in this tab"));
-    apply->setVisible(!previewOnly && (!automatic || (dirty && !waiting)));
+    const bool sharedPopup = selected == 2 && shared;
+    const bool readOnly = previewOnly(selected);
+    apply->setText(sharedPopup ? i18n("Apply shared style") : i18n("Apply changes"));
+    live->setVisible(!sharedPopup);
+    scope->setText(readOnly ? i18n("Preview only") : waiting ? i18n("Applying changes…") : dirty ? i18n("Unapplied changes") :
+        saveLive ? i18n("Changes save automatically") : i18n("All changes saved in this tab"));
+    apply->setVisible(!readOnly && (!saveLive || (dirty && !waiting)));
     apply->setEnabled(canApply(selected) && !busy());
-    reset->setText(automatic ? i18n("Restore original") : i18n("Reset"));
-    reset->setToolTip(automatic ? i18n("Restore this tab to how it was when opened") :
+    reset->setText(saveLive ? i18n("Restore original") : i18n("Reset"));
+    reset->setToolTip(saveLive ? i18n("Restore this tab to how it was when opened") :
                                  i18n("Undo unapplied changes in this tab"));
-    reset->setEnabled(enabled && (automatic ? v != original[selected] : dirty) && !busy());
-    live->setEnabled(!previewOnly && !busy());
+    reset->setEnabled(enabled && (saveLive ? v != original[selected] : dirty) && !busy());
+    live->setEnabled(!readOnly && !busy());
     more->setEnabled(enabled && !busy());
-    for(int i=0;i<3;++i)tabs->button(i)->setText(QString(titles[i]).replace(u"&"_s,u"&&"_s)+(draft[i]!=saved[i]?u" •"_s:QString()));
-    preview->category=selected;preview->value=comparison->checkedId()==0?(automatic?original[selected]:saved[selected]):v;preview->update();
+    for (int i = 0; i < 3; ++i) {
+        const bool unsaved = draft[i] != saved[i] && !(shared && i == 1);
+        tabs->button(i)->setText(QString(titles[i]).replace(u"&"_s, u"&&"_s) + (unsaved ? u" •"_s : QString()));
+    }
+    preview->category = selected;
+    preview->value = comparison->checkedId() == 0 ? (saveLive ? original[selected] : saved[selected]) : v;
+    preview->update();
     setProperty("selectedCategory",selected);setProperty("pendingChanges",changed());
 }
 void SurfacePage::applyCurrent()
@@ -948,7 +1034,7 @@ void SurfacePage::submit(int tab)
         args = {setupRoot()+u"/scripts/effect-controls.py"_s, u"apply"_s,
                 QString::fromUtf8(QJsonDocument(patch).toJson(QJsonDocument::Compact))};
     } else {
-        args = {setupRoot()+u"/scripts/surface-style.py"_s, u"apply"_s,
+        args = {setupRoot()+u"/scripts/surface-style.py"_s, shared ? u"apply-shared"_s : u"apply"_s,
                 tab == 1 ? u"notifications"_s : u"popups"_s,
                 QString::fromUtf8(QJsonDocument(submitted).toJson(QJsonDocument::Compact))};
     }

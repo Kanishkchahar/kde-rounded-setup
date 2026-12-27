@@ -40,10 +40,20 @@ int main(int argc,char **argv)
     QDir().mkpath(theme+u"dialogs"_s);
     QFile::copy(QString::fromUtf8(ROUNDED_SETUP_ROOT)+u"/assets/plasma/Default-Rounded-Popups/dialogs/background.svgz"_s,theme+u"dialogs/background.svgz"_s);
     const QString command=home.path()+u"/plasma-apply-desktoptheme"_s;
-    write(command,"#!/bin/sh\necho ' * Default-Rounded-Popups (current theme for this Plasma session)'\n");QFile::setPermissions(command,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner);
+    write(command, R"SH(#!/bin/sh
+if [ "$1" = --list-themes ]; then
+    current=$(cat "$HOME/style" 2>/dev/null || echo Default-Rounded-Popups)
+    echo " * $current (current theme for this Plasma session)"
+else
+    echo "$1" > "$HOME/style"
+fi
+)SH");
+    QFile::setPermissions(command,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner);
     const QString dbus=home.path()+u"/qdbus6"_s;
     write(dbus, R"(#!/bin/sh
-if [ "$2" = /RoundedSetup ] && [ -z "$3" ]; then
+if [ "$2" = /ShapeCornersEffect ] && [ -n "$OLD_EFFECT" ]; then
+    echo 'get_window_titles()'
+elif [ "$2" = /RoundedSetup ] && [ -z "$3" ]; then
     echo org.kde.roundedsetup.refreshRoundedStyles
 elif [ "$3" = org.kde.kwin.Effects.isEffectLoaded ]; then
     kreadconfig6 --file "$HOME/kwinrc" --group Plugins --key kwin4_effect_shapecornersEnabled --default true
@@ -52,7 +62,7 @@ else
 fi
 )");
     QFile::setPermissions(dbus,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner);
-    QJsonObject windows{{u"activeRadius"_s,24},{u"inactiveRadius"_s,24},{u"squircle"_s,true},{u"squircleness"_s,0.55},{u"includePopups"_s,false},{u"outline"_s,0}};
+    QJsonObject windows{{u"activeRadius"_s,24},{u"inactiveRadius"_s,24},{u"squircle"_s,true},{u"squircleness"_s,0.55},{u"includePopups"_s,false},{u"outline"_s,0},{u"skipFullscreen"_s,true},{u"skipTiled"_s,false},{u"skipMaximized"_s,false}};
     ShapeCorners::SurfacePage page;page.reload(windows);page.resize(900,800);page.show();app.processEvents();
     auto button=[&](const QString &name){auto *b=page.findChild<QPushButton *>(name);if(!b)qFatal("Missing button");return b;};
     auto click=[&](const QString &name){button(name)->click();app.processEvents();};
@@ -71,13 +81,48 @@ fi
         if (live->isEnabled() || !warning || !warning->isVisible() ||
             !warning->text().contains(u"Default Rounded Popups"_s)) return 62;
     }
+    if (!button(u"surfaceRepair"_s)->isVisible()) return 64;
+    write(command, activeCommand);
+    click(u"surfaceRepair"_s);
+    if (!finish() || !live->isEnabled() || !read(theme+u"plasmarc"_s).contains("enabled=false")) return 65;
+    const auto applet = state + u"user-notifications.json"_s;
+    if (!QFile::rename(applet, applet + u".bak"_s)) return 66;
+    qputenv("OLD_EFFECT", "1");
+    page.reload(windows);
+    qunsetenv("OLD_EFFECT");
+    auto *status = page.findChild<QLabel *>(u"surfaceStatus"_s);
+    if (!status || !status->text().contains(u"Sign out"_s)) return 76;
+    page.reload(windows);
+    if (status->text().contains(u"Sign out"_s)) return 77;
+    click(u"surfaceCorner2"_s);
+    if (argc>1) page.grab().save(QString::fromLocal8Bit(argv[1])+u"-shared.png"_s);
+    QElapsedTimer debounce;
+    debounce.start();
+    while (debounce.elapsed() < 450) { app.processEvents(); QThread::msleep(5); }
+    if (live->isVisible() || page.busy() || !page.changed() || !button(u"surfaceApply"_s)->isEnabled()) return 67;
+    click(u"surfaceApply"_s);
+    if (!finish() || page.changed()) return 68;
+    click(u"surfaceTab1"_s);
+    if (!button(u"surfaceCorner2"_s)->isChecked() || live->isEnabled()) return 69;
+    click(u"surfaceCorner0"_s);
+    if (page.changed() || button(u"surfaceApply"_s)->isEnabled()) return 70;
+    if (!QFile::rename(applet + u".bak"_s, applet)) return 71;
     click(u"surfaceTab0"_s);
-    if (!live->isEnabled()) return 63;
+    if (!live->isEnabled() || !live->isChecked()) return 63;
     write(command, activeCommand);
     page.reload(windows);
     live->click();
     if(page.changed() || button(u"surfaceApply"_s)->isEnabled())return 1;
     if (button(u"surfaceFinish0"_s)->isVisible()) return 28;
+    auto *fullscreen = page.findChild<QCheckBox *>(u"surfaceFullscreen"_s);
+    if (!fullscreen || !fullscreen->isVisible() || fullscreen->isChecked()) return 72;
+    fullscreen->click();
+    click(u"surfaceApply"_s);
+    if (!finish() || page.changed() || !read(home.path()+u"/kwinrc"_s).contains("DisableRoundFullScreen=false")) return 73;
+    page.defaults();
+    if (fullscreen->isChecked() || !page.changed()) return 74;
+    click(u"surfaceApply"_s);
+    if (!finish() || page.changed() || !read(home.path()+u"/kwinrc"_s).contains("DisableRoundFullScreen=true")) return 75;
     click(u"surfaceCorner1"_s);if(!page.changed())return 2;
     click(u"surfaceUndo"_s); if (page.changed()) return 60;
     click(u"surfaceRedo"_s); if (!page.changed()) return 61;
@@ -127,7 +172,13 @@ fi
     QProcess reader;
     reader.start(u"python3"_s, {QString::fromUtf8(ROUNDED_SETUP_ROOT)+u"/scripts/effect-controls.py"_s, u"read"_s});
     if (!reader.waitForFinished() || reader.exitCode() != 0) return 26;
-    page.reload(QJsonDocument::fromJson(reader.readAllStandardOutput()).object());
+    auto installed = QJsonDocument::fromJson(reader.readAllStandardOutput()).object();
+    if (argc > 1) {
+        // Match the normal first-install window modes in documentation captures.
+        installed[u"skipMaximized"_s] = false;
+        installed[u"skipTiled"_s] = false;
+    }
+    page.reload(installed);
     if (!button(u"surfaceCorner3"_s)->isChecked() || page.changed()) return 27;
     write(command,"#!/bin/sh\necho ' * Default-Rounded-Popups (current theme for this Plasma session)'\n");
     live->click();
