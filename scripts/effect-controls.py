@@ -16,6 +16,9 @@ config = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
 state = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "kde-rounded-setup/settings.json"
 # UI names, KConfig keys, and upstream defaults.
 FIELDS = {
+    "appRules": ("AppRules", ""),
+    "tiledRadius": ("TiledRadius", -1),
+    "maximizedRadius": ("MaximizedRadius", -1),
     "activeRadius": ("Size", 18),
     "inactiveRadius": ("InactiveCornerRadius", 18),
     "squircle": ("UseSquircleShape", True),
@@ -130,7 +133,23 @@ elif sys.argv[1] in ("apply", "install", "validate", "keys"):
             sys.exit("Expected an integer: " + name)
         if type(default) is float and type(value) not in (float, int):
             sys.exit("Expected a number: " + name)
-        if name in ("inclusions", "exclusions"):
+        if name == "appRules":
+            if not isinstance(value, str) or len(value.encode()) > 32768:
+                sys.exit("Invalid app rules")
+            rules = json.loads(value or "{}")
+            if not isinstance(rules, dict):
+                sys.exit("Invalid app rules")
+            for app, rule in rules.items():
+                if (not app or len(app) > 256 or app.lower() != app or any(c.isspace() or not c.isprintable() for c in app)
+                        or not isinstance(rule, dict) or set(rule) != {"radius", "width"}
+                        or type(rule["radius"]) is not int or not -1 <= rule["radius"] <= 100
+                        or type(rule["width"]) is not int or not -1 <= rule["width"] <= 20):
+                    sys.exit("Invalid app rule")
+            value = json.dumps(rules, separators=(",", ":")) if rules else ""
+        elif name in ("tiledRadius", "maximizedRadius"):
+            if not -1 <= value <= 100:
+                sys.exit("Invalid state radius")
+        elif name in ("inclusions", "exclusions"):
             if not isinstance(value, str) or any(c in value for c in "\r\n\0"):
                 sys.exit("Invalid window classes: " + name)
         elif name in COLOR_NAMES:

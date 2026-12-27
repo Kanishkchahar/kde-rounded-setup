@@ -110,7 +110,8 @@ def add_rim(document, tile, name, scale):
     tile.appendChild(rim)
 
 
-factor = {"small": 2, "medium": 3, "large": 4, "square": 2}[sys.argv[2]]
+tooltip_size = sys.argv[6] if len(sys.argv) > 6 and sys.argv[6] != "follow" else sys.argv[2]
+square_frames = []
 frames = [
     path
     for pattern in ("**/dialogs/background.svg*", "**/widgets/tooltip.svg*", "widgets/plasmoidheading.svg*")
@@ -120,6 +121,10 @@ frames = [
 for path in frames:
     compressed = path.suffix == ".svgz"
     tooltip = path.stem == "tooltip"
+    size = tooltip_size if tooltip else sys.argv[2]
+    factor = {"small": 2, "medium": 3, "large": 4, "square": 2}[size]
+    if size == "square" and path.stem != "plasmoidheading":
+        square_frames.append(path)
     is_dialog = path.parent.name == "dialogs" or tooltip
     translucent = glass and path.relative_to(theme).parts[0] not in ("opaque", "solid")
     if is_dialog:
@@ -151,7 +156,7 @@ for path in frames:
             continue
         if is_dialog and not element.getAttribute("id").startswith("mask-"):
             add_rim(document, element, name, tile_scale)
-        elif is_dialog and sys.argv[2] != "square" and name in ("topleft", "topright", "bottomleft", "bottomright"):
+        elif is_dialog and size != "square" and name in ("topleft", "topright", "bottomleft", "bottomright"):
             inset_corner_mask(document, element, name, tile_scale)
         sx = tile_scale if "left" in name or "right" in name else 1
         sy = tile_scale if "top" in name or "bottom" in name else 1
@@ -163,10 +168,8 @@ for path in frames:
     path.write_bytes(gzip.compress(output) if compressed else output)
 
 # Keep frame margins usable while replacing only the curved corner geometry.
-if sys.argv[2] == "square":
-    for path in frames:
-        if path.stem == "plasmoidheading":
-            continue
+if square_frames:
+    for path in square_frames:
         compressed = path.suffix == ".svgz"
         frame = ET.fromstring(gzip.decompress(path.read_bytes()) if compressed else path.read_bytes())
         for element in frame:

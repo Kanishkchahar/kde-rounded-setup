@@ -8,6 +8,7 @@ WINDOW_SETTINGS=''
 MOTION=1
 BLUR=0
 RADIUS=large
+TOOLTIP=follow
 ACCENT=system
 FINISH=glass
 TRANSPARENCY=16
@@ -19,6 +20,7 @@ CHECK=0
 usage() {
   cat <<'EOF'
 Usage: ./install.sh [options]
+  --tooltip-radius follow|small|medium|large|square   Tooltip corner size
   --radius small|medium|large|square            Popup corner size
   --accent system|lavender|blue|neutral|#RRGGBB
   --glass                               Translucent popups (default, 16%)
@@ -88,6 +90,7 @@ while (( $# )); do
     --notifications-source) NOTIFICATIONS_SOURCE="${2:?Missing plasma-workspace source directory}"; shift ;;
     --sync-colors) SYNC_COLORS=1 ;;
     --check) CHECK=1 ;;
+    --tooltip-radius) TOOLTIP="${2:?Missing tooltip preset}"; shift ;;
     --radius) RADIUS="${2:?Missing radius preset}"; shift ;;
     --accent) ACCENT="${2:?Missing accent preset}"; shift ;;
     --help|-h) usage; exit 0 ;;
@@ -99,6 +102,7 @@ if [[ ! "$TRANSPARENCY" =~ ^(0|[1-9][0-9]?|100)$ ]]; then
   echo "Transparency must be an integer from 0 to 100." >&2
   exit 2
 fi
+case "$TOOLTIP" in follow|small|medium|large|square) ;; *) echo "Invalid tooltip radius" >&2; exit 2 ;; esac
 case "$RADIUS" in small|medium|large|square) ;; *) echo "Invalid radius" >&2; exit 2 ;; esac
 if [[ ! "$ACCENT" =~ ^(system|lavender|blue|neutral|#[[:xdigit:]]{6})$ ]]; then
   echo "Invalid accent" >&2
@@ -197,7 +201,8 @@ if [[ "$LIGHTWEIGHT_EFFECT" == auto ]]; then
   if [[ -z "$WINDOW_SETTINGS" ]]; then LIGHTWEIGHT_EFFECT=1; fi
 fi
 if (( EFFECT && !UPGRADE )); then
-  case "$RADIUS" in small) SIZE=12 ;; medium) SIZE=18 ;; large) SIZE=24 ;; square) SIZE=0 ;; esac
+  case "$TOOLTIP" in follow|small|medium|large|square) ;; *) echo "Invalid tooltip radius" >&2; exit 2 ;; esac
+case "$RADIUS" in small) SIZE=12 ;; medium) SIZE=18 ;; large) SIZE=24 ;; square) SIZE=0 ;; esac
   if [[ -z "$WINDOW_SETTINGS" ]]; then
     WINDOW_SETTINGS="$(python3 - "$ROOT/assets/profiles/default.json" "$SIZE" <<'PYDEFAULT'
 import json
@@ -308,7 +313,7 @@ if [[ -f "$CONFIG/kwinrc" ]]; then
   prune_backups "$BACKUPS/kwinrc."
 fi
 python3 "$ROOT/scripts/stage-theme.py" "$STAGING/theme"
-python3 "$ROOT/scripts/adapt-colors.py" "$STAGING/theme" "$RADIUS" "$ACCENT" "$FINISH" "$TRANSPARENCY"
+python3 "$ROOT/scripts/adapt-colors.py" "$STAGING/theme" "$RADIUS" "$ACCENT" "$FINISH" "$TRANSPARENCY" "$TOOLTIP"
 python3 "$ROOT/scripts/surface-style.py" install-overlay "$STAGING/theme"
 python3 "$ROOT/scripts/check-theme.py" --theme "$STAGING/theme" --assets-only --dialogs-only
 current_style() {
@@ -323,7 +328,7 @@ THEME_COPY_STARTED=1
 cp -a "$STAGING/theme" "$DEST"
 ACTIVATION_ATTEMPTED=1
 plasma-apply-desktoptheme Default-Rounded-Popups
-python3 "$ROOT/scripts/sync.py" record "$RADIUS" "$ACCENT" "$FINISH" "$TRANSPARENCY"
+python3 "$ROOT/scripts/sync.py" record "$RADIUS" "$ACCENT" "$FINISH" "$TRANSPARENCY" "$TOOLTIP"
 if [[ "$BLUR" == 1 ]]; then
   kwriteconfig6 --file "$CONFIG/kwinrc" --group Plugins --key blurEnabled true
   if command -v qdbus6 >/dev/null; then

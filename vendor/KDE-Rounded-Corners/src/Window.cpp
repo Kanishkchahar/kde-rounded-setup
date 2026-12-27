@@ -41,9 +41,18 @@ bool ShapeCorners::Window::hasEffect(const bool isPainting) const
     return true;
 }
 
+float ShapeCorners::Window::radius() const
+{
+    if (!w->isFullScreen()) {
+        if (isMaximized && Config::maximizedRadius() >= 0) return Config::maximizedRadius();
+        if (!isMaximized && isTiled && Config::tiledRadius() >= 0) return Config::tiledRadius();
+    }
+    return rule.radius >= 0 ? rule.radius : currentConfig.cornerRadius;
+}
+
 bool ShapeCorners::Window::hasRoundCorners() const
 {
-    if (currentConfig.cornerRadius <= 0) {
+    if (radius() <= 0) {
         return false;
     }
     if (w->isFullScreen()) {
@@ -81,6 +90,7 @@ QDebug KWin::operator<<(const QDebug &debug, const EffectWindow &kwindow)
 
 void ShapeCorners::Window::configChanged()
 {
+    rule = AppRule::forClass(Config::appRules(), w->windowClass());
     isExcluded = false;
     isIncluded = false;
     for (const auto &exclusion: Config::exclusions()) {

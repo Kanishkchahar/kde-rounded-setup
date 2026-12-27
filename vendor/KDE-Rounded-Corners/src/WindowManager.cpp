@@ -173,7 +173,7 @@ void ShapeCorners::WindowManager::checkTiled()
     TileChecker::clearTiles();
 
     // If both tile options are disabled, skip checking
-    if (!Config::disableRoundTile() && !Config::disableOutlineTile()) {
+    if (!Config::disableRoundTile() && !Config::disableOutlineTile() && Config::tiledRadius() < 0) {
         return;
     }
 

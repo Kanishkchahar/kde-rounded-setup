@@ -72,7 +72,8 @@ def render(theme, category, value):
                 shutil.copy2(ROOT/'assets/plasma/Default-Rounded-Popups/dialogs/background.svgz',target)
         subprocess.run([sys.executable,str(ROOT/'scripts/adapt-colors.py'),str(stage),
                         value['radius'],'system',
-                        'glass' if value['glass'] else 'solid',str(value['transparency'])],check=True)
+                        'glass' if value['glass'] else 'solid',str(value['transparency']),
+                        read_json(STATE/'preset.json').get('tooltipRadius','follow')],check=True)
         for source in stage.rglob('*.svgz'):
             relative=source.relative_to(stage)
             if category=='notifications':

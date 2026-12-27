@@ -330,7 +330,17 @@ int main(int argc, char **argv)
         app.processEvents();
         form->grab().save(destination);
     }
+    auto *ruleId = form->findChild<QComboBox *>(u"ruleAppId"_s);
+    auto *ruleRadius = form->findChild<QSpinBox *>(u"ruleRadius"_s);
+    if (!ruleId || !ruleRadius) return 80;
+    ruleId->setCurrentText(u"Org.KDE.Dolphin"_s);
+    ruleRadius->setValue(11);
+    form->findChild<QPushButton *>(u"setAppRule"_s)->click();
+    form->findChild<QComboBox *>(u"tooltipRadius"_s)->setCurrentIndex(1);
     module->save();
+    if (form->findChild<QComboBox *>(u"tooltipRadius"_s)->currentIndex()!=1 ||
+        !form->findChild<QLineEdit *>(u"kcfg_AppRules"_s)->text().contains(u"org.kde.dolphin"_s))
+        return 81;
     app.processEvents();
     if (!QFile::exists(home.filePath(u"kde-rounded-setup/preset.json"_s)) || !popup->isChecked() ||
         !check->isChecked() || radius->value() != 24 || module->needsSave()) {

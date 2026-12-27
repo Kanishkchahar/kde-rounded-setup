@@ -138,3 +138,15 @@ with tempfile.TemporaryDirectory() as tmp:
             opacity = 1 if path.relative_to(theme).parts[0] in ("solid", "opaque") else 0.84
             render_corners(path, 12, opacity, square=True)
     print("square: all dialog/tooltip masks and opacity passed")
+
+with tempfile.TemporaryDirectory() as tmp:
+    theme = Path(tmp) / "independent"
+    shutil.copytree(source, theme)
+    for popup, tip in (("large", "square"), ("square", "small")):
+        subprocess.run([sys.executable, root / "scripts/adapt-colors.py", theme,
+                        popup, "system", "glass", "16", tip], check=True)
+        for name, size in (("dialogs/background",popup), ("widgets/tooltip",tip)):
+            frame = ET.fromstring(gzip.decompress((theme / (name+".svgz")).read_bytes()))
+            corner = next(tile for tile in frame if tile.get("id") == "topleft")
+            assert corner[0].tag.endswith("rect") == (size == "square")
+        assert (theme / MENU_FRAME).read_bytes() == (source / MENU_FRAME).read_bytes()

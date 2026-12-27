@@ -41,7 +41,7 @@ const QString state =
 const QString profilesFile = state + u"profiles.json"_s;
 const QStringList sizes{u"small"_s, u"medium"_s, u"large"_s, u"square"_s};
 const QStringList accents{u"system"_s, u"lavender"_s, u"blue"_s, u"neutral"_s};
-const QJsonObject defaults{{u"radius"_s, sizes[2]},
+const QJsonObject defaults{{u"radius"_s, sizes[2]}, {u"tooltipRadius"_s, u"follow"_s},
                            {u"accent"_s, accents[0]},
                            {u"glass"_s, true},
                            {u"transparency"_s, 16},
@@ -60,6 +60,7 @@ QString listText(QListWidget *list)
 // Use the original effect widgets as the single source of window settings.
 const char *propertyFor(QWidget *control)
 {
+    if (qobject_cast<QLineEdit *>(control)) return "text";
     if (qobject_cast<QComboBox *>(control))
         return "currentIndex";
     if (qobject_cast<KColorButton *>(control))
@@ -235,6 +236,12 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
     match->setToolTip(i18n("Use the popup radius for focused and unfocused windows."));
     sizeRow->addWidget(match);
     fields->addRow(i18n("Corner radius"), sizeRow);
+    tooltipRadius = new QComboBox;
+    tooltipRadius->setObjectName(u"tooltipRadius"_s);
+    tooltipRadius->addItem(i18n("Follow popup style"), u"follow"_s);
+    const QStringList labels{i18n("Small (8 px)"),i18n("Medium (12 px)"),i18n("Large (16 px)"),i18n("Square")};
+    for (int i=0; i<sizes.size(); ++i) tooltipRadius->addItem(labels[i], sizes[i]);
+    fields->addRow(i18n("Tooltip radius"), tooltipRadius);
     auto *colors = new QHBoxLayout;
     colors->setSpacing(10);
     accent = new QComboBox(this);
@@ -455,7 +462,7 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
     connect(transparency, &QSlider::valueChanged, this, change);
     for (auto *box : {glass, motion, sync, blur})
         connect(box, &QCheckBox::toggled, this, change);
-    for (auto *box : {radius, accent})
+    for (auto *box : {radius, tooltipRadius, accent})
         connect(box, &QComboBox::currentIndexChanged, this, change);
 }
 
@@ -486,6 +493,7 @@ QJsonObject SetupPage::readJson(const QString &script, const QStringList &args)
 QJsonObject SetupPage::popupValues() const
 {
     return {{u"radius"_s, sizes.value(radius->currentIndex())},
+            {u"tooltipRadius"_s, tooltipRadius->currentData().toString()},
             {u"accent"_s, accent->currentData().toString()},
             {u"glass"_s, glass->isChecked()},
             {u"transparency"_s, transparency->value()},
@@ -515,6 +523,7 @@ void SetupPage::setPopup(const QJsonObject &v)
 {
     QScopedValueRollback guard(updating, true);
     before->setChecked(false);
+    tooltipRadius->setCurrentIndex(qMax(0, tooltipRadius->findData(v.value(u"tooltipRadius"_s).toString())));
     radius->setCurrentIndex(sizes.indexOf(v.value(u"radius"_s).toString()));
     const auto color = v.value(u"accent"_s).toString();
     if (accent->findData(color) < 0)
@@ -537,6 +546,7 @@ void SetupPage::reload()
     baseline = defaults;
     const auto saved = readJson(u"looks.py"_s, {state + u"preset.json"_s});
     if (!saved.isEmpty()) {
+        baseline[u"tooltipRadius"_s] = saved.value(u"tooltipRadius"_s).toString(u"follow"_s);
         baseline[u"radius"_s] = saved.value(u"radius"_s);
         baseline[u"accent"_s] = saved.value(u"accent"_s);
         baseline[u"glass"_s] = saved.value(u"finish"_s) == u"glass"_s;
@@ -585,6 +595,7 @@ bool SetupPage::apply()
         return true;
     if (current != baseline) {
         QStringList args{u"--keep-motion"_s, u"--theme-only"_s, u"--solid"_s, u"--radius"_s, sizes.value(radius->currentIndex()), u"--accent"_s, accent->currentData().toString()};
+        args << u"--tooltip-radius"_s << tooltipRadius->currentData().toString();
         args << (blur->isChecked() ? u"--blur"_s : u"--no-blur"_s);
         if (glass->isChecked())
             args << u"--transparency"_s << QString::number(transparency->value());
@@ -717,7 +728,8 @@ void SetupPage::watchControls()
             }
             refreshTimer->start(0);
         };
-        if (auto *v = qobject_cast<QDoubleSpinBox *>(field)) connect(v,&QDoubleSpinBox::valueChanged,this,changedField);
+        if (auto *v = qobject_cast<QLineEdit *>(field)) connect(v,&QLineEdit::textChanged,this,changedField);
+        else if (auto *v = qobject_cast<QDoubleSpinBox *>(field)) connect(v,&QDoubleSpinBox::valueChanged,this,changedField);
         else if (auto *v = qobject_cast<QSpinBox *>(field)) connect(v,&QSpinBox::valueChanged,this,changedField);
         else if (auto *v = qobject_cast<QComboBox *>(field)) connect(v,&QComboBox::currentIndexChanged,this,changedField);
         else if (auto *v = qobject_cast<KColorButton *>(field)) connect(v,&KColorButton::changed,this,changedField);

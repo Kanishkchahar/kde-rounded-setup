@@ -11,6 +11,7 @@
 #include <QObject>
 #include <QString>
 #include "Transition.h"
+#include "AppRule.h"
 #include "WindowConfig.h"
 
 #ifdef QT_DEBUG
@@ -69,6 +70,8 @@ namespace ShapeCorners
          * @brief Current window configuration that may be animated.
          */
         WindowConfig currentConfig;
+        AppRule rule;
+        float radius() const;
 
         /**
          * @brief Constructs a Window object for the given EffectWindow.

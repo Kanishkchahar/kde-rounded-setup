@@ -44,7 +44,7 @@ class SetupPage final : public QWidget
     void resizeEvent(QResizeEvent *event) override;
     QBoxLayout *looks;
     Ui::Form &ui;
-    QComboBox *radius, *accent, *profiles;
+    QComboBox *radius, *tooltipRadius, *accent, *profiles;
     QComboBox *previewState = nullptr;
     QCheckBox *glass, *motion, *sync, *before, *blur;
     QLabel *status, *summary;

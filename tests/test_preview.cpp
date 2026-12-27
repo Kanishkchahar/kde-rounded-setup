@@ -25,6 +25,14 @@ int main(int argc, char **argv)
     };
     const auto base=image(windows,popup);
     auto changed=windows;
+    changed[u"appRules"_s] = uR"({"org.kde.dolphin":{"radius":7,"width":4}})"_s;
+    image(changed,popup);
+    if (scene.property("effectiveRadius").toInt()!=7) return 19;
+    changed[u"skipTiled"_s] = false;
+    changed[u"tiledRadius"_s] = 3;
+    image(changed,popup,false,1);
+    if (scene.property("effectiveRadius").toInt()!=3) return 20;
+    changed=windows;
     changed[u"activeRadius"_s]=2;
     if (base==image(changed,popup)) return 2;
     changed=windows; changed[u"squircle"_s]=false;

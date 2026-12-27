@@ -45,6 +45,8 @@ def without_legacy_shadows(values):
 def valid_preset(value):
     if not isinstance(value, dict) or value.get("radius") not in tuple(RADII):
         return False
+    if value.get("tooltipRadius", "follow") not in ("follow", *RADII):
+        return False
     transparency = value.get("transparency", 16)
     if type(transparency) is not int or not 0 <= transparency <= 100:
         return False

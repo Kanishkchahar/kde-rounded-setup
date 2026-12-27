@@ -4,6 +4,10 @@
 #include <QSignalBlocker>
 #include <QToolButton>
 #include <QSlider>
+#include <QLineEdit>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSpinBox>
 #include <QTimer>
 #include <cmath>
 using namespace ShapeCorners;
@@ -72,6 +76,19 @@ EasyControls::EasyControls(Ui::Form &ui, QObject *parent) : QObject(parent)
         {i18n("Square"),i18n("A little round"),i18n("Rounded"),i18n("Very rounded"),i18n("Custom size")},u"easyCornerStyle"_s);
     auto *same = new QCheckBox(i18n("Match the radius on unfocused windows"));
     same->setObjectName(u"easySameCorners"_s); corners.body->addWidget(same);
+    auto *states = new QFormLayout;
+    states->setRowWrapPolicy(QFormLayout::WrapLongRows);
+    for (const bool tiled : {true, false}) {
+        auto *radius = new QSpinBox;
+        radius->setObjectName(tiled ? u"kcfg_TiledRadius"_s : u"kcfg_MaximizedRadius"_s);
+        radius->setRange(-1, 100);
+        radius->setSpecialValueText(i18n("Use window radius"));
+        radius->setSuffix(i18n(" px"));
+        states->addRow(tiled ? i18n("Tiled radius") : i18n("Maximized radius"), radius);
+        auto *squareOnly = tiled ? ui.kcfg_DisableRoundTile : ui.kcfg_DisableRoundMaximize;
+        readers.push_back([squareOnly, radius] { radius->setEnabled(!squareOnly->isChecked()); });
+    }
+    corners.body->addLayout(states);
     auto *shape = choice(corners.body,i18n("Corner shape"),
         {i18n("Round"),i18n("Soft square"),i18n("Custom shape")},u"easyCornerShape"_s);
     auto *square = new QCheckBox(i18n("Keep maximized, fullscreen and tiled windows square"));
@@ -143,6 +160,74 @@ EasyControls::EasyControls(Ui::Form &ui, QObject *parent) : QObject(parent)
 
     auto apps=page(ui,ui.inclusionsTab,i18n("App rules"),i18n("Most apps use your rounded style. Add an exception if an app looks better with square corners."));
     auto *picker=choice(apps.body,i18n("Choose an open app"),{},u"easyAppPicker"_s);
+    auto *rules = new QLineEdit(apps.widget);
+    rules->setObjectName(u"kcfg_AppRules"_s);
+    rules->hide();
+    auto *ruleBox = new QGroupBox(i18n("App appearance"));
+    auto *form = new QFormLayout(ruleBox);
+    form->setRowWrapPolicy(QFormLayout::WrapLongRows);
+    auto *appId = new QComboBox;
+    appId->setEditable(true);
+    appId->setInsertPolicy(QComboBox::NoInsert);
+    appId->setObjectName(u"ruleAppId"_s);
+    appId->lineEdit()->setPlaceholderText(i18n("Select an app above or enter its ID"));
+    form->addRow(i18n("App ID"), appId);
+    auto *radius = new QSpinBox;
+    radius->setObjectName(u"ruleRadius"_s);
+    auto *width = new QSpinBox;
+    width->setObjectName(u"ruleBorder"_s);
+    for (auto *spin : {radius, width}) {
+        spin->setRange(-1, spin == radius ? 100 : 20);
+        spin->setSpecialValueText(i18n("Inherit"));
+        spin->setSuffix(i18n(" px"));
+        spin->setValue(-1);
+    }
+    form->addRow(i18n("Radius"),radius);
+    form->addRow(i18n("Primary border"),width);
+    auto *buttons = new QHBoxLayout;
+    auto *store = new QPushButton(i18n("Set rule"));
+    store->setObjectName(u"setAppRule"_s);
+    auto *erase = new QPushButton(i18n("Remove rule"));
+    buttons->addWidget(store);
+    buttons->addWidget(erase);
+    form->addRow(buttons);
+    apps.body->addWidget(ruleBox);
+    auto readRules = [rules] { return QJsonDocument::fromJson(rules->text().toUtf8()).object(); };
+    auto showRule = [=] {
+        const auto key = appId->currentText().trimmed().toLower();
+        const auto entry = readRules().value(key).toObject();
+        radius->setValue(entry.value(u"radius"_s).toInt(-1));
+        width->setValue(entry.value(u"width"_s).toInt(-1));
+        store->setEnabled(!key.isEmpty() && key.size() <= 256 && !key.contains(QChar::Space));
+        erase->setEnabled(!entry.isEmpty());
+    };
+    connect(appId, &QComboBox::currentTextChanged, this, showRule);
+    connect(picker, &QComboBox::activated, this, [&ui,appId,picker] {
+        if (auto *cell = ui.currentWindowList->item(picker->currentData().toInt(),0))
+            appId->setCurrentText(cell->text().toLower());
+    });
+    connect(rules, &QLineEdit::textChanged, this, [=] {
+        const QSignalBlocker blocker(appId);
+        const auto key = appId->currentText();
+        appId->clear();
+        appId->addItems(readRules().keys());
+        appId->setCurrentText(key);
+        showRule();
+    });
+    for (auto *button : {store, erase}) {
+        connect(button, &QPushButton::clicked, this, [=] {
+            auto entries = readRules();
+            const auto key = appId->currentText().trimmed().toLower();
+            if (button == erase || (radius->value() < 0 && width->value() < 0))
+                entries.remove(key);
+            else
+                entries.insert(key, QJsonObject{{u"radius"_s,radius->value()},{u"width"_s,width->value()}});
+            rules->setText(entries.isEmpty() ? QString() :
+                QString::fromUtf8(QJsonDocument(entries).toJson(QJsonDocument::Compact)));
+        });
+    }
+    showRule();
+    description(i18n("Square exceptions override app rules. State-specific radii override the app radius."), apps.body);
     auto *exclude=new QPushButton(i18n("Keep this app square")); exclude->setObjectName(u"easyExcludeApp"_s); apps.body->addWidget(exclude);
     description(i18n("Apps that stay square"),apps.body);
     auto *excluded=new QListWidget; excluded->setObjectName(u"easyExcludedApps"_s); excluded->setMaximumHeight(120); apps.body->addWidget(excluded);

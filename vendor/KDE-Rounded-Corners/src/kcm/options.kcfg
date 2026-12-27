@@ -9,6 +9,13 @@
         <entry name="IncludePopups" type="Bool">
             <default>false</default>
         </entry>
+        <entry name="AppRules" type="String"/>
+        <entry name="TiledRadius" type="Int">
+            <default>-1</default><min>-1</min><max>100</max>
+        </entry>
+        <entry name="MaximizedRadius" type="Int">
+            <default>-1</default><min>-1</min><max>100</max>
+        </entry>
         <entry name="Size" type="UInt">
             <default>20</default>
         </entry>

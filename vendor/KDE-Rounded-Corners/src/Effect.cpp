@@ -130,6 +130,7 @@ void ShapeCorners::Effect::reconfigure(const ReconfigureFlags flags)
         // A square tiled window can fail hasEffect() before the next animation
         // update. Refresh its radius first, even when the client is idle.
         for (const auto &window : m_windowManager->getWindows() | std::views::values) {
+            window->configChanged();
             window->transition = {};
             m_animation->update(*window);
             window->w->addRepaintFull();
@@ -180,7 +181,7 @@ void ShapeCorners::Effect::prePaintWindow(KWin::EffectWindow *kwindow, KWin::Win
 #if KWIN_PLUGIN_VERSION_NUM < QT_VERSION_CHECK(6, 6, 80)
         // Calculate geometry and corner size.
         const auto geo  = (kwindow->frameGeometry() * kwindow->screen()->scale()).toRect();
-        const auto size = (int) (window->currentConfig.cornerRadius * kwindow->screen()->scale());
+        const auto size = (int) (window->radius() * kwindow->screen()->scale());
 
         // Create a region for each rounded corner.
 #if KWIN_EFFECT_API_VERSION >= 237

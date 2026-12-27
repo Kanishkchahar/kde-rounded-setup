@@ -13,7 +13,8 @@ ShapeCorners::Animation::Animation() = default;
 
 void ShapeCorners::Animation::update(Window &window)
 {
-    const auto target = window.isActive() ? WindowConfig::activeWindowConfig() : WindowConfig::inactiveWindowConfig();
+    auto target = window.isActive() ? WindowConfig::activeWindowConfig() : WindowConfig::inactiveWindowConfig();
+    if (window.rule.width >= 0) target.outline.size = window.rule.width;
     window.currentConfig = window.transition.update(target, Config::animationDuration());
 }
 

@@ -1,4 +1,5 @@
 #include "Preview.h"
+#include "../AppRule.h"
 #include <KLocalizedString>
 #include <QPainter>
 #include <QPainterPath>
@@ -67,6 +68,20 @@ void Preview::setState(const QJsonObject &w, const QJsonObject &p, bool unfocuse
                        int s, int t, const QString &app, double z)
 {
     windows = w; popups = p; state = s; type = t; application = app; zoom = z;
+    const auto rule = AppRule::forClass(w.value(u"appRules"_s).toString(), app);
+    int radius = rule.radius;
+    if (s == 1 || s == 2) {
+        const int override = w.value(s == 1 ? u"tiledRadius"_s : u"maximizedRadius"_s).toInt(-1);
+        if (override >= 0) radius = override;
+    }
+    if (radius >= 0) {
+        windows[u"activeRadius"_s] = radius;
+        windows[u"inactiveRadius"_s] = radius;
+    }
+    if (rule.width >= 0) {
+        windows[u"outline"_s] = rule.width;
+        windows[u"inactiveOutline"_s] = rule.width;
+    }
     focusAnimation.stop(); motionAnimation.stop();
     inactive = unfocused; focus = inactive ? 1 : 0; motion = 1;
     setProperty("effectiveRadius", eligible() && !skipRound() ? number(u"activeRadius"_s, u"inactiveRadius"_s) : 0);
