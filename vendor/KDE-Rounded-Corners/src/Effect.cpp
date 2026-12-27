@@ -137,6 +137,8 @@ void ShapeCorners::Effect::reconfigure(const ReconfigureFlags flags)
         // A square tiled window can fail hasEffect() before the next animation
         // update. Refresh its radius first, even when the client is idle.
         for (const auto &window : m_windowManager->getWindows() | std::views::values) {
+            // A removed tile override must not survive the last tile scan.
+            window->isTiled = false;
             window->configChanged();
             window->transition = {};
             m_animation->update(*window);

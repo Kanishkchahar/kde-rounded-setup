@@ -188,13 +188,13 @@ void ShapeCorners::WindowManager::registerDBus()
 
 void ShapeCorners::WindowManager::checkTiled()
 {
-    TileChecker::clearTiles();
-
-    // If both tile options are disabled, skip checking
+    // Every move and resize arrives here. When tiles use the ordinary window
+    // style, reconfigure() already cleared stale flags in its repaint loop.
     if (!Config::disableRoundTile() && !Config::disableOutlineTile() && Config::tiledRadius() < 0) {
         return;
     }
 
+    TileChecker::clearTiles();
     TileChecker tileChecker;
     // Check tiling for each screen, excluding menu bars
     for (const auto &screen: KWin::effects->screens()) {

@@ -6,6 +6,7 @@ Plasma QML modules and an OpenGL-capable offscreen platform.
 Use --click-close with the rounded theme active to test close-button input.
 Use --click-preview to verify that a thumbnail click opens only the image.
 Use --fade-in to check entrance opacity, including when KDE animations are off.
+Use --expire to check that an idle text popup signals expiration exactly once.
 """
 import ctypes
 import json
@@ -19,7 +20,8 @@ options = sys.argv[2:]
 click_close = "--click-close" in options
 click_preview = "--click-preview" in options
 fade_in = "--fade-in" in options
-input_test = click_close or click_preview or fade_in
+expire = "--expire" in options
+input_test = click_close or click_preview or fade_in or expire
 os.environ.setdefault("QT_QUICK_BACKEND", "software" if input_test else "opengl")
 from PySide6.QtCore import QObject, QTimer, QUrl, Slot, QCoreApplication, QEvent, QPointF, Qt
 from PySide6.QtWidgets import QApplication
@@ -65,6 +67,8 @@ NotificationPopup {
     id: popup
     property int imageClicks: 0
     property int defaultClicks: 0
+    property int expirations: 0
+    onExpired: expirations++
     popupWidth: 324
     modelTimeout: 60000
     showPopupTimeout: true
@@ -155,6 +159,16 @@ def check():
         expected_frame = os.environ.get("ROUNDED_EXPECT_FRAME")
         if expected_frame:
             assert window.property("frameImagePath") == expected_frame, window.property("frameImagePath")
+        if expire:
+            assert window.isVisible() and window.property("expirations") == 0
+            assert window.setProperty("modelTimeout", 400)
+            QTest.qWait(200)
+            assert window.property("expirations") == 0, "Notification expired early"
+            QTest.qWait(850)
+            assert window.property("expirations") == 1, "Expected one popup expiration"
+            print(f"{variant}: idle popup signalled expiration once")
+            app.exit(0)
+            return
         if fade_in:
             check_fade_in(window)
             app.exit(0)

@@ -33,6 +33,8 @@ Size=16
 InactiveCornerRadius=16
 UseSquircleShape=false
 DisableRoundFullScreen=true
+DisableRoundTile=false
+DisableOutlineTile=false
 MarkWindowsTranslucent=true
 OutlineThickness=3
 InactiveOutlineThickness=3
@@ -49,13 +51,27 @@ printf '[Colors:Selection]\nBackgroundNormal=240,30,35\n' > "$XDG_DATA_HOME/colo
 printf '[Colors:Selection]\nBackgroundNormal=20,50,230\n' > "$XDG_CONFIG_HOME/kdeglobals"
 cat > "$XDG_CONFIG_HOME/kwinrulesrc" <<'CONFIG'
 [General]
-count=1
-rules=1
+count=3
+rules=1,2,3
 [1]
 wmclass=kitty
 wmclassmatch=1
 decocolor=TerminalTest
 decocolorrule=2
+[2]
+wmclass=lefttest
+wmclassmatch=1
+position=0,0
+positionrule=2
+size=640,800
+sizerule=2
+[3]
+wmclass=righttest
+wmclassmatch=1
+position=640,0
+positionrule=2
+size=640,800
+sizerule=2
 CONFIG
 cat > "$work/window.py" <<'PY'
 import sys
@@ -85,20 +101,7 @@ window.store = QBackingStore(window)
 window.showFullScreen()
 app.exec()
 PY
-# Avoid starting the user's desktop portals and systemd services on the test bus.
-cat > "$work/session.conf" <<'BUS'
-<busconfig>
-  <type>session</type>
-  <listen>unix:tmpdir=/tmp</listen>
-  <auth>EXTERNAL</auth>
-  <policy context="default">
-    <allow send_destination="*"/>
-    <allow receive_sender="*"/>
-    <allow own="*"/>
-  </policy>
-</busconfig>
-BUS
-dbus-run-session --config-file="$work/session.conf" -- bash -eu <<'SESSION'
+dbus-run-session --config-file="$(dirname -- "${BASH_SOURCE[0]}")/virtual-session.conf" -- bash -eu <<'SESSION'
 width=$(python3 -c "print(round(1280*$scale))")
 height=$(python3 -c "print(round(800*$scale))")
 QT_FORCE_STDERR_LOGGING=1 kwin_wayland --virtual --width "$width" --height "$height" --no-lockscreen --socket rounded-test &
@@ -131,6 +134,24 @@ for mode in square restored; do
     sleep 0.5
     timeout 8 spectacle -b -n -f -o "$work/$mode.png"
 done
+# Exercise tile-specific styling and the fast path without tile overrides.
+if [[ "$scale" == 1 ]]; then
+    tiles=()
+    for app in lefttest righttest; do
+        kitty --class "$app" --config NONE -o linux_display_server=wayland \
+            -o hide_window_decorations=yes -o background='#141414' -o window_padding_width=12 /usr/bin/sleep 12 &
+        tiles+=("$!")
+    done
+    sleep 1.5
+    for radius in 0 -1; do
+        kwriteconfig6 --file kwinrc --group Round-Corners --key TiledRadius -- "$radius"
+        qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.reconfigureEffect kwin4_effect_shapecorners
+        sleep 0.5
+        timeout 8 spectacle -b -n -f -o "$work/tile-$radius.png"
+    done
+    kill "${tiles[@]}"
+    sleep 0.7
+fi
 qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect kwin4_effect_shapecorners
 sleep 0.5
 timeout 8 spectacle -b -n -f -o "$work/unloaded.png"
@@ -145,6 +166,16 @@ from PIL import Image
 base = Path(os.environ["work"])
 scale = float(os.environ["scale"])
 before = Image.open(base / "before.png").convert("RGB")
+if scale == 1:
+    for radius in (0, -1):
+        frame = Image.open(base / f"tile-{radius}.png").convert("RGB")
+        for x in (0, 639, 640, 1279):
+            for y in (0, 799):
+                pixel = frame.getpixel((x, y))
+                background = before.getpixel((x, y))
+                difference = max(abs(a - b) for a, b in zip(pixel, background))
+                assert (difference < 12 if radius == -1 else difference > 45), (radius, x, y, pixel)
+    print("Both tiles changed from square to the ordinary rounded style")
 for name in ("after", "square", "restored", "unloaded"):
     image = Image.open(base / f"{name}.png").convert("RGB")
     box = image.convert("L").point(lambda v: 255 if v < 120 else 0).getbbox()

@@ -85,7 +85,7 @@ if sys.argv[1] == "detailtest":
     timer.start(40)
 app.exec()
 PY
-dbus-run-session -- bash -eu <<'SESSION'
+dbus-run-session --config-file="$(dirname -- "${BASH_SOURCE[0]}")/virtual-session.conf" -- bash -eu <<'SESSION'
 # Hold logical dimensions constant so KWin selects the same layouts.
 width=$(python3 -c "print(round(1280*$scale))")
 height=$(python3 -c "print(round(800*$scale))")
@@ -97,7 +97,7 @@ capture_view() {
     local shortcut=$1 effect=$2 name=$3
     qdbus6 org.kde.kglobalaccel /component/kwin invokeShortcut "$shortcut"
     sleep 1
-    qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.activeEffects | grep -Fx "$effect"
+    qdbus6 org.kde.KWin /Effects org.freedesktop.DBus.Properties.Get org.kde.kwin.Effects activeEffects | grep -Fx "$effect"
     timeout 8 spectacle -b -n -f -o "$work/$name.png"
     if [[ "$name" == detail ]]; then
         touch "$work/change-marker"
@@ -112,7 +112,7 @@ if [[ "$scale" != 1 ]]; then
     kscreen-doctor "output.1.scale.$scale"
     sleep 1
 fi
-qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadedEffects | grep -Fx kwin4_effect_shapecorners
+qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.isEffectLoaded kwin4_effect_shapecorners | grep -Fx true
 qdbus6 org.kde.KWin /ShapeCornersEffect org.kde.kwin.ShapeCorners.WindowManager.thumbnailEffects | grep -Fx windowview
 python3 "$work/window.py" fulltest '#34bde1' &
 sample=$!
