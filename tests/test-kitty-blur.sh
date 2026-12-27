@@ -36,10 +36,10 @@ DisableRoundFullScreen=true
 MarkWindowsTranslucent=true
 OutlineThickness=1
 InactiveOutlineThickness=1
-ActiveOutlineAlpha=102
+ActiveOutlineAlpha=204
 ActiveOutlineUsePalette=true
 ActiveOutlinePalette=12
-InactiveOutlineAlpha=32
+InactiveOutlineAlpha=51
 SecondOutlineThickness=0
 OuterOutlineThickness=0
 CONFIG
@@ -161,11 +161,15 @@ for name in ("after", "square", "restored", "unloaded"):
     assert contrast(before) > 120 and contrast(image) < 4, (name, contrast(before), contrast(image))
     assert 30 < image.getpixel((x + 100, y + 100))[0] < 65, f"{name}: expected transparency"
     if scale == 1 and name in ("after", "restored"):
-        row = (y + b) // 2
-        red, green, blue = image.getpixel((x, row))
-        assert red > max(green, blue) + 15, (name, "expected app highlight", red, green, blue)
-        inside = image.getpixel((x + 1, row))
-        assert max(abs(a - b) for a, b in zip(inside, image.getpixel((x + 8, row)))) < 5, "outline wider than 1 px"
+        col, row = (x + r) // 2, (y + b) // 2
+        for px, py, dx, dy in ((x, row, 1, 0), (r-1, row, -1, 0), (col, y, 0, 1), (col, b-1, 0, -1)):
+            edge = image.getpixel((px, py))
+            inside = image.getpixel((px + dx, py + dy))
+            fill = image.getpixel((px + 8*dx, py + 8*dy))
+            assert max(abs(a - b) for a, b in zip(inside, fill)) < 5, "outline wider than 1 px"
+            # Applying alpha twice would mute the red channel by about 38 levels.
+            expected = [round(.8 * a + .2 * b) for a, b in zip((240, 30, 35), fill)]
+            assert max(abs(a - b) for a, b in zip(edge, expected)) < 8, (name, edge, expected)
     for left, dx in ((x, 1), (r - 1, -1)):
         for top, dy in ((y, 1), (b - 1, -1)):
             for i in range(round(3 * scale)):
@@ -175,6 +179,7 @@ for name in ("after", "square", "restored", "unloaded"):
                     diff = max(abs(a - b) for a, b in zip(pixel, before.getpixel(pos)))
                     assert diff < 12, (name, pos, pixel, before.getpixel(pos))
                 else:
-                    assert max(pixel) < 120, (name, pos, pixel)
+                    # Both the red border and dark fill cover the bright striped background.
+                    assert max(pixel[1:]) < 120, (name, pos, pixel)
     print(f"Kitty {name} at {scale:g}x passed with blur and all four corners checked")
 PY

@@ -2,6 +2,7 @@
 #include "Shader.h"
 #include <QFile>
 #include <QStandardPaths>
+#include <QVector4D>
 #include <core/pixelgrid.h>
 #include <effect/effect.h>
 #include <effect/effectwindow.h>
@@ -16,6 +17,13 @@
 
 namespace
 {
+    // The shader blends straight RGBA over the window texture. KWin's
+    // QColor uniform overload premultiplies RGB, applying opacity twice.
+    QVector4D outlineRgba(const ShapeCorners::FloatColor &color)
+    {
+        return QVector4D(color.r, color.g, color.b, color.a) / 255.0F;
+    }
+
     /**
      * @brief Converts a QSizeF to a QVector2D.
      * @param size The QSizeF to convert.
@@ -151,17 +159,17 @@ void ShapeCorners::Shader::setUniforms(const Window &window, const double scale)
         const auto &secondOutline = window.currentConfig.secondOutline;
         const auto &outerOutline  = window.currentConfig.outerOutline;
         // color1 == color2 gives a solid outline; they differ only when a gradient is configured.
-        m_shader->setUniform(m_shader_outlineColor1, outline.color1.toQColor());
-        m_shader->setUniform(m_shader_outlineColor2, outline.color2.toQColor());
+        m_shader->setUniform(m_shader_outlineColor1, outlineRgba(outline.color1));
+        m_shader->setUniform(m_shader_outlineColor2, outlineRgba(outline.color2));
         m_shader->setUniform(m_shader_outlineAngle, outline.angle);
-        m_shader->setUniform(m_shader_secondOutlineColor1, secondOutline.color1.toQColor());
-        m_shader->setUniform(m_shader_secondOutlineColor2, secondOutline.color2.toQColor());
+        m_shader->setUniform(m_shader_secondOutlineColor1, outlineRgba(secondOutline.color1));
+        m_shader->setUniform(m_shader_secondOutlineColor2, outlineRgba(secondOutline.color2));
         m_shader->setUniform(m_shader_secondOutlineAngle, secondOutline.angle);
-        m_shader->setUniform(m_shader_outerOutlineColor1, outerOutline.color1.toQColor());
-        m_shader->setUniform(m_shader_outerOutlineColor2, outerOutline.color2.toQColor());
+        m_shader->setUniform(m_shader_outerOutlineColor1, outlineRgba(outerOutline.color1));
+        m_shader->setUniform(m_shader_outerOutlineColor2, outlineRgba(outerOutline.color2));
         m_shader->setUniform(m_shader_outerOutlineAngle, outerOutline.angle);
     } else {
-        const QColor transparent(0, 0, 0, 0);
+        const QVector4D transparent{};
         m_shader->setUniform(m_shader_outlineColor1, transparent);
         m_shader->setUniform(m_shader_outlineColor2, transparent);
         m_shader->setUniform(m_shader_outlineAngle, 0.0F);

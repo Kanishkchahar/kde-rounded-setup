@@ -285,7 +285,8 @@ END""")
     assert defaults["markTranslucent"] is True
     assert defaults["outline"] == defaults["inactiveOutline"] == 1
     assert defaults["activePrimaryRole"] == 12 and defaults["inactivePrimaryRole"] == 0
-    assert defaults["activePrimaryAlpha"] > defaults["inactivePrimaryAlpha"]
+    assert defaults["activePrimaryAlpha"] == 204 and defaults["inactivePrimaryAlpha"] == 51
+    assert not defaults["skipTileOutline"] and defaults["skipFullOutline"] and defaults["skipMaxOutline"]
     assert defaults == json.loads((ROOT / "assets/profiles/default.json").read_text())["advanced"]
     assert run("kreadconfig6", *blur_key) == "false"
     assert run("kreadconfig6", "--file", home / "CONFIG/kdeglobals", "--group", "KDE",

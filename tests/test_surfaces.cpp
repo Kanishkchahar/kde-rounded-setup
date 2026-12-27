@@ -164,7 +164,8 @@ fi
     const auto config = read(home.path()+u"/kwinrc"_s);
     for (const auto *entry : {"Size=24", "InactiveCornerRadius=24", "UseSquircleShape=false",
                               "OutlineThickness=1", "InactiveOutlineThickness=1",
-                              "ActiveOutlineAlpha=102", "InactiveOutlineAlpha=32",
+                              "ActiveOutlineAlpha=204", "InactiveOutlineAlpha=51",
+                              "DisableOutlineTile=false",
                               "ActiveOutlinePalette=12", "InactiveOutlinePalette=0",
                               "MarkWindowsTranslucent=true"})
         if (!config.contains(entry)) return 24;
