@@ -12,7 +12,7 @@ int main(int argc, char **argv)
 {
     qputenv("QT_QPA_PLATFORM","offscreen");
     QApplication app(argc,argv);
-    QFile file(QStringLiteral(ROUNDED_SETUP_ROOT "/profiles/default.json"));
+    QFile file(QStringLiteral(ROUNDED_SETUP_ROOT "/assets/profiles/default.json"));
     if (!file.open(QIODevice::ReadOnly)) return 1;
     auto popup = QJsonDocument::fromJson(file.readAll()).object();
     auto windows = popup.value(u"advanced"_s).toObject();

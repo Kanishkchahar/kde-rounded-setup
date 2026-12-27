@@ -1,4 +1,5 @@
 #include "SurfacePage.h"
+#include "SetupRoot.h"
 #include "Preview.h"
 #include <KLocalizedString>
 #include <QButtonGroup>
@@ -48,7 +49,6 @@ const QJsonObject launcherCorners{
     {u"inactivePrimaryGradient"_s, false},
     {u"markTranslucent"_s, true},
 };
-QString root() { return QString::fromUtf8(ROUNDED_SETUP_ROOT); }
 QButtonGroup *segments(QLayout *layout,const QStringList &labels,const QString &name,QWidget *owner)
 {
     auto *group=new QButtonGroup(owner);
@@ -451,7 +451,7 @@ void SurfacePage::reload(const QJsonObject &windows)
 {
     if(busy()) return;
     saved[0]=windows;
-    QProcess reader;reader.start(u"python3"_s,{root()+u"/scripts/surface-style.py"_s,u"read"_s});reader.waitForFinished(10000);
+    QProcess reader;reader.start(u"python3"_s,{setupRoot()+u"/scripts/surface-style.py"_s,u"read"_s});reader.waitForFinished(10000);
     const auto values=QJsonDocument::fromJson(reader.readAllStandardOutput()).object();
     available=values.value(u"available"_s).toBool();
     saved[1]=values.value(u"notifications"_s).toObject();saved[2]=values.value(u"popups"_s).toObject();
@@ -539,7 +539,7 @@ void SurfacePage::applyCurrent()
     applying=selected;submitted=draft[selected];error.clear();
     QStringList args;
     if(selected==0){QJsonObject patch;for(auto it=submitted.begin();it!=submitted.end();++it)if(it.value()!=saved[0].value(it.key()))patch.insert(it.key(),it.value());
-        args={root()+u"/scripts/effect-controls.py"_s,u"apply"_s,QString::fromUtf8(QJsonDocument(patch).toJson(QJsonDocument::Compact))};}
-    else args={root()+u"/scripts/surface-style.py"_s,u"apply"_s,selected==1?u"notifications"_s:u"popups"_s,QString::fromUtf8(QJsonDocument(submitted).toJson(QJsonDocument::Compact))};
+        args={setupRoot()+u"/scripts/effect-controls.py"_s,u"apply"_s,QString::fromUtf8(QJsonDocument(patch).toJson(QJsonDocument::Compact))};}
+    else args={setupRoot()+u"/scripts/surface-style.py"_s,u"apply"_s,selected==1?u"notifications"_s:u"popups"_s,QString::fromUtf8(QJsonDocument(submitted).toJson(QJsonDocument::Compact))};
     refresh();process->start(u"python3"_s,args);
 }

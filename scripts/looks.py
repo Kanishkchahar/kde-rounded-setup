@@ -1,4 +1,4 @@
-"""Appearance presets shared by the standalone and native settings panels."""
+"""Appearance presets for the installer and Desktop Effects panel."""
 import json
 import re
 import sys
@@ -21,7 +21,7 @@ def look(size, accent, strength, duration):
     return dict(radius=size, accent=accent, glass=False, transparency=16, advanced=advanced)
 
 
-profiles = Path(__file__).resolve().parents[1] / "profiles"
+profiles = Path(__file__).resolve().parents[1] / "assets/profiles"
 LIGHTWEIGHT = json.loads((profiles / "lightweight-effect.json").read_text())
 LOOKS = {
     "Minimal": look("small", "neutral", 0.25, 180),

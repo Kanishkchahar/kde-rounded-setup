@@ -7,6 +7,9 @@ import sys
 import tempfile
 
 root = Path(__file__).resolve().parent.parent
+runtime = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "kde-rounded-setup/runtime"
+if (runtime / "scripts/sync.py").is_file():
+    root = runtime
 config = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
 units = config / "systemd/user"
 name = "kde-rounded-colors"

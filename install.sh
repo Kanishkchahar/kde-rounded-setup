@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+export PYTHONDONTWRITEBYTECODE=1
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 EFFECT=1
 LIGHTWEIGHT_EFFECT=auto
@@ -12,6 +13,8 @@ FINISH=glass
 TRANSPARENCY=16
 BUILD_EFFECT=auto
 SYNC_COLORS=0
+UPGRADE=0
+NOTIFICATIONS_SOURCE=""
 CHECK=0
 usage() {
   cat <<'EOF'
@@ -34,11 +37,35 @@ Usage: ./install.sh [options]
   --with-kcm                             Alias for --build-effect (one combined panel)
   --build-effect                         Build and install the bundled effect for your user (default)
   --no-build-effect                      Use an already installed effect; only apply settings
+  --restore                              Restore your previous appearance, keep the plugins
+  --uninstall                            Restore and remove the user-installed plugins
+  --upgrade                              Update the installed plugins and helpers without changing appearance
+  --notifications-source DIR             Also build the optional applet from matching plasma-workspace sources
   --sync-colors                          Enable the optional KDE color watcher
   --check                                Report dependencies without changing settings
   --help                                 Show this help
 EOF
 }
+# Restoration also works from the installed copy, without any build tools.
+if [[ "${1:-}" == --restore || "${1:-}" == --uninstall ]]; then
+  (( $# == 1 )) || { echo "Use $1 on its own." >&2; exit 2; }
+  state="${XDG_STATE_HOME:-$HOME/.local/state}/kde-rounded-setup"
+  if [[ "$1" == --restore || -f "$state/settings.json" ]]; then
+    python3 "$ROOT/scripts/state.py" restore
+  fi
+  if command -v systemctl >/dev/null && systemctl --user is-enabled kde-rounded-colors.path >/dev/null 2>&1; then
+    python3 "$ROOT/scripts/sync-service.py" disable
+  fi
+  if [[ "$1" == --uninstall ]]; then
+    if [[ -f "$state/user-notifications.json" ]]; then
+      python3 "$ROOT/scripts/user-notifications.py" --remove
+    fi
+    if [[ -f "$state/user-effect.json" ]]; then
+      python3 "$ROOT/scripts/user-effect.py" --remove
+    fi
+  fi
+  exit 0
+fi
 while (( $# )); do
   case "$1" in
     --glass) FINISH=glass ;;
@@ -57,6 +84,8 @@ while (( $# )); do
     --with-kcm) BUILD_EFFECT=1 ;;
     --build-effect) BUILD_EFFECT=1 ;;
     --no-build-effect) BUILD_EFFECT=0 ;;
+    --upgrade) UPGRADE=1 ;;
+    --notifications-source) NOTIFICATIONS_SOURCE="${2:?Missing plasma-workspace source directory}"; shift ;;
     --sync-colors) SYNC_COLORS=1 ;;
     --check) CHECK=1 ;;
     --radius) RADIUS="${2:?Missing radius preset}"; shift ;;
@@ -76,6 +105,17 @@ if [[ ! "$ACCENT" =~ ^(system|lavender|blue|neutral|#[[:xdigit:]]{6})$ ]]; then
   exit 2
 fi
 if [[ "$BUILD_EFFECT" == auto ]]; then BUILD_EFFECT="$EFFECT"; fi
+if (( UPGRADE && !BUILD_EFFECT )); then
+  echo "--upgrade requires the bundled effect build." >&2
+  exit 2
+fi
+if [[ -n "$NOTIFICATIONS_SOURCE" ]]; then
+  if (( !BUILD_EFFECT )) || [[ ! -f "$NOTIFICATIONS_SOURCE/applets/notifications/CMakeLists.txt" ]]; then
+    echo "Use --notifications-source with the bundled effect and a matching plasma-workspace source directory." >&2
+    exit 2
+  fi
+  command -v patch >/dev/null || { echo "Missing patch" >&2; exit 1; }
+fi
 if (( CHECK )); then
   missing=0
   for cmd in plasmashell plasma-apply-desktoptheme python3 kreadconfig6 kwriteconfig6; do
@@ -104,9 +144,9 @@ if (( CHECK )); then
   if (( BUILD_EFFECT && !missing )); then
     probe="$(mktemp -d)"
     trap 'rm -rf -- "$probe"' EXIT
-    if (( BUILD_EFFECT )); then
-      cmake -S "$ROOT/vendor/KDE-Rounded-Corners" -B "$probe/effect" || missing=1
-    fi
+    source "$ROOT/scripts/build-paths.sh"
+    cmake -S "$ROOT/vendor/KDE-Rounded-Corners" -B "$probe/effect" \
+      -DROUNDED_SETUP_ROOT="$ROOT" -DBUILD_SHARED_LIBS=ON || missing=1
   fi
   if (( SYNC_COLORS )); then
     if ! command -v systemctl >/dev/null; then
@@ -114,7 +154,14 @@ if (( CHECK )); then
       missing=1
     fi
   fi
-  echo "Building also requires matching Qt, KDE Frameworks, ECM and KWin development packages."
+  if (( BUILD_EFFECT )); then
+    command -v qdbus6 >/dev/null || echo "Live changes need qdbus6."
+    if [[ "${XDG_SESSION_TYPE:-wayland}" != wayland ]]; then
+      echo "The bundled user effect targets Plasma Wayland. Use --theme-only on other sessions." >&2
+      missing=1
+    fi
+    echo "Building requires matching Qt, KDE Frameworks, ECM and KWin development packages."
+  fi
   exit "$missing"
 fi
 for cmd in plasmashell plasma-apply-desktoptheme python3 kreadconfig6; do
@@ -137,14 +184,22 @@ if (( BUILD_EFFECT )); then
     command -v "$cmd" >/dev/null || { echo "Missing build dependency: $cmd" >&2; exit 1; }
   done
 fi
+if (( BUILD_EFFECT )) && [[ "${XDG_SESSION_TYPE:-wayland}" != wayland ]]; then
+  echo "The bundled user effect requires Plasma Wayland. Use --theme-only for the Plasma style alone." >&2
+  exit 1
+fi
+if (( UPGRADE )) && [[ ! -f "${XDG_STATE_HOME:-$HOME/.local/state}/kde-rounded-setup/user-effect.json" ]]; then
+  echo "No user effect installation found. Run ./install.sh first." >&2
+  exit 1
+fi
 if [[ "$LIGHTWEIGHT_EFFECT" == auto ]]; then
   LIGHTWEIGHT_EFFECT=0
   if [[ -z "$WINDOW_SETTINGS" ]]; then LIGHTWEIGHT_EFFECT=1; fi
 fi
-if (( EFFECT )); then
+if (( EFFECT && !UPGRADE )); then
   case "$RADIUS" in small) SIZE=12 ;; medium) SIZE=18 ;; large) SIZE=24 ;; square) SIZE=0 ;; esac
   if [[ -z "$WINDOW_SETTINGS" ]]; then
-    WINDOW_SETTINGS="$(python3 - "$ROOT/profiles/default.json" "$SIZE" <<'PYDEFAULT'
+    WINDOW_SETTINGS="$(python3 - "$ROOT/assets/profiles/default.json" "$SIZE" <<'PYDEFAULT'
 import json
 from pathlib import Path
 import sys
@@ -156,7 +211,7 @@ PYDEFAULT
   fi
   python3 "$ROOT/scripts/effect-controls.py" validate "$WINDOW_SETTINGS"
   if (( LIGHTWEIGHT_EFFECT )); then
-    WINDOW_SETTINGS="$(python3 - "$ROOT/profiles/lightweight-effect.json" "$WINDOW_SETTINGS" <<'PYPROFILE'
+    WINDOW_SETTINGS="$(python3 - "$ROOT/assets/profiles/lightweight-effect.json" "$WINDOW_SETTINGS" <<'PYPROFILE'
 import json
 from pathlib import Path
 import sys
@@ -169,8 +224,19 @@ PYPROFILE
   fi
 fi
 # Build and install the bundled effect before changing the active desktop theme.
+if [[ -n "$NOTIFICATIONS_SOURCE" ]]; then
+  bash "$ROOT/scripts/build-notifications.sh" "$NOTIFICATIONS_SOURCE"
+fi
 if (( BUILD_EFFECT )); then
-  "$ROOT/build-effect.sh" --user
+  bash "$ROOT/scripts/build-effect.sh" --user
+fi
+if [[ -n "$NOTIFICATIONS_SOURCE" ]]; then
+  python3 "$ROOT/scripts/user-notifications.py" \
+    "${XDG_CACHE_HOME:-$HOME/.cache}/kde-rounded-setup/notifications-build/build/bin/plasma/applets/org.kde.plasma.notifications.so"
+fi
+if (( UPGRADE )); then
+  echo "Rounded Setup updated. Your appearance and profiles are unchanged."
+  exit 0
 fi
 SAVE_OPTIONS=()
 WINDOW_KEYS='[]'
@@ -279,7 +345,7 @@ elif [[ "$BLUR" == 0 ]]; then
 fi
 if (( EFFECT )); then
   command -v kwriteconfig6 >/dev/null
-  python3 "$ROOT/scripts/effect-controls.py" apply "$WINDOW_SETTINGS"
+  python3 "$ROOT/scripts/effect-controls.py" install "$WINDOW_SETTINGS"
 fi
 if (( MOTION )); then
   if [[ -f "$CONFIG/kdeglobals" ]]; then

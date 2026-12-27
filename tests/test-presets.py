@@ -8,6 +8,8 @@ import sys
 import tempfile
 import xml.etree.ElementTree as ET
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+
 from menu_frame import MENU_FRAME
 
 if "--render" in sys.argv:
@@ -59,7 +61,7 @@ def render_corners(path, radius, opacity, square=False):
 
 
 root = Path(__file__).resolve().parents[1]
-source = root / "plasma/Default-Rounded-Popups"
+source = root / "assets/plasma/Default-Rounded-Popups"
 with tempfile.TemporaryDirectory() as tmp:
     for size, radius in (("small", 12), ("medium", 18), ("large", 24)):
         for finish in ("solid", "glass"):

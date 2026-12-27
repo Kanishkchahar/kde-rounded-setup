@@ -14,7 +14,7 @@ kcoreaddons_add_plugin(kwin_shapecorners_config INSTALL_NAMESPACE "${KWIN_NAMESP
 target_compile_definitions(kwin_shapecorners_config PRIVATE TRANSLATION_DOMAIN=\"kcmcorners\")
 if(ROUNDED_SETUP_ROOT)
     target_sources(kwin_shapecorners_config PRIVATE SetupPage.cpp SetupPage.h Preview.cpp Preview.h EasyControls.cpp EasyControls.h SurfacePage.cpp SurfacePage.h)
-    target_compile_definitions(kwin_shapecorners_config PRIVATE ROUNDED_SETUP_ROOT="${ROUNDED_SETUP_ROOT}")
+    target_compile_definitions(kwin_shapecorners_config PRIVATE ROUNDED_SETUP_ROOT)
 endif()
 
 target_link_libraries(kwin_shapecorners_config
@@ -28,6 +28,7 @@ target_link_libraries(kwin_shapecorners_config
 
 if(ROUNDED_SETUP_ROOT AND ROUNDED_SETUP_TESTS)
     add_executable(test_setup "${ROUNDED_SETUP_ROOT}/tests/test_setup.cpp")
+    target_compile_definitions(test_setup PRIVATE ROUNDED_SETUP_ROOT="${ROUNDED_SETUP_ROOT}")
     target_link_libraries(test_setup PRIVATE Qt6::Widgets KF6::KCMUtils)
     add_dependencies(test_setup kwin_shapecorners_config)
     add_executable(test_surfaces "${ROUNDED_SETUP_ROOT}/tests/test_surfaces.cpp" SurfacePage.cpp SurfacePage.h Preview.cpp)
@@ -38,4 +39,14 @@ if(ROUNDED_SETUP_ROOT AND ROUNDED_SETUP_TESTS)
     target_include_directories(test_preview PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_compile_definitions(test_preview PRIVATE ROUNDED_SETUP_ROOT="${ROUNDED_SETUP_ROOT}")
     target_link_libraries(test_preview PRIVATE Qt6::Widgets KF6::I18n)
+endif()
+
+if(ROUNDED_SETUP_ROOT)
+    set(runtime "${KDE_INSTALL_DATADIR}/kde-rounded-setup/runtime")
+    install(PROGRAMS "${ROUNDED_SETUP_ROOT}/install.sh"
+            DESTINATION "${runtime}" COMPONENT RoundedRuntime)
+    install(DIRECTORY "${ROUNDED_SETUP_ROOT}/assets"
+            DESTINATION "${runtime}" COMPONENT RoundedRuntime)
+    install(DIRECTORY "${ROUNDED_SETUP_ROOT}/scripts" DESTINATION "${runtime}" COMPONENT RoundedRuntime
+            FILES_MATCHING PATTERN "*.py" PATTERN "test-*" EXCLUDE PATTERN "__pycache__" EXCLUDE)
 endif()

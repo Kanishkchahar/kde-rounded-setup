@@ -50,6 +50,9 @@ int main(int argc, char **argv)
     theme.write("#!/bin/sh\necho ' * default (current theme for this Plasma session)'\n");
     theme.close();
     theme.setPermissions(QFile::ReadOwner | QFile::ExeOwner);
+    QDir().mkpath(home.filePath(u"kde-rounded-setup"_s));
+    if (!QFile::link(QString::fromUtf8(ROUNDED_SETUP_ROOT), home.filePath(u"kde-rounded-setup/runtime"_s)))
+        return 99;
     QApplication app(argc, argv);
     if (qEnvironmentVariableIsSet("ROUNDED_TEST_DARK")) {
         QPalette dark;

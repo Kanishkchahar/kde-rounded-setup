@@ -106,7 +106,7 @@ for path in frames:
     if is_dialog:
         # Use one palette-aware frame for every compositor variant.
         # Its visible tiles and blur mask share exactly the same contour.
-        template = Path(__file__).resolve().parents[1] / "plasma/Default-Rounded-Popups/dialogs/background.svgz"
+        template = Path(__file__).resolve().parents[1] / "assets/plasma/Default-Rounded-Popups/dialogs/background.svgz"
         document = minidom.parseString(gzip.decompress(template.read_bytes()))
         tile_scale = (4 if tooltip else 6) * factor / 16
     else:

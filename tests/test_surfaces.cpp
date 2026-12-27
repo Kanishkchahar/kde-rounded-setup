@@ -20,21 +20,34 @@ int main(int argc,char **argv)
     QTemporaryDir home;
     for(const char *name:{"HOME","XDG_CONFIG_HOME","XDG_STATE_HOME","XDG_DATA_HOME","XDG_CACHE_HOME"})qputenv(name,home.path().toUtf8());
     qputenv("PATH",QByteArray(home.path().toUtf8()+":"+qgetenv("PATH")));qputenv("QT_QPA_PLATFORM","offscreen");qputenv("DBUS_SESSION_BUS_ADDRESS","unix:path=/nonexistent");
-    QApplication app(argc,argv);
+    QDir().mkpath(home.filePath(u"kde-rounded-setup"_s));
+    if (!QFile::link(QString::fromUtf8(ROUNDED_SETUP_ROOT), home.filePath(u"kde-rounded-setup/runtime"_s)))
+        return 99;
+    QApplication app(argc, argv);
     if(qEnvironmentVariableIsSet("ROUNDED_TEST_DARK")) {
         QPalette p;p.setColor(QPalette::Window,QColor("#23232b"));p.setColor(QPalette::WindowText,QColor("#eeeeef"));p.setColor(QPalette::Base,QColor("#292932"));p.setColor(QPalette::AlternateBase,QColor("#30303b"));p.setColor(QPalette::Text,QColor("#eeeeef"));p.setColor(QPalette::Button,QColor("#30303b"));p.setColor(QPalette::ButtonText,QColor("#eeeeef"));p.setColor(QPalette::Mid,QColor("#5c5968"));p.setColor(QPalette::Highlight,QColor("#b49cdd"));p.setColor(QPalette::HighlightedText,QColor("#21182e"));app.setPalette(p);
     }
-    const auto state=home.path()+u"/kde-rounded-setup/"_s;QDir().mkpath(state);
+    const QString state=home.path()+u"/kde-rounded-setup/"_s;QDir().mkpath(state);
     write(state+u"settings.json"_s,R"({"theme":"default","values":[]})");
-    write(state+u"user-notifications.json"_s,R"({"separateStyle":true})");
+    write(state+u"user-notifications.json"_s,QJsonDocument(QJsonObject{
+        {u"separateStyle"_s,true},{u"target"_s,QString(state+u"settings.json"_s)}}).toJson());
     write(state+u"preset.json"_s,R"({"radius":"large","accent":"system","finish":"glass","transparency":16})");
-    const auto theme=home.path()+u"/plasma/desktoptheme/Default-Rounded-Popups/"_s;
+    const QString theme=home.path()+u"/plasma/desktoptheme/Default-Rounded-Popups/"_s;
     QDir().mkpath(theme+u"dialogs"_s);
-    QFile::copy(QString::fromUtf8(ROUNDED_SETUP_ROOT)+u"/plasma/Default-Rounded-Popups/dialogs/background.svgz"_s,theme+u"dialogs/background.svgz"_s);
-    const auto command=home.path()+u"/plasma-apply-desktoptheme"_s;
+    QFile::copy(QString::fromUtf8(ROUNDED_SETUP_ROOT)+u"/assets/plasma/Default-Rounded-Popups/dialogs/background.svgz"_s,theme+u"dialogs/background.svgz"_s);
+    const QString command=home.path()+u"/plasma-apply-desktoptheme"_s;
     write(command,"#!/bin/sh\necho ' * Default-Rounded-Popups (current theme for this Plasma session)'\n");QFile::setPermissions(command,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner);
-    const auto dbus=home.path()+u"/qdbus6"_s;
-    write(dbus,"#!/bin/sh\necho true\n");QFile::setPermissions(dbus,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner);
+    const QString dbus=home.path()+u"/qdbus6"_s;
+    write(dbus, R"(#!/bin/sh
+if [ "$2" = /RoundedSetup ] && [ -z "$3" ]; then
+    echo org.kde.roundedsetup.refreshRoundedStyles
+elif [ "$3" = org.kde.kwin.Effects.isEffectLoaded ]; then
+    kreadconfig6 --file "$HOME/kwinrc" --group Plugins --key kwin4_effect_shapecornersEnabled --default true
+else
+    echo true
+fi
+)");
+    QFile::setPermissions(dbus,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner);
     QJsonObject windows{{u"activeRadius"_s,24},{u"inactiveRadius"_s,24},{u"squircle"_s,true},{u"squircleness"_s,0.55},{u"includePopups"_s,false},{u"outline"_s,0}};
     ShapeCorners::SurfacePage page;page.reload(windows);page.resize(900,800);page.show();app.processEvents();
     auto button=[&](const QString &name){auto *b=page.findChild<QPushButton *>(name);if(!b)qFatal("Missing button");return b;};

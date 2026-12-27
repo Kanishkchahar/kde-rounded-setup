@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 
 
 MENU_FRAME = Path("solid/widgets/tooltip.svgz")
-BUNDLED_FRAME = Path(__file__).resolve().parents[1] / "plasma/Default-Rounded-Popups" / MENU_FRAME
+BUNDLED_FRAME = Path(__file__).resolve().parents[1] / "assets/plasma/Default-Rounded-Popups" / MENU_FRAME
 
 
 def restore_menu_frame(theme):

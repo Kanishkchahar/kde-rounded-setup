@@ -1,4 +1,5 @@
 #include "SetupPage.h"
+#include "SetupRoot.h"
 #include "Preview.h"
 #include "ui_KCM.h"
 
@@ -32,7 +33,7 @@ using namespace Qt::StringLiterals;
 
 namespace
 {
-const QString root = QStringLiteral(ROUNDED_SETUP_ROOT);
+const QString root = setupRoot();
 const QString state =
     qEnvironmentVariable("XDG_STATE_HOME", QDir::homePath() + u"/.local/state"_s) + u"/kde-rounded-setup/"_s;
 const QString profilesFile = state + u"profiles.json"_s;
@@ -365,7 +366,7 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
                                   i18n("Restore the original desktop appearance and discard pending edits?")) !=
             QMessageBox::Yes)
             return;
-        if (run(root + u"/uninstall.sh"_s, {})) {
+        if (run(root + u"/install.sh"_s, {u"--restore"_s})) {
             Q_EMIT restored();
             status->setText(i18n("Previous setup restored."));
         }

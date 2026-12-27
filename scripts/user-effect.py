@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+from itertools import chain
 import shutil
 import sys
 import tempfile
@@ -28,6 +29,9 @@ def replace(source, destination):
     with tempfile.TemporaryDirectory(dir=destination.parent) as tmp:
         copy = Path(tmp) / destination.name
         shutil.copy2(source, copy)
+        if destination == runtime / "install.sh":
+            # Some ZIP extractors discard the Unix executable bit.
+            copy.chmod(copy.stat().st_mode | 0o100)
         copy.replace(destination)
 
 
@@ -38,6 +42,30 @@ build = Path(sys.argv[1])
 previous = json.loads(manifest.read_text()) if manifest.exists() else {}
 if remove and not previous:
     sys.exit("No user effect installation recorded.")
+
+# Keep the helpers and their assets alongside the installed panel. Track them
+# with the same ownership checks and transactional replacement as the plugins.
+root = Path(__file__).resolve().parents[1]
+runtime = data / "kde-rounded-setup/runtime"
+# Only retire files this installer previously owned and that the user hasn't edited.
+legacy = [data / "applications/rounded-setup.desktop", runtime / "uninstall.sh",
+          runtime / "scripts/plugin-path.py"]
+for pattern in ("install.sh", "scripts/*.py", "assets/profiles/*.json", "assets/plasma/**/*"):
+    for source in root.glob(pattern):
+        if source.is_file():
+            targets[source] = runtime / source.relative_to(root)
+            if source.is_relative_to(root / "assets"):
+                legacy.append(runtime / source.relative_to(root / "assets"))
+retired = [path for path in legacy if str(path) in previous and not path.is_symlink()
+           and path.is_file() and previous[str(path)] == digest(path)]
+# Register the per-user Qt plugin directory for the next Plasma session.
+# Versions before the single installer wrote the same file outside the manifest.
+config = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
+environment = config / "environment.d/kde-rounded-setup.conf"
+if remove:
+    targets = {source: path for source, path in targets.items() if str(path) in previous}
+    if str(environment) in previous:
+        targets["environment"] = environment
 for name, target in targets.items():
     if target.is_symlink() or (target.exists() and previous.get(str(target)) != digest(target)):
         sys.exit(f"Refusing to overwrite an unrelated or modified file: {target}")
@@ -46,14 +74,23 @@ for name, target in targets.items():
 
 state.mkdir(parents=True, exist_ok=True)
 with tempfile.TemporaryDirectory(dir=state) as tmp:
+    if not remove:
+        paths = [str(plugins)] + [p for p in os.environ.get("QT_PLUGIN_PATH", "").split(":")
+                                  if p and p != str(plugins)]
+        entry = Path(tmp) / environment.name
+        entry.write_text("QT_PLUGIN_PATH=" + json.dumps(":".join(paths)) + "\n")
+        if environment.is_symlink() or (environment.exists() and
+                digest(environment) not in (previous.get(str(environment)), digest(entry))):
+            sys.exit(f"Refusing to overwrite a modified plugin path: {environment}")
+        targets[entry] = environment
     backups = {}
     try:
-        for name, target in targets.items():
-            backup = Path(tmp) / target.name
+        for name, target in chain(targets.items(), ((None, path) for path in retired)):
+            backup = Path(tmp) / str(len(backups))
             if target.exists():
                 shutil.copy2(target, backup)
             backups[target] = backup
-            if remove:
+            if remove or name is None:
                 target.unlink(missing_ok=True)
             else:
                 replace(build / name, target)
@@ -70,5 +107,5 @@ with tempfile.TemporaryDirectory(dir=state) as tmp:
             else:
                 target.unlink(missing_ok=True)
         raise
-print("User effect removed." if remove else "Combined user effect installed.")
+print("User effect removed." if remove else "Combined user effect installed. Open System Settings → Desktop Effects → Rounded Setup.")
 print("Reopen System Settings. Log out and back in for KWin to load the effect.")

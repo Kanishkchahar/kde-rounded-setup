@@ -1,4 +1,5 @@
 """Isolated lifecycle tests. No running Plasma, systemd or KWin required."""
+import hashlib
 import gzip
 import json
 import os
@@ -8,12 +9,15 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from looks import LOOKS, RADII, load_file
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def run(*args, fail=False):
+    if args[0] == "./install.sh":
+        args = ("bash", *args)
     result = subprocess.run(args, cwd=ROOT, capture_output=True, text=True)
     assert bool(result.returncode) == fail, (args, result.stdout, result.stderr)
     if not fail:
@@ -32,7 +36,7 @@ with tempfile.TemporaryDirectory(prefix="rounded test ") as tmp:
     for kind in ("DATA", "CONFIG", "STATE", "CACHE"):
         os.environ[f"XDG_{kind}_HOME"] = str(home / kind)
         (home / kind).mkdir()
-    os.environ.update(HOME=tmp, PATH=tmp + ":" + os.environ["PATH"], QT_QPA_PLATFORM="offscreen",
+    os.environ.update(HOME=tmp, XDG_SESSION_TYPE="wayland", PATH=tmp + ":" + os.environ["PATH"], QT_QPA_PLATFORM="offscreen",
                       DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent", XDG_DATA_DIRS=tmp)
     fake("cmake", """echo "$*" >> "$XDG_CACHE_HOME/build-calls"
         [ "${TEST_BUILD_FAIL:-0}" = 0 ] || exit 1
@@ -62,8 +66,14 @@ with tempfile.TemporaryDirectory(prefix="rounded test ") as tmp:
     fake("qdbus6", """echo "$*" >> "$XDG_CACHE_HOME/dbus-calls"
     case "$3" in
         *.loadedEffects) echo kwin4_effect_shapecorners ;;
-        *.isEffectLoaded) echo "${TEST_BLUR_LOADED:-true}" ;;
-        *.loadEffect) [ "$4" = blur ] && echo true ;;
+        *.isEffectLoaded)
+            if [ "$4" = kwin4_effect_shapecorners ]; then
+                [ -e "$HOME/effect-off" ] && echo false || echo true
+            else echo "${TEST_BLUR_LOADED:-true}"; fi ;;
+        *.unloadEffect) [ "$4" != kwin4_effect_shapecorners ] || touch "$HOME/effect-off" ;;
+        *.loadEffect)
+            if [ "$4" = kwin4_effect_shapecorners ]; then rm -f "$HOME/effect-off"; fi
+            echo true ;;
         *.reconfigure) exit 0 ;;
         *) exit 1 ;;
     esac""")
@@ -97,7 +107,7 @@ END""")
     styles = home / "DATA/plasma/desktoptheme"
     dest = styles / "Default-Rounded-Popups"
     state = home / "STATE/kde-rounded-setup"
-    shutil.copytree(ROOT / "plasma" / dest.name, styles / "default")
+    shutil.copytree(ROOT / "assets/plasma" / dest.name, styles / "default")
     # Installed styles may inherit variants that Breeze does not ship either.
     for relative in ("solid/dialogs/background.svgz", "opaque/widgets/tooltip.svgz"):
         (styles / "default" / relative).unlink()
@@ -112,6 +122,8 @@ END""")
     assert not (home / ".local/lib/qt6/plugins").exists()
     build_calls.write_text("")
     os.environ["TEST_BUILD_FAIL"] = "1"
+    run("./install.sh", "--upgrade", fail=True)
+    run("./install.sh", "--notifications-source", tmp, fail=True)
     run("./install.sh", fail=True)
     assert not dest.exists() and not state.exists()
     assert not (home / "CONFIG/environment.d/kde-rounded-setup.conf").exists()
@@ -144,7 +156,14 @@ END""")
     for old in (old_plugin, old_desktop):
         old.parent.mkdir(parents=True, exist_ok=True)
         old.write_text("legacy panel")
+    build = home / "CACHE/kde-rounded-setup/kwin-effect-build"
+    cmake_files = build / "CMakeFiles"
+    cmake_files.mkdir(parents=True)
+    cache = build / "CMakeCache.txt"
+    old_source = home / "old checkout/vendor/KDE-Rounded-Corners"
+    cache.write_text(f"CMAKE_HOME_DIRECTORY:INTERNAL={old_source}\n")
     run("./install.sh")
+    assert not cache.exists() and not cmake_files.exists()
     assert not old_plugin.exists() and not old_desktop.exists()
     retired = list(state.glob("retired-panel-*"))
     assert len(retired) == 1
@@ -152,9 +171,36 @@ END""")
     assert (retired[0] / old_desktop.name).read_text() == "legacy panel"
     assert "--build" in build_calls.read_text()
     manifest = json.loads((state / "user-effect.json").read_text())
-    assert len(manifest) == 4 and all(Path(path).is_file() for path in manifest)
+    assert all(Path(path).is_file() for path in manifest)
+    runtime = home / "DATA/kde-rounded-setup/runtime"
+    assert str(runtime / "scripts/surface-style.py") in manifest
+    launcher = home / "DATA/applications/rounded-setup.desktop"
+    assert not launcher.exists() and str(launcher) not in manifest
+    # Simulate a prior version with a managed launcher and a separate restore script.
+    old_restore = runtime / "uninstall.sh"
+    old_profile = runtime / "profiles/default.json"
+    old_profile.parent.mkdir()
+    old_manifest = manifest.copy()
+    for old in (launcher, old_restore, old_profile):
+        old.write_text("old version")
+        old_manifest[str(old)] = hashlib.sha256(old.read_bytes()).hexdigest()
+    (state / "user-effect.json").write_text(json.dumps(old_manifest))
+    assert "Theme assets passed" in run(runtime / "install.sh", "--check", "--no-build-effect")
+    assert json.loads(run(sys.executable, runtime / "scripts/surface-style.py", "read"))["windowsLive"] is True
+    originals = {file: file.read_bytes() for file in (home / "CONFIG/kwinrc", state / "surfaces.json",
+                                                     state / "preset.json", state / "settings.json")}
+    run("./install.sh", "--upgrade")
+    assert not launcher.exists() and not old_restore.exists() and not old_profile.exists()
+    assert json.loads((state / "user-effect.json").read_text()) == manifest
+    launcher.write_text("custom launcher")
+    (state / "user-effect.json").write_text(json.dumps(old_manifest))
+    run("./install.sh", "--upgrade")
+    assert launcher.read_text() == "custom launcher"
+    assert all(file.read_bytes() == original for file, original in originals.items())
+    assert not (home / "watcher-enabled").exists()
     plugin_config = home / "CONFIG/environment.d/kde-rounded-setup.conf"
     assert str(home / ".local/lib/qt6/plugins") in plugin_config.read_text()
+    assert str(plugin_config) in manifest
     build_calls.write_text("")
     run("./install.sh", "--no-build-effect")
     assert not build_calls.read_text()
@@ -163,14 +209,17 @@ END""")
                "--key", "kwin4_effect_shapecornersEnabled") == "true"
     defaults = json.loads(run(sys.executable, "scripts/effect-controls.py", "read"))
     assert defaults["markTranslucent"] is True
-    light = json.loads((ROOT / "profiles/lightweight-effect.json").read_text())
+    light = json.loads((ROOT / "assets/profiles/lightweight-effect.json").read_text())
     assert all(defaults[key] == value for key, value in light.items())
-    assert defaults == json.loads((ROOT / "profiles/default.json").read_text())["advanced"]
+    assert defaults == json.loads((ROOT / "assets/profiles/default.json").read_text())["advanced"]
     assert run("kreadconfig6", *blur_key) == "false"
     assert run("kreadconfig6", "--file", home / "CONFIG/kdeglobals", "--group", "KDE",
                "--key", "AnimationDurationFactor") == "0.75"
     assert "org.kde.kwin.Effects.loadEffect blur" not in calls.read_text()
+    cmake_files.mkdir()
+    cache.write_text(f"CMAKE_HOME_DIRECTORY:INTERNAL={ROOT / 'vendor/KDE-Rounded-Corners'}\n")
     run("./install.sh", "--blur")
+    assert cache.is_file() and cmake_files.is_dir()
     assert json.loads((state / "preset.json").read_text())["finish"] == "glass"
     assert "org.kde.kwin.Effects.loadEffect blur" in calls.read_text()
     del os.environ["TEST_BLUR_LOADED"]
@@ -180,12 +229,43 @@ END""")
     if "--mock-config" not in sys.argv:
         advanced = json.loads(run(sys.executable, "scripts/effect-controls.py", "read"))
         advanced.update(LOOKS["Glass"]["advanced"], includePopups=True)
-        run("./install.sh", "--window-settings", json.dumps(advanced), "--glass")
+        run("./install.sh", "--window-settings", json.dumps(advanced), "--glass", "--blur")
         applied = json.loads(run(sys.executable, "scripts/effect-controls.py", "read"))
         assert applied == advanced, {k: (v, applied[k]) for k, v in advanced.items() if applied[k] != v}
+    # The Desktop Effects checkbox and panel both preserve the active look.
+    master = runtime / "scripts/master.py"
+    plugin = ["--file", home / "CONFIG/kwinrc", "--group", "Plugins", "--key", "kwin4_effect_shapecornersEnabled"]
+    motion = ["--file", home / "CONFIG/kdeglobals", "--group", "KDE", "--key", "AnimationDurationFactor"]
+    before_pause = {f: (state / f).read_bytes() for f in ("settings.json", "preset.json", "surfaces.json")}
+    radius_before = run("kreadconfig6", *size_key)
+    run(sys.executable, master, "off")
+    assert (home / "active-style").read_text() == "default"
+    assert run("kreadconfig6", *plugin) == run("kreadconfig6", *blur_key) == "false"
+    assert run("kreadconfig6", *motion, "--default", "unset") == "unset"
+    run(sys.executable, master, "sync")
+    run(sys.executable, "scripts/effect-controls.py", "apply", '{"activeRadius":73}', fail=True)
+    assert run("kreadconfig6", *size_key) == radius_before
+    assert all((state / f).read_bytes() == data for f, data in before_pause.items())
+    os.environ["FAIL"] = dest.name
+    run(sys.executable, master, "on", fail=True)
+    del os.environ["FAIL"]
+    assert (state / "paused.json").exists() and run("kreadconfig6", *plugin) == "false"
+    run(sys.executable, master, "on")
+    assert (home / "active-style").read_text() == dest.name and not (state / "paused.json").exists()
+    assert run("kreadconfig6", *blur_key) == "true" and run("kreadconfig6", *motion) == "0.75"
+    run("kwriteconfig6", *plugin, "false")
+    run(sys.executable, master, "sync")
+    run("kwriteconfig6", *motion, "0.42")
+    (home / "active-style").write_text("another-theme")
+    run("kwriteconfig6", *plugin, "--delete")
+    run(sys.executable, master, "sync")
+    assert (home / "active-style").read_text() == "another-theme"
+    assert run("kreadconfig6", *motion) == "0.42"
+    (home / "active-style").write_text(dest.name)
+    print("Master switch, activation rollback and independent KDE changes passed")
     # The lightweight mode keeps requested radii, wins conflicting options in
     # either argument order, and records every changed field for restoration.
-    lightweight = json.loads((ROOT / "profiles/lightweight-effect.json").read_text())
+    lightweight = json.loads((ROOT / "assets/profiles/lightweight-effect.json").read_text())
     requested = json.dumps(dict(activeRadius=29, inactiveRadius=27, shadow=90, markTranslucent=False))
     shadow_key = ["--file", home / "CONFIG/kwinrc", "--group", "Round-Corners", "--key", "ShadowSize"]
     run("kwriteconfig6", *shadow_key, "40")
@@ -244,6 +324,7 @@ END""")
     originals = {name: (state / name).read_bytes() for name in ("settings.json", "preset.json", "surfaces.json")}
     run(sys.executable, "scripts/sync-service.py", "enable")
     previous_unit = (watcher / "kde-rounded-colors.service")
+    assert str(runtime / "scripts/sync.py") in previous_unit.read_text()
     previous_unit.write_text(previous_unit.read_text() + "\n# customized\n")
     unit_contents = previous_unit.read_bytes()
     (home / "watcher-failed-once").unlink()
@@ -260,12 +341,12 @@ END""")
     run("./install.sh", fail=True)
     assert before == (dest / "dialogs/background.svgz").read_bytes()
     os.environ["FAIL"] = "default"
-    run("./uninstall.sh", fail=True)
+    run("./install.sh", "--restore", fail=True)
     assert before == (dest / "dialogs/background.svgz").read_bytes()
     assert (state / "settings.json").is_file()
     assert surface_record.read_bytes() == originals["surfaces.json"]
     os.environ["FAIL"] = ""
-    run("./uninstall.sh")
+    run("./install.sh", "--restore")
     assert run("kreadconfig6", *size_key) == "17"
     assert run("kreadconfig6", *blur_key) == "false"
     for filename, group, key, old in saved_lightweight:
@@ -280,7 +361,7 @@ END""")
     reapplied = json.loads(surface_record.read_text())
     assert reapplied["popups"]["radius"] == "small"
     assert reapplied["notifications"]["radius"] == "large"
-    run("./uninstall.sh")
+    run("./install.sh", "--restore")
     profiles = state / "profiles.json"
     profiles.write_text(json.dumps({"Old look": {"radius": "small", "accent": "system", "advanced": {
         "activeRadius": 12, "shadow": 30, "nativeShadows": False, "inactiveShadowColor": "#000000"}}}))
@@ -290,4 +371,6 @@ END""")
         file.write_text("{")
         assert load_file(file) == {}
         assert next(state.glob(file.stem + ".damaged-*.json")).read_text() == "{"
+    run("./install.sh", "--uninstall")
+    assert not any(Path(path).exists() for path in manifest)
     print("Validation, backup retention, rollback, restore and profile recovery passed")

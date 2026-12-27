@@ -35,7 +35,7 @@ if sys.argv[1] == "record":
                                 "transparency": int(sys.argv[5]) if len(sys.argv) > 5 else 16}))
     temp.replace(preset)
 elif sys.argv[1] == "refresh":
-    if not preset.exists() or not dest.exists():
+    if (state / "paused.json").exists() or not preset.exists() or not dest.exists():
         sys.exit(0)
     current = subprocess.check_output(["plasma-apply-desktoptheme", "--list-themes"], text=True, env=dict(os.environ, LC_ALL="C"))
     if not any("Default-Rounded-Popups" in line and "current theme" in line for line in current.splitlines()):
@@ -45,7 +45,7 @@ elif sys.argv[1] == "refresh":
         sys.exit("Missing or damaged popup settings. Reapply the theme.")
     # The watcher also runs on Plasma and KWin binary updates. Keep the
     # installed theme intact if the new environment fails its checks.
-    subprocess.run([root / "install.sh", "--check", "--no-build-effect"], check=True)
+    subprocess.run(["bash", root / "install.sh", "--check", "--no-build-effect"], check=True)
     with tempfile.TemporaryDirectory() as temp:
         theme = Path(temp) / "theme"
         subprocess.run([sys.executable, str(root / "scripts/stage-theme.py"), str(theme)], check=True)

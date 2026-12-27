@@ -12,6 +12,7 @@ import json
 import os
 from pathlib import Path
 import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 options = sys.argv[2:]
@@ -32,7 +33,7 @@ plugin = ctypes.CDLL(str(Path(sys.argv[1]).resolve()))
 variant = next((arg for arg in options if not arg.startswith("--")), "image")
 if click_preview and variant != "image":
     sys.exit("--click-preview requires the image variant")
-fixture = (Path(__file__).resolve().parents[1] / "screenshots/window-dark.png").as_uri()
+fixture = (Path(__file__).resolve().parents[1] / "docs/screenshots/window-dark.png").as_uri()
 extra = {
     "image": f"urls: [{json.dumps(fixture)}]",
     "text": "",
@@ -180,7 +181,7 @@ def check():
         if live_theme:
             assert image.pixelColor(0, 0).alpha() == 0
             import importlib.util
-            spec = importlib.util.spec_from_file_location("surface_style", Path(__file__).with_name("surface-style.py"))
+            spec = importlib.util.spec_from_file_location("surface_style", Path(__file__).resolve().parents[1] / "scripts/surface-style.py")
             surface = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(surface)
             surface.render(Path(live_theme), "notifications", dict(radius="square", glass=False, transparency=16))

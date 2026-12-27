@@ -11,7 +11,7 @@ import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parent.parent
 parser = argparse.ArgumentParser()
-parser.add_argument("--theme", type=Path, default=ROOT / "plasma/Default-Rounded-Popups")
+parser.add_argument("--theme", type=Path, default=ROOT / "assets/plasma/Default-Rounded-Popups")
 parser.add_argument("--assets-only", action="store_true")
 parser.add_argument("--dialogs-only", action="store_true")
 parser.add_argument("--preview", type=Path, metavar="PNG")

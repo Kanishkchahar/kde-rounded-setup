@@ -1,0 +1,85 @@
+--- a/applets/notifications/NotificationPopup.qml
++++ b/applets/notifications/NotificationPopup.qml
+@@ -20,6 +20,7 @@
+ NotificationsApplet.NotificationWindow {
+     id: notificationPopup
+ 
++    readonly property bool roundedStyle: frameImagePath === "dialogs/rounded-notification"
+     property int popupWidth
+     property bool showPopupTimeout
+ 
+@@ -61,7 +62,7 @@
+         popupFadeIn.stop();
+         contentItem.opacity = 1;
+         if (visible) {
+-            popupFadeIn.duration = entranceAnimationDuration();
++            popupFadeIn.duration = roundedStyle ? entranceAnimationDuration() : 0;
+             if (popupFadeIn.duration > 1) {
+                 contentItem.opacity = 0;
+                 popupFadeIn.start();
+@@ -150,7 +151,7 @@
+             y: -notificationPopup.topPadding
+             width: notificationPopup.width
+             height: notificationPopup.height
+-            layer.enabled: true
++            layer.enabled: notificationPopup.roundedStyle
+             layer.effect: OpacityMask {
+                 maskSource: KSvg.FrameSvgItem {
+                     width: notificationPopup.width
+@@ -246,6 +247,7 @@
+ 
+                 contentItem: Delegates.DelegatePopup {
+                     id: notificationItem
++                    roundedStyle: notificationPopup.roundedStyle
+ 
+                     Layout.preferredHeight: implicitHeight // Why is this necessary?
+ 
+--- a/applets/notifications/delegates/DelegatePopup.qml
++++ b/applets/notifications/delegates/DelegatePopup.qml
+@@ -21,6 +21,7 @@
+ 
+ BaseDelegate {
+     id: delegateRoot
++    property bool roundedStyle: false
+ 
+     Layout.preferredWidth: (footerLoader.item as Item)?.implicitWidth ?? -1
+ 
+@@ -46,8 +47,8 @@
+         Layout.columnSpan: delegateRoot.__firstColumn + 2
+         bottomPadding: 0
+         // Keep the header buttons inside the popup's input bounds.
+-        leftPadding: 0
+-        rightPadding: 0
++        leftPadding: !delegateRoot.roundedStyle && Layout.mirrored ? -delegateRoot.modelInterface.popupLeftPadding : 0
++        rightPadding: !delegateRoot.roundedStyle && !Layout.mirrored ? -delegateRoot.modelInterface.popupRightPadding : 0
+ 
+         // HACK PlasmoidHeading is a QQC2 Control which accepts left mouse button by default,
+         // which breaks the popup default action mouse handler, cf. QTBUG-89785
+@@ -60,14 +61,19 @@
+ 
+     // Horizontal timeout indicator
+     Item {
+-        // Share the actual divider geometry instead of guessing a layout offset.
+-        // Parenting to the background keeps this out of GridLayout's rows.
+-        parent: heading.background
+-        anchors.left: parent.left
+-        anchors.right: parent.right
+-        anchors.bottom: parent.bottom
+-        // The rounded theme preserves a one-logical-pixel header divider.
+-        height: 1
++        // Use Plasma's normal grid placement when Rounded Setup is off.
++        parent: delegateRoot.roundedStyle ? heading.background : delegateRoot
++        anchors.left: delegateRoot.roundedStyle ? parent.left : undefined
++        anchors.right: delegateRoot.roundedStyle ? parent.right : undefined
++        anchors.bottom: delegateRoot.roundedStyle ? parent.bottom : undefined
++        Layout.fillWidth: true
++        Layout.row: 1
++        Layout.columnSpan: delegateRoot.__firstColumn + 2
++        Layout.topMargin: -((delegateRoot.rowSpacing * 2) + height)
++        Layout.leftMargin: -delegateRoot.modelInterface.popupLeftPadding
++        Layout.rightMargin: -delegateRoot.modelInterface.popupRightPadding
++        implicitHeight: delegateRoot.roundedStyle ? 1 : 2
++        implicitWidth: -1
+         visible: !criticalNotificationIndicator.visible && Notifications.Globals.notificationSettings.showPopupTimeout
+ 
+         Rectangle {

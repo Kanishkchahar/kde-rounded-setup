@@ -7,6 +7,8 @@ import subprocess
 import sys
 import tempfile
 
+from compatibility import window_effect_loaded
+from master import enabled, locked, PAUSED
 from menu_frame import MENU_FRAME, restore_menu_frame
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,18 +45,14 @@ def notification_ready():
     if not manifest.get('separateStyle'):
         return False
     target=manifest.get('target')
-    if target and Path(target).is_file():
-        # A replaced plugin remains mapped by a running Plasma session until restart.
-        result=subprocess.run(['pgrep','-x','plasmashell'],capture_output=True,text=True)
-        for pid in result.stdout.split():
-            try:
-                maps=Path('/proc',pid,'maps').read_text()
-            except OSError:
-                continue
-            plugins=[line for line in maps.splitlines() if 'org.kde.plasma.notifications.so' in line]
-            if plugins and not any(target in line and '(deleted)' not in line for line in plugins):
-                return False
-    return True
+    if not target or not Path(target).is_file():
+        return False
+    try:
+        methods = subprocess.check_output(['qdbus6', 'org.kde.plasmashell', '/RoundedSetup'],
+                                          stderr=subprocess.DEVNULL, timeout=3, text=True)
+        return 'org.kde.roundedsetup.refreshRoundedStyles' in methods
+    except (OSError, subprocess.SubprocessError):
+        return False
 
 def render(theme, category, value):
     """Overlay one category without touching the other category's bytes."""
@@ -64,14 +62,14 @@ def render(theme, category, value):
         for variant in VARIANTS:
             target = stage/variant/'dialogs/background.svgz'
             target.parent.mkdir(parents=True,exist_ok=True)
-            shutil.copy2(ROOT/'plasma/Default-Rounded-Popups/dialogs/background.svgz',target)
+            shutil.copy2(ROOT/'assets/plasma/Default-Rounded-Popups/dialogs/background.svgz',target)
         if category == 'popups':
             for variant in VARIANTS:
                 target = stage/variant/'widgets/tooltip.svgz'
                 if target == stage / MENU_FRAME:
                     continue
                 target.parent.mkdir(parents=True,exist_ok=True)
-                shutil.copy2(ROOT/'plasma/Default-Rounded-Popups/dialogs/background.svgz',target)
+                shutil.copy2(ROOT/'assets/plasma/Default-Rounded-Popups/dialogs/background.svgz',target)
         subprocess.run([sys.executable,str(ROOT/'scripts/adapt-colors.py'),str(stage),
                         value['radius'],'system',
                         'glass' if value['glass'] else 'solid',str(value['transparency'])],check=True)
@@ -158,8 +156,11 @@ def apply(category,value):
             temp.replace(record)
             subprocess.run(['plasma-apply-desktoptheme','Default-Rounded-Popups'],check=True,capture_output=True)
             try:
-                subprocess.run(['qdbus6','org.kde.plasmashell','/RoundedSetup',
-                                'org.kde.roundedsetup.refreshRoundedStyles'],check=True,capture_output=True)
+                result = subprocess.run(['qdbus6','org.kde.plasmashell','/RoundedSetup',
+                                         'org.kde.roundedsetup.refreshRoundedStyles'],
+                                        check=True, capture_output=True, text=True, timeout=5)
+                if result.stdout.strip() != 'true':
+                    raise ValueError('Plasma could not refresh the popup artwork.')
             except (OSError,subprocess.SubprocessError) as error:
                 raise ValueError('Plasma needs to load the updated settings support. Sign out and back in, then try again.') from error
         except Exception:
@@ -179,10 +180,14 @@ if __name__=='__main__':
     try:
         command=sys.argv[1]
         if command=='read':
-            print(json.dumps(dict(settings(),available=notification_ready())))
+            print(json.dumps(dict(settings(), available=notification_ready(), windowsLive=window_effect_loaded(), enabled=enabled() and not PAUSED.exists())))
         elif command in ('overlay','install-overlay'): overlay(Path(sys.argv[2]),command=='overlay')
         elif command=='prepare': prepare()
-        elif command=='apply': apply(sys.argv[2],json.loads(sys.argv[3]))
+        elif command=='apply':
+            with locked():
+                if not enabled() or PAUSED.exists():
+                    raise ValueError('Rounded Setup is off. Turn it on before applying changes.')
+                apply(sys.argv[2],json.loads(sys.argv[3]))
         else: raise ValueError('Use read, overlay DIRECTORY or apply CATEGORY JSON')
     except (ValueError,OSError,subprocess.SubprocessError) as error:
         sys.exit(str(error))

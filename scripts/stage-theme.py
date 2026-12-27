@@ -20,7 +20,7 @@ if source is None or not source.is_dir():
     sys.exit("Cannot find the previous Plasma theme; installation stopped.")
 destination = Path(sys.argv[1])
 shutil.copytree(source, destination)
-bundled = root / "plasma/Default-Rounded-Popups"
+bundled = root / "assets/plasma/Default-Rounded-Popups"
 shutil.copy2(bundled / "metadata.json", destination / "metadata.json")
 # Some styles inherit these frames from Breeze.
 for relative in ("dialogs/background", "opaque/dialogs/background",

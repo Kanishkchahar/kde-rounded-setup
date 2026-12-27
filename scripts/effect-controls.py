@@ -9,6 +9,8 @@ import subprocess
 import sys
 
 from looks import without_legacy_shadows
+from compatibility import refresh_windows
+from master import enabled, locked, PAUSED
 
 config = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
 state = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "kde-rounded-setup/settings.json"
@@ -112,7 +114,7 @@ elif sys.argv[1] in ("read", "defaults"):
         for name in COLOR_NAMES:
             values[name] = color_hex(values[name])
         print(json.dumps(values))
-elif sys.argv[1] in ("apply", "validate", "keys"):
+elif sys.argv[1] in ("apply", "install", "validate", "keys"):
     values = json.loads(sys.argv[2])
     if not isinstance(values, dict) or not values:
         sys.exit("Expected supported window settings")
@@ -156,45 +158,45 @@ elif sys.argv[1] in ("apply", "validate", "keys"):
         sys.exit(0)
     if not changes:
         sys.exit(0)
-    # Extend the original restore record before changing additional keys.
-    if state.exists():
+    with locked():
+        installing = sys.argv[1] == "install"
+        if not installing and (not enabled() or PAUSED.exists()):
+            sys.exit("Rounded Setup is off. Turn it on before applying changes.")
+        # Extend the original restore record before changing additional keys.
+        if not state.exists():
+            # A system-wide or plugin-only installation has no per-user record yet.
+            subprocess.run([sys.executable, Path(__file__).with_name("state.py"), "save", "effect"], check=True)
         saved = json.loads(state.read_text())
-    else:
-        sys.exit("Install the theme before changing window settings.")
-    existing = {tuple(row[:3]) for row in saved["values"]}
-    plugin = ("kwinrc", "Plugins", "kwin4_effect_shapecornersEnabled")
-    if plugin not in existing:
-        result = subprocess.run(["kreadconfig6", "--file", str(config / "kwinrc"),
-                                 "--group", plugin[1], "--key", plugin[2],
-                                 "--default", "__MISSING__"], capture_output=True, text=True, check=True)
-        old = result.stdout.strip()
-        saved["values"].append([*plugin, None if old == "__MISSING__" else old])
-    for name, (key, default) in FIELDS.items():
-        if name not in values:
-            continue
-        identity = ("kwinrc", "Round-Corners", key)
-        if identity not in existing:
+        existing = {tuple(row[:3]) for row in saved["values"]}
+        plugin = ("kwinrc", "Plugins", "kwin4_effect_shapecornersEnabled")
+        if plugin not in existing:
             result = subprocess.run(["kreadconfig6", "--file", str(config / "kwinrc"),
-                                     "--group", "Round-Corners", "--key", key,
+                                     "--group", plugin[1], "--key", plugin[2],
                                      "--default", "__MISSING__"], capture_output=True, text=True, check=True)
             old = result.stdout.strip()
-            saved["values"].append([*identity, None if old == "__MISSING__" else old])
-    temporary = state.with_suffix(".tmp")
-    temporary.write_text(json.dumps(saved, indent=2))
-    temporary.replace(state)
-    for key, value in changes:
-        subprocess.run(["kwriteconfig6", "--file", str(config / "kwinrc"),
-                        "--group", "Round-Corners", "--key", key, str(value)], check=True)
-    subprocess.run(["kwriteconfig6", "--file", str(config / "kwinrc"),
-                    "--group", "Plugins", "--key", "kwin4_effect_shapecornersEnabled", "true"], check=True)
-    if shutil.which("qdbus6"):
-        load_result = subprocess.run(["qdbus6", "org.kde.KWin", "/Effects",
-                        "org.kde.kwin.Effects.loadEffect", "kwin4_effect_shapecorners"],
-                        capture_output=True, text=True)
-        reconf_result = subprocess.run(["qdbus6", "org.kde.KWin", "/Effects",
-                        "org.kde.kwin.Effects.reconfigureEffect", "kwin4_effect_shapecorners"],
-                       capture_output=True, text=True)
-        if reconf_result.returncode != 0 or reconf_result.stdout.strip() == "false":
-            print("Warning: KWin settings were saved, but kwin4_effect_shapecorners could not be loaded or reconfigured.", file=sys.stderr)
+            saved["values"].append([*plugin, None if old == "__MISSING__" else old])
+        for name, (key, default) in FIELDS.items():
+            if name not in values:
+                continue
+            identity = ("kwinrc", "Round-Corners", key)
+            if identity not in existing:
+                result = subprocess.run(["kreadconfig6", "--file", str(config / "kwinrc"),
+                                         "--group", "Round-Corners", "--key", key,
+                                         "--default", "__MISSING__"], capture_output=True, text=True, check=True)
+                old = result.stdout.strip()
+                saved["values"].append([*identity, None if old == "__MISSING__" else old])
+        temporary = state.with_suffix(".tmp")
+        temporary.write_text(json.dumps(saved, indent=2))
+        temporary.replace(state)
+        for key, value in changes:
+            subprocess.run(["kwriteconfig6", "--file", str(config / "kwinrc"),
+                            "--group", "Round-Corners", "--key", key, str(value)], check=True)
+        if installing:
+            subprocess.run(["kwriteconfig6", "--file", str(config / "kwinrc"),
+                            "--group", "Plugins", "--key", "kwin4_effect_shapecornersEnabled", "true"], check=True)
+            PAUSED.unlink(missing_ok=True)
+        if not enabled() or not refresh_windows():
+            print("Saved. KWin could not refresh the effect. Check Desktop Effects or sign out and back in.", file=sys.stderr)
+
 else:
     sys.exit("Use read or apply JSON")

@@ -23,6 +23,11 @@
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDebug>
+#include <QCoreApplication>
+#include <QDir>
+#include <QFileInfo>
+#include <QProcess>
+#include <QStandardPaths>
 #include <core/output.h>
 #include <core/renderviewport.h>
 #include <effect/effecthandler.h>
@@ -38,6 +43,25 @@
 #if KWIN_PLUGIN_VERSION_NUM < QT_VERSION_CHECK(6, 6, 80)
 #include "Utils.h"
 #endif
+
+namespace
+{
+// Plasma owns its theme independently of KWin. Reconcile the saved Desktop
+// Effects preference outside the compositor, without a resident watcher.
+void syncDesktopStyle(bool loading)
+{
+    if (QCoreApplication::closingDown())
+        return;
+    const QDir state(qEnvironmentVariable("XDG_STATE_HOME", QDir::homePath() + QStringLiteral("/.local/state"))
+                     + QStringLiteral("/kde-rounded-setup"));
+    if (!state.exists(loading ? QStringLiteral("paused.json") : QStringLiteral("settings.json")))
+        return;
+    const auto helper = QStandardPaths::locate(QStandardPaths::GenericDataLocation,
+        QStringLiteral("kde-rounded-setup/runtime/scripts/master.py"));
+    if (!helper.isEmpty() && !QProcess::startDetached(QStringLiteral("python3"), {helper, QStringLiteral("sync")}))
+        qWarning() << "Rounded Setup could not refresh the Plasma style.";
+}
+}
 
 void ShapeCorners::Effect::setBreezeDecorationSuppressed(bool suppress)
 {
@@ -77,6 +101,7 @@ ShapeCorners::Effect::Effect()
             m_animation->setActiveWindowChanged(window);
         });
         m_animation->setActiveWindowChanged(m_windowManager->findWindow(KWin::effects->activeWindow()));
+        syncDesktopStyle(true);
     }
 }
 
@@ -86,6 +111,7 @@ ShapeCorners::Effect::~Effect()
     if (m_shaderManager.IsValid()) {
         // Restore Breeze outline setting when effect is unloaded:
         setBreezeDecorationSuppressed(false);
+        syncDesktopStyle(false);
     }
 };
 

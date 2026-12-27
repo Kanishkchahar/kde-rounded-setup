@@ -11,7 +11,7 @@
             }
         ],
         "Category": "Appearance",
-        "Description": "Rounded windows and Plasma popup appearance, with profiles and outlines.",
+        "Description": "Switch rounded windows, notifications and Plasma popups on or off together. Keep your saved look.",
         "EnabledByDefault": true,
         "License": "GPL",
         "Name": "Rounded Setup",
