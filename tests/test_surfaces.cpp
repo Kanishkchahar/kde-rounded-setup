@@ -28,6 +28,7 @@ int main(int argc,char **argv)
         return 99;
     QApplication app(argc, argv);
     if(qEnvironmentVariableIsSet("ROUNDED_TEST_DARK")) {
+        QIcon::setThemeName(u"breeze-dark"_s);
         QPalette p;p.setColor(QPalette::Window,QColor("#23232b"));p.setColor(QPalette::WindowText,QColor("#eeeeef"));p.setColor(QPalette::Base,QColor("#292932"));p.setColor(QPalette::AlternateBase,QColor("#30303b"));p.setColor(QPalette::Text,QColor("#eeeeef"));p.setColor(QPalette::Button,QColor("#30303b"));p.setColor(QPalette::ButtonText,QColor("#eeeeef"));p.setColor(QPalette::Mid,QColor("#5c5968"));p.setColor(QPalette::Highlight,QColor("#b49cdd"));p.setColor(QPalette::HighlightedText,QColor("#21182e"));app.setPalette(p);
     }
     const QString state=home.path()+u"/kde-rounded-setup/"_s;QDir().mkpath(state);
@@ -158,6 +159,19 @@ fi
     if (!finish() || !master->isChecked() || !slider->isEnabled() || !live->isEnabled() ||
         QFile::exists(state+u"paused.json"_s) || amount->value()!=24) return 41;
     if(argc>1){
+        const auto prefix = QString::fromLocal8Bit(argv[1]);
+        live->setChecked(false);
+        click(u"surfaceCorner0"_s);
+        page.grab().save(prefix+u"-before.png"_s);
+        for (int px = 0; px <= 36; ++px) {
+            slider->setValue(px);
+            app.processEvents();
+            page.grab().save(prefix+u"-frame%1.png"_s.arg(px, 2, 10, u'0'));
+        }
+        click(u"surfaceCorner3"_s);
+        click(u"surfaceReset"_s);
+        live->setChecked(true);
+        app.processEvents();
         page.grab().save(QString::fromLocal8Bit(argv[1])+u"-launcher.png"_s);
         page.resize(760, 700);
         page.grab().save(QString::fromLocal8Bit(argv[1])+u"-launcher-compact.png"_s);

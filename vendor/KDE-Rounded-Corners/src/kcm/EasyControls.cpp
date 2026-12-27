@@ -168,6 +168,8 @@ EasyControls::EasyControls(Ui::Form &ui, QObject *parent) : QObject(parent)
     form->setRowWrapPolicy(QFormLayout::WrapLongRows);
     auto *appId = new QComboBox;
     appId->setEditable(true);
+    appId->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    appId->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     appId->setInsertPolicy(QComboBox::NoInsert);
     appId->setObjectName(u"ruleAppId"_s);
     appId->lineEdit()->setPlaceholderText(i18n("Select an app above or enter its ID"));

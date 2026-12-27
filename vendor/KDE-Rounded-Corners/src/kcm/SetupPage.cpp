@@ -153,7 +153,7 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
     connect(remember, &QTimer::timeout, this, &SetupPage::rememberEdit);
     undo = new QPushButton(QIcon::fromTheme(u"edit-undo"_s), QString(), previewPanel);
     redo = new QPushButton(QIcon::fromTheme(u"edit-redo"_s), QString(), previewPanel);
-    auto *expand = new QPushButton(QIcon::fromTheme(u"view-fullscreen"_s), QString(), previewPanel);
+    auto *expand = new QPushButton(i18n("Expand"), previewPanel);
     expand->setObjectName(u"expandPreview"_s);
     expand->setToolTip(i18n("Open full-size preview"));
     expand->setAccessibleName(expand->toolTip());
