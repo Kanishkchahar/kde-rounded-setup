@@ -456,8 +456,14 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
         button->setToolTip(i18n("Load %1 into the preview. Click Apply to save it.", name));
         (presetIndex < 2 ? first : second)->addWidget(button, 1);
         ++presetIndex;
-        connect(button, &QPushButton::clicked, this,
-                [this, values = presets.value(name).toObject()] { selectLook(values); });
+        // Built-in styles change the look without erasing app exceptions.
+        // Saved profiles and an explicit Defaults action still restore rules.
+        auto style = preset;
+        auto advanced = style.value(u"advanced"_s).toObject();
+        for (const auto &key : {u"appRules"_s, u"inclusions"_s, u"exclusions"_s})
+            advanced.remove(key);
+        style.insert(u"advanced"_s, advanced);
+        connect(button, &QPushButton::clicked, this, [this, style] { selectLook(style); });
     }
     connect(match, &QPushButton::clicked, this, [this] {
         const int px = sizes.value(radius->currentIndex())==u"square"_s ? 0 : (radius->currentIndex() + 2) * 6;

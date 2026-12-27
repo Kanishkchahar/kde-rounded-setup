@@ -363,6 +363,9 @@ int main(int argc, char **argv)
         return 17;
     if (duration->value() != 0 || !blur->isChecked())
         return 15;
+    glass->click();
+    if (!form->findChild<QLineEdit *>(u"kcfg_AppRules"_s)->text().contains(u"org.kde.dolphin"_s))
+        return 82;
     module->defaults();
     if (blur->isChecked()) return 23;
     if (!check->isChecked() || popup->isChecked() || transparency->value() != 16 || !transparency->isEnabled() || radius->value() != 24 || duration->value() != 0)
