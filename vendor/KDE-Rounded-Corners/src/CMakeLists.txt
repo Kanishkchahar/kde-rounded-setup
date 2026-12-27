@@ -36,6 +36,14 @@ list(GET _kwin_ver_list 2 _kwin_ver_patch)
 math(EXPR _kwin_ver_num "(${_kwin_ver_major} << 16) | (${_kwin_ver_minor} << 8) | ${_kwin_ver_patch}")
 target_compile_definitions(kwin4_effect_shapecorners PRIVATE KWIN_PLUGIN_VERSION_NUM=${_kwin_ver_num})
 
+if(NOT KWIN_X11 AND KWIN_VERSION VERSION_GREATER_EQUAL 6.8)
+    find_package(Qt6 REQUIRED COMPONENTS Quick)
+    target_sources(kwin4_effect_shapecorners PRIVATE Overview.cpp)
+    target_link_libraries(kwin4_effect_shapecorners Qt6::Quick)
+    target_compile_definitions(kwin4_effect_shapecorners PRIVATE ROUNDED_OVERVIEW)
+    qt_add_resources(kwin4_effect_shapecorners overview PREFIX "/rounded" FILES Overview.qml)
+endif()
+
 option(DEBUG_INCLUSIONS "Add debug logs for inclusion & exclusion lists" OFF)
 option(DEBUG_MAXIMIZED "Add debug logs for maximized windows" OFF)
 

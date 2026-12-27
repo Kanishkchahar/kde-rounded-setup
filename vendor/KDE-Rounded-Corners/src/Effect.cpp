@@ -44,6 +44,10 @@
 #include "Utils.h"
 #endif
 
+#ifdef ROUNDED_OVERVIEW
+namespace ShapeCorners { void watchOverview(QObject *, const WindowManager *); }
+#endif
+
 namespace
 {
 // Plasma owns its theme independently of KWin. Reconcile the saved Desktop
@@ -101,6 +105,9 @@ ShapeCorners::Effect::Effect()
             m_animation->setActiveWindowChanged(window);
         });
         m_animation->setActiveWindowChanged(m_windowManager->findWindow(KWin::effects->activeWindow()));
+#ifdef ROUNDED_OVERVIEW
+        watchOverview(this, m_windowManager.get());
+#endif
         syncDesktopStyle(true);
     }
 }

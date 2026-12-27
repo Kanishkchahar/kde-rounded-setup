@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#include "WindowManager.h"
+#include "Window.h"
+#include <effect/effecthandler.h>
+#include <effect/quickeffect.h>
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QQuickItem>
+#include <QTimer>
+
+namespace ShapeCorners
+{
+class Overview final : public QObject
+{
+public:
+    Overview(QObject *owner, const WindowManager *windows)
+        : QObject(owner), m_windows(windows)
+    {
+        connect(&m_timer, &QTimer::timeout, this, [this] { refresh(); });
+        connect(KWin::effects, &KWin::EffectsHandler::activeFullScreenEffectChanged,
+                this, [this] { activate(); });
+        activate();
+    }
+
+    ~Overview() override { clear(); }
+
+private:
+    void clear()
+    {
+        m_timer.stop();
+        qDeleteAll(m_overlays);
+        m_overlays.clear();
+        delete m_component;
+        m_component = nullptr;
+    }
+
+    void activate()
+    {
+        clear();
+        auto *active = KWin::effects->activeFullScreenEffect();
+        if (active && active == KWin::effects->findEffect(QStringLiteral("overview"))) {
+            // The scene can still be under construction during the signal.
+            m_timer.start(0);
+        }
+    }
+
+    void refresh()
+    {
+        auto *scene = qobject_cast<KWin::QuickSceneEffect *>(KWin::effects->activeFullScreenEffect());
+        if (!scene) {
+            clear();
+            return;
+        }
+        // Only while Overview is active. Delegates can be added after entry,
+        // including when moving windows between virtual desktops.
+        if (!m_timer.interval()) m_timer.setInterval(150);
+        for (auto *screen : KWin::effects->screens()) {
+            if (auto *view = scene->viewForScreen(screen); view && view->rootItem())
+                visit(view->rootItem());
+        }
+    }
+
+    void visit(QQuickItem *item)
+    {
+        if (item->inherits("KWin::WindowThumbnailItem")) {
+            attach(item);
+            return;
+        }
+        const auto children = item->childItems();
+        for (auto *child : children)
+            visit(child);
+    }
+
+    void attach(QQuickItem *item)
+    {
+        const auto id = item->property("wId").toUuid();
+        auto *window = id.isNull() ? nullptr : m_windows->findWindow(KWin::effects->findWindow(id));
+        if (!window || !window->hasEffect(true) || !window->hasRoundCorners()) {
+            delete m_overlays.take(item);
+            return;
+        }
+        if (auto *overlay = m_overlays.value(item)) {
+            overlay->setProperty("corner", window->radius());
+            return;
+        }
+        auto *engine = qmlEngine(item);
+        if (!engine || !item->parentItem()) return;
+        if (!m_component) {
+            m_component = new QQmlComponent(engine, QUrl(QStringLiteral("qrc:/rounded/Overview.qml")), this);
+            if (m_component->isError())
+                qWarning() << "Rounded Setup: unavailable Overview mask" << m_component->errors();
+        }
+        if (!m_component->isReady()) return;
+
+        QQuickItem *highlight = nullptr;
+        for (auto *child : item->childItems()) {
+            if (child->metaObject()->indexOfProperty("border") >= 0) {
+                highlight = child;
+                break;
+            }
+        }
+        // Only the interactive window heap has this ring. Desktop strip
+        // thumbnails also have a wId but paint a whole desktop at full size.
+        if (!highlight) return;
+        auto *object = m_component->createWithInitialProperties({
+            {QStringLiteral("thumbnail"), QVariant::fromValue(item)},
+            {QStringLiteral("highlight"), QVariant::fromValue(highlight)},
+            {QStringLiteral("corner"), window->radius()}
+        });
+        auto *overlay = qobject_cast<QQuickItem *>(object);
+        if (!overlay) {
+            delete object;
+            return;
+        }
+        overlay->setParent(item);
+        overlay->setParentItem(item->parentItem());
+        overlay->stackAfter(item);
+        m_overlays.insert(item, overlay);
+        connect(item, &QObject::destroyed, overlay, [this, item] { m_overlays.remove(item); });
+    }
+
+    const WindowManager *m_windows;
+    QTimer m_timer;
+    QQmlComponent *m_component = nullptr;
+    QHash<QQuickItem *, QQuickItem *> m_overlays;
+};
+
+void watchOverview(QObject *owner, const WindowManager *windows)
+{
+    new Overview(owner, windows);
+}
+}
