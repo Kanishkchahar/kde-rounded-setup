@@ -62,14 +62,26 @@ if accent is not None:
 from xml.dom import minidom
 
 
-def inset_corner_mask(document, tile, name, scale):
+def inset_frame_mask(document, tile, name, scale):
     """Keep KWin's binary blur region inside the antialiased frame."""
     # KSvg includes every nonzero mask pixel, even a barely covered one.
-    # Shrink the quarter circle about its center by just over one logical
-    # pixel. A transparent rect keeps KSvg from stretching it back to fit.
+    # Keep the same inset on the straight runs. A one-pixel offset in
+    # KRunner otherwise exposes a saturated line between the corner tiles.
+    # Transparent bounds keep KSvg from stretching the mask back to fit.
+    inset = 1.25 / scale
+    if name in ("left", "right", "top", "bottom"):
+        edge = tile.getElementsByTagName("rect")[0]
+        bounds = edge.cloneNode(False)
+        bounds.setAttribute("fill", "none")
+        tile.appendChild(bounds)
+        axis, length = ("x", "width") if name in ("left", "right") else ("y", "height")
+        if name in ("left", "top"):
+            edge.setAttribute(axis, str(inset))
+        edge.setAttribute(length, str(16 - inset))
+        return
     x = 16 if "left" in name else 48
     y = 16 if "top" in name else 48
-    shrink = 1 - 1.25 / (16 * scale)
+    shrink = 1 - inset / 16
     arc = tile.getElementsByTagName("path")[0]
     arc.setAttribute("transform", f"translate({x} {y}) scale({shrink}) translate({-x} {-y})")
     bounds = document.createElement("rect")
@@ -156,8 +168,8 @@ for path in frames:
             continue
         if is_dialog and not element.getAttribute("id").startswith("mask-"):
             add_rim(document, element, name, tile_scale)
-        elif is_dialog and size != "square" and name in ("topleft", "topright", "bottomleft", "bottomright"):
-            inset_corner_mask(document, element, name, tile_scale)
+        elif is_dialog and size != "square":
+            inset_frame_mask(document, element, name, tile_scale)
         sx = tile_scale if "left" in name or "right" in name else 1
         sy = tile_scale if "top" in name or "bottom" in name else 1
         if element.getAttribute("id").startswith(("header-bottom", "footer-top")):

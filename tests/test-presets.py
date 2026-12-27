@@ -25,6 +25,20 @@ def render_corners(path, radius, opacity, square=False):
     assert renderer.isValid(), path
     for scale in (1, 1.25, 1.5, 1.75, 2):
         size = round(radius * scale)
+        for side in ("top", "bottom", "left", "right"):
+            mask = QImage(size, size, QImage.Format_ARGB32)
+            mask.fill(0)
+            painter = QPainter(mask)
+            renderer.render(painter, "mask-" + side, QRectF(0, 0, size, size))
+            painter.end()
+            # Check the outer pixel and the join with the center tile.
+            def alpha(offset):
+                if side in ("right", "bottom"):
+                    offset = size - 1 - offset
+                point = (offset, size // 2) if side in ("left", "right") else (size // 2, offset)
+                return mask.pixelColor(*point).alpha()
+            assert alpha(0) == (255 if square else 0), (path, side, scale)
+            assert alpha(round(2 * scale)) == alpha(size - 1) == 255
         for corner in ("topleft", "topright", "bottomleft", "bottomright"):
             images = []
             for prefix in ("", "mask-"):
@@ -85,6 +99,9 @@ with tempfile.TemporaryDirectory() as tmp:
                 padding = "6" if path.stem == "tooltip" else "8"
                 for edge, axis in (("left", "width"), ("right", "width"), ("top", "height"), ("bottom", "height")):
                     assert tiles[f"hint-{edge}-margin"].get(axis) == padding
+                    run, bounds = tiles["mask-" + edge]
+                    assert bounds.get("fill") == "none"
+                    assert float(run.get(axis)) < float(bounds.get(axis))
                 tile_radius = radius * 2 / 3 if path.stem == "tooltip" else radius
                 opacity = 0.84 if finish == "glass" and path.relative_to(theme).parts[0] not in (
                     "solid", "opaque") else 1
