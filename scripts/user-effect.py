@@ -107,5 +107,8 @@ with tempfile.TemporaryDirectory(dir=state) as tmp:
             else:
                 target.unlink(missing_ok=True)
         raise
-print("User effect removed." if remove else "Combined user effect installed. Open System Settings → Desktop Effects → Rounded Setup.")
-print("Reopen System Settings. Log out and back in for KWin to load the effect.")
+if remove:
+    print("User effect removed. Sign out and back in to finish unloading it from KWin.")
+else:
+    print("Reopen System Settings → Desktop Effects → Rounded Setup to see the installed controls.")
+    print("Sign out and back in to load the installed KWin plugin.")

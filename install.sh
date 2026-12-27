@@ -254,7 +254,6 @@ if [[ -n "$NOTIFICATIONS_SOURCE" ]]; then
 fi
 if (( UPGRADE )); then
   echo "Rounded Setup updated. Your appearance and profiles are unchanged."
-  echo "Reopen System Settings to see the new controls. Sign out and back in to load the updated KWin plugin."
   exit 0
 fi
 SAVE_OPTIONS=()
@@ -397,6 +396,3 @@ if (( SYNC_COLORS )); then
 fi
 SNAPSHOT_READY=0
 echo "Rounded Plasma theme installed."
-if (( BUILD_EFFECT )); then
-  echo "Bundled window effect installed. Log out and back in to load it."
-fi

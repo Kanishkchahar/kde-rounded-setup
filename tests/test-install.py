@@ -513,6 +513,7 @@ END""")
         file.write_text("{")
         assert load_file(file) == {}
         assert next(state.glob(file.stem + ".damaged-*.json")).read_text() == "{"
-    run("./install.sh", "--uninstall")
+    removed = run("./install.sh", "--uninstall")
+    assert "finish unloading" in removed and "to load" not in removed
     assert not any(Path(path).exists() for path in manifest)
     print("Validation, backup retention, rollback, restore and profile recovery passed")
