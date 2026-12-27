@@ -10,6 +10,7 @@
 #pragma once
 
 #include "FloatColor.h"
+#include <QPalette>
 
 namespace ShapeCorners
 {
@@ -116,13 +117,13 @@ namespace ShapeCorners
          * @brief Returns the configuration for an active window.
          * @return WindowConfig for an active window.
          */
-        static WindowConfig activeWindowConfig();
+        static WindowConfig activeWindowConfig(const QPalette &palette);
 
         /**
          * @brief Returns the configuration for an inactive window.
          * @return WindowConfig for an inactive window.
          */
-        static WindowConfig inactiveWindowConfig();
+        static WindowConfig inactiveWindowConfig(const QPalette &palette);
 
         /**
          * @brief Adds two WindowConfig objects.

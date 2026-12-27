@@ -1,18 +1,31 @@
 
 #include "Window.h"
 #include <effect/effecthandler.h>
+#include <QGuiApplication>
+#include <window.h>
 #include "Config.h"
 #include "WindowConfig.h"
 #ifdef ROUNDED_BLUR_RADIUS
 #include <wayland/surface.h>
-#include <window.h>
 #endif
 
 ShapeCorners::Window::Window(KWin::EffectWindow *kwindow) :
-    w(kwindow), currentConfig(WindowConfig::inactiveWindowConfig())
+    w(kwindow), currentConfig(WindowConfig::inactiveWindowConfig(outlinePalette()))
 {
     connect(Config::self(), &Config::configChanged, this, &Window::configChanged);
+    if (auto *native = w->window()) {
+        connect(native, &KWin::Window::paletteChanged, this, [this] {
+            w->addRepaintFull();
+        });
+    }
     configChanged();
+}
+
+QPalette ShapeCorners::Window::outlinePalette() const
+{
+    // KWin resolves the app's decoration scheme and falls back to kdeglobals.
+    auto *native = w->window();
+    return native && !native->isDeleted() ? native->palette() : QGuiApplication::palette();
 }
 
 ShapeCorners::Window::~Window()

@@ -3,7 +3,7 @@ set -euo pipefail
 export PYTHONDONTWRITEBYTECODE=1
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 EFFECT=1
-LIGHTWEIGHT_EFFECT=auto
+LIGHTWEIGHT_EFFECT=0
 WINDOW_SETTINGS=''
 MOTION=1
 BLUR=0
@@ -208,10 +208,6 @@ fi
 if (( UPGRADE )) && [[ ! -f "${XDG_STATE_HOME:-$HOME/.local/state}/kde-rounded-setup/user-effect.json" ]]; then
   echo "No user effect installation found. Run ./install.sh first." >&2
   exit 1
-fi
-if [[ "$LIGHTWEIGHT_EFFECT" == auto ]]; then
-  LIGHTWEIGHT_EFFECT=0
-  if [[ -z "$WINDOW_SETTINGS" ]]; then LIGHTWEIGHT_EFFECT=1; fi
 fi
 if (( EFFECT && !UPGRADE )); then
   case "$TOOLTIP" in follow|small|medium|large|square) ;; *) echo "Invalid tooltip radius" >&2; exit 2 ;; esac

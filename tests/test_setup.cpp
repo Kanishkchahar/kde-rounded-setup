@@ -262,11 +262,11 @@ int main(int argc, char **argv)
     glass->click();
     auto *primary = form->findChild<QGroupBox *>(u"primaryOutline"_s);
     auto *thickness = form->findChild<QDoubleSpinBox *>(u"kcfg_OutlineThickness"_s);
-    if (!primary || !thickness || thickness->isVisibleTo(primary)) return 31;
-    primary->setChecked(true);
-    if (!thickness->isVisibleTo(primary)) return 32;
+    if (!primary || !thickness || !thickness->isVisibleTo(primary) || thickness->value() != 1) return 31;
     primary->setChecked(false);
-    if (thickness->isVisibleTo(primary)) return 33;
+    if (thickness->isVisibleTo(primary)) return 32;
+    primary->setChecked(true);
+    if (!thickness->isVisibleTo(primary)) return 33;
     percent->setValue(63);
     if (transparency->value() != 63)
         return 21;

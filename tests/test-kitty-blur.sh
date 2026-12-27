@@ -36,8 +36,26 @@ DisableRoundFullScreen=true
 MarkWindowsTranslucent=true
 OutlineThickness=1
 InactiveOutlineThickness=1
-ActiveOutlineAlpha=36
-InactiveOutlineAlpha=36
+ActiveOutlineAlpha=102
+ActiveOutlineUsePalette=true
+ActiveOutlinePalette=12
+InactiveOutlineAlpha=32
+SecondOutlineThickness=0
+OuterOutlineThickness=0
+CONFIG
+# Give Kitty a red highlight against a blue desktop accent to catch palette mixups.
+mkdir -p "$XDG_DATA_HOME/color-schemes"
+printf '[Colors:Selection]\nBackgroundNormal=240,30,35\n' > "$XDG_DATA_HOME/color-schemes/TerminalTest.colors"
+printf '[Colors:Selection]\nBackgroundNormal=20,50,230\n' > "$XDG_CONFIG_HOME/kdeglobals"
+cat > "$XDG_CONFIG_HOME/kwinrulesrc" <<'CONFIG'
+[General]
+count=1
+rules=1
+[1]
+wmclass=kitty
+wmclassmatch=1
+decocolor=TerminalTest
+decocolorrule=2
 CONFIG
 cat > "$work/window.py" <<'PY'
 import sys
@@ -142,6 +160,12 @@ for name in ("after", "square", "restored", "unloaded"):
 
     assert contrast(before) > 120 and contrast(image) < 4, (name, contrast(before), contrast(image))
     assert 30 < image.getpixel((x + 100, y + 100))[0] < 65, f"{name}: expected transparency"
+    if scale == 1 and name in ("after", "restored"):
+        row = (y + b) // 2
+        red, green, blue = image.getpixel((x, row))
+        assert red > max(green, blue) + 15, (name, "expected app highlight", red, green, blue)
+        inside = image.getpixel((x + 1, row))
+        assert max(abs(a - b) for a, b in zip(inside, image.getpixel((x + 8, row)))) < 5, "outline wider than 1 px"
     for left, dx in ((x, 1), (r - 1, -1)):
         for top, dy in ((y, 1), (b - 1, -1)):
             for i in range(round(3 * scale)):

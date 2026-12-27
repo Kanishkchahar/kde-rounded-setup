@@ -283,8 +283,9 @@ END""")
                "--key", "kwin4_effect_shapecornersEnabled") == "true"
     defaults = json.loads(run(sys.executable, "scripts/effect-controls.py", "read"))
     assert defaults["markTranslucent"] is True
-    light = json.loads((ROOT / "assets/profiles/lightweight-effect.json").read_text())
-    assert all(defaults[key] == value for key, value in light.items())
+    assert defaults["outline"] == defaults["inactiveOutline"] == 1
+    assert defaults["activePrimaryRole"] == 12 and defaults["inactivePrimaryRole"] == 0
+    assert defaults["activePrimaryAlpha"] > defaults["inactivePrimaryAlpha"]
     assert defaults == json.loads((ROOT / "assets/profiles/default.json").read_text())["advanced"]
     assert run("kreadconfig6", *blur_key) == "false"
     assert run("kreadconfig6", "--file", home / "CONFIG/kdeglobals", "--group", "KDE",

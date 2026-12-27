@@ -13,9 +13,9 @@ def look(size, accent, strength, duration):
     radius = RADII[size]
     advanced = dict(activeRadius=radius, inactiveRadius=radius, duration=duration,
                     squircle=True, squircleness=strength, outline=1, inactiveOutline=1)
-    for side, alpha in (("active", 44), ("inactive", 25)):
+    for side, alpha, role in (("active", 102, 12), ("inactive", 32, 0)):
         advanced.update({side+"PrimaryAlpha": alpha, side+"PrimaryPalette": True,
-                         side+"PrimaryRole": 0, side+"PrimaryCustom": False,
+                         side+"PrimaryRole": role, side+"PrimaryCustom": False,
                          side+"PrimaryGradient": False, side+"SecondWidth": 0,
                          side+"OuterWidth": 0})
     return dict(radius=size, accent=accent, glass=False, transparency=16, advanced=advanced)

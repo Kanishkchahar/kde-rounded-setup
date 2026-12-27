@@ -73,6 +73,7 @@ namespace ShapeCorners
          */
         WindowConfig currentConfig;
         AppRule rule;
+        [[nodiscard]] QPalette outlinePalette() const;
         float radius() const;
         [[nodiscard]] bool isEligible() const;
         [[nodiscard]] float thumbnailRadius() const;
