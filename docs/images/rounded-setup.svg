@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1600" height="390" viewBox="0 0 1600 390" role="img" aria-labelledby="title description">
+  <title id="title">Rounded Setup</title>
+  <desc id="description">A rounded window beside the title and a peach moon reflecting in a violet alpine lake. KDE Plasma 6 on Wayland.</desc>
+  <defs>
+    <clipPath id="frame"><rect width="1600" height="390" rx="36"/></clipPath>
+    <linearGradient id="sky" x2="1" y2=".18">
+      <stop stop-color="#14131f"/><stop offset=".46" stop-color="#211c37"/><stop offset="1" stop-color="#4a355f"/>
+    </linearGradient>
+    <radialGradient id="dusk">
+      <stop stop-color="#ffa578" stop-opacity=".82"/><stop offset=".56" stop-color="#e583a3" stop-opacity=".25"/>
+      <stop offset="1" stop-color="#c179a3" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="moon" x2="0" y2="1">
+      <stop stop-color="#fff0c5"/><stop offset=".6" stop-color="#ffc5af"/><stop offset="1" stop-color="#ef849d"/>
+    </linearGradient>
+    <linearGradient id="ridge">
+      <stop stop-color="#3b325e"/><stop offset=".66" stop-color="#bb829f"/><stop offset="1" stop-color="#7f5c93"/>
+    </linearGradient>
+    <linearGradient id="water" x2="0" y2="1">
+      <stop stop-color="#ae81a6"/><stop offset=".27" stop-color="#625383"/><stop offset="1" stop-color="#302a53"/>
+    </linearGradient>
+    <linearGradient id="light">
+      <stop stop-color="#efabb1" stop-opacity="0"/><stop offset=".5" stop-color="#ffdcbd"/>
+      <stop offset="1" stop-color="#efabb1" stop-opacity="0"/>
+    </linearGradient>
+    <path id="star" d="M0-10Q1-1 8 0Q1 1 0 10Q-1 1-8 0Q-1-1 0-10" fill="#ffe2bd"/>
+    <path id="fir" d="M0-98l-11 34 7-4-15 31 10-5-20 35 25-6V0h8v-13l24 6L9-42l10 5L4-68l7 4Z"/>
+    <g id="woods">
+      <use xlink:href="#fir" transform="scale(.53)"/><use xlink:href="#fir" transform="translate(16 -1) scale(.73)"/>
+      <use xlink:href="#fir" transform="translate(41 -6) scale(.91)"/><use xlink:href="#fir" transform="translate(61 -9) scale(.62)"/>
+      <use xlink:href="#fir" transform="translate(84 -12) scale(1.18)"/>
+    </g>
+  </defs>
+  <g clip-path="url(#frame)">
+    <rect width="1600" height="390" fill="url(#sky)"/>
+    <ellipse cx="1300" cy="235" rx="426" ry="365" fill="url(#dusk)"/>
+    <g fill="#f3dfff" opacity=".72">
+      <circle cx="85" cy="57" r="2"/><circle cx="312" cy="83" r="1.6"/><circle cx="472" cy="36" r="1.4"/>
+      <circle cx="691" cy="72" r="2"/><circle cx="842" cy="38" r="1.6"/><circle cx="901" cy="101" r="1.8"/>
+      <circle cx="962" cy="248" r="1.6"/><circle cx="982" cy="42" r="1.8"/><circle cx="1038" cy="151" r="2"/>
+      <circle cx="1149" cy="54" r="1.6"/><circle cx="1187" cy="119" r="2"/><circle cx="1360" cy="40" r="2"/>
+      <circle cx="1433" cy="107" r="1.7"/><circle cx="1566" cy="45" r="1.6"/><circle cx="731" cy="274" r="1.6"/>
+      <circle cx="47" cy="323" r="1.5"/><circle cx="238" cy="346" r="2"/><circle cx="589" cy="320" r="2"/>
+    </g>
+    <use xlink:href="#star" x="1077" y="82"/><use xlink:href="#star" x="1154" y="166"/>
+    <use xlink:href="#star" x="1482" y="68"/><use xlink:href="#star" transform="translate(818 95) scale(.68)"/>
+    <circle cx="1298" cy="185" r="127" stroke="#ffe3c2" stroke-opacity=".32" fill="none"/>
+    <circle cx="1298" cy="185" r="111" fill="url(#moon)"/>
+    <g fill="url(#light)">
+      <path d="M957 196Q1092 182 1284 196Z"/><path d="M1244 157Q1412 142 1570 157Z"/>
+      <path d="M1300 171Q1440 165 1524 171Z"/><path d="M1103 218Q1207 207 1396 218Z"/>
+    </g>
+    <path fill="url(#ridge)" d="M806 327L987 274 1073 216 1105 231 1150 205 1246 258 1291 246 1335 265 1442 196 1488 223 1600 151V333Z"/>
+    <path fill="#644978" d="M816 323Q965 242 1061 255T1213 279L1248 289H1457L1600 197V331Z"/>
+    <path fill="#45355f" d="M1291 295Q1384 271 1431 240T1600 164V312H1291Z"/>
+    <path fill="url(#water)" d="M948 292H1600V390H948Z"/>
+    <ellipse cx="1296" cy="294" rx="214" ry="6" fill="url(#light)"/>
+    <path stroke="#fac0b2" stroke-width="3" stroke-linecap="round" opacity=".78" d="M1242 298h98m-80 7h99m-77 7h36m-74 6h53m12 0h28m-69 8h47m-17 9h26m-63 7h34m8 9h8"/>
+    <path fill="#322747" d="M475 390Q777 356 928 293T1176 290L1254 293 1086 307 1194 325 1045 390Z"/>
+    <path fill="#241e39" d="M589 390Q764 332 868 321T1073 326L1221 352 1062 390Z"/>
+    <g fill="#231e36">
+      <use xlink:href="#woods" transform="translate(1404 309) scale(.51)"/>
+      <use xlink:href="#woods" transform="translate(1455 305) scale(.94)"/>
+      <path d="M1342 312Q1440 294 1495 260L1600 226V331Z"/>
+    </g>
+    <g fill="#151322">
+      <use xlink:href="#woods" transform="translate(1473 348) scale(1.35)"/>
+      <use xlink:href="#fir" transform="translate(1592 293) scale(1.92)"/>
+      <use xlink:href="#woods" transform="translate(1398 356) scale(.72)"/>
+      <use xlink:href="#woods" transform="translate(1028 376) scale(.54)"/>
+      <path d="M832 390Q982 329 1127 368L1265 390Z"/>
+      <path d="M1124 390Q1362 362 1436 338T1600 249V390Z"/>
+    </g>
+    <g fill="none" stroke="#ebbcba" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="92" y="129" width="108" height="94" rx="26" stroke-width="10"/>
+      <path stroke-width="7" d="M94 159H198"/>
+      <path stroke-width="6" d="M111 145h1m11 0h1"/>
+    </g>
+    <text x="232" y="216" font-family="Inter, DejaVu Sans, sans-serif" font-size="106" letter-spacing="-5" font-weight="800" fill="#fff7f4">Rounded<tspan dx="24" font-size="101" letter-spacing="-4" font-weight="400" fill="#d5bee9">Setup</tspan></text>
+    <text x="94" y="287" font-family="DejaVu Sans Mono, monospace" font-size="26" letter-spacing="4" fill="#e9c6c8">KDE PLASMA 6  /  WAYLAND</text>
+  </g>
+</svg>

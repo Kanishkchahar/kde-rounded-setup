@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="184" viewBox="0 0 1600 184" role="img" aria-labelledby="title desc">
+  <title id="title">Window corner styles</title>
+  <desc id="desc">Square at zero pixels, small curve at twelve pixels, soft square and circular at twenty-four pixels.</desc>
+  <clipPath id="frame"><rect width="1600" height="184" rx="26"/></clipPath>
+  <g clip-path="url(#frame)">
+    <path fill="#ebbcba" d="M0 0h400v184H0z"/>
+    <path fill="#c4a7e7" d="M400 0h400v184H400z"/>
+    <path fill="#9ccfd8" d="M800 0h400v184H800z"/>
+    <path fill="#f6caa2" d="M1200 0h400v184H1200z"/>
+    <g fill="none" stroke="#231e34" stroke-width="6">
+      <rect x="46" y="50" width="100" height="84"/>
+      <rect x="446" y="50" width="100" height="84" rx="14"/>
+      <path d="M946 92C946 54 942 50 896 50S846 54 846 92 850 134 896 134 946 130 946 92Z"/>
+      <rect x="1246" y="50" width="100" height="84" rx="33"/>
+    </g>
+    <g fill="#231e34" font-family="Inter, DejaVu Sans, sans-serif" font-size="30" font-weight="700" letter-spacing="-1">
+      <text x="179" y="84">Square</text><text x="579" y="84">Small curve</text>
+      <text x="979" y="84">Soft square</text><text x="1379" y="84">Circular</text>
+    </g>
+    <g fill="#3a3048" font-family="DejaVu Sans Mono, monospace" font-size="26">
+      <text x="179" y="125">0 px</text><text x="579" y="125">12 px</text>
+      <text x="979" y="125">24 px</text><text x="1379" y="125">24 px</text>
+    </g>
+  </g>
+</svg>
