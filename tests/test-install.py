@@ -284,8 +284,8 @@ END""")
     defaults = json.loads(run(sys.executable, "scripts/effect-controls.py", "read"))
     assert defaults["markTranslucent"] is True
     assert defaults["outline"] == defaults["inactiveOutline"] == 2
-    assert defaults["activePrimaryRole"] == 12 and defaults["inactivePrimaryRole"] == 0
-    assert defaults["activePrimaryAlpha"] == 204 and defaults["inactivePrimaryAlpha"] == 51
+    assert defaults["activePrimaryRole"] == defaults["inactivePrimaryRole"] == 12
+    assert defaults["activePrimaryAlpha"] == 255 and defaults["inactivePrimaryAlpha"] == 204
     assert not defaults["skipTileOutline"] and defaults["skipFullOutline"] and defaults["skipMaxOutline"]
     assert defaults == json.loads((ROOT / "assets/profiles/default.json").read_text())["advanced"]
     assert run("kreadconfig6", *blur_key) == "false"

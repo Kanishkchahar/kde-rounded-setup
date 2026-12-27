@@ -164,9 +164,9 @@ fi
     const auto config = read(home.path()+u"/kwinrc"_s);
     for (const auto *entry : {"Size=24", "InactiveCornerRadius=24", "UseSquircleShape=false",
                               "OutlineThickness=2", "InactiveOutlineThickness=2",
-                              "ActiveOutlineAlpha=204", "InactiveOutlineAlpha=51",
+                              "ActiveOutlineAlpha=255", "InactiveOutlineAlpha=204",
                               "DisableOutlineTile=false",
-                              "ActiveOutlinePalette=12", "InactiveOutlinePalette=0",
+                              "ActiveOutlinePalette=12", "InactiveOutlinePalette=12",
                               "MarkWindowsTranslucent=true"})
         if (!config.contains(entry)) return 24;
     if (read(theme+u"dialogs/background.svgz"_s)!=popup ||
