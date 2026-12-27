@@ -28,7 +28,7 @@ Usage: bash install.sh [options]
   --glass                               Translucent popups (default, 16%)
   --blur                                Enable background blur (default: off)
   --no-blur                             Disable background blur
-  --keep-blur                           Leave blur unchanged
+  --keep-blur                           Preserve KWin blur and any saved rounded popup blur choice
   --keep-motion                         Leave global animation speed unchanged
   --solid                               Opaque popup backgrounds
   --theme-only                          Skip effect installation and window settings
@@ -181,17 +181,13 @@ if (( CHECK )); then
   fi
   exit "$missing"
 fi
-for cmd in plasmashell plasma-apply-desktoptheme python3 kreadconfig6; do
+for cmd in plasmashell plasma-apply-desktoptheme python3 kreadconfig6 kwriteconfig6; do
   command -v "$cmd" >/dev/null || { echo "Missing dependency: $cmd" >&2; exit 1; }
 done
 VERSION="$(plasmashell --version)"
 if [[ ! "$VERSION" =~ ([0-9]+)\.([0-9]+) ]] || (( BASH_REMATCH[1] < 6 )); then
   echo "This theme requires Plasma 6 or newer. Detected: $VERSION" >&2
   exit 1
-fi
-if (( EFFECT || MOTION )) || [[ "$BLUR" != keep ]]; then
-  command -v kwriteconfig6 >/dev/null || { echo "Missing kwriteconfig6" >&2; exit 1; }
-  command -v kreadconfig6 >/dev/null
 fi
 if (( SYNC_COLORS )); then
   command -v systemctl >/dev/null || { echo "Missing systemctl" >&2; exit 1; }
@@ -326,6 +322,18 @@ if [[ -f "$CONFIG/kwinrc" ]]; then
   prune_backups "$BACKUPS/kwinrc."
 fi
 python3 "$ROOT/scripts/stage-theme.py" "$STAGING/theme"
+# The KWin blur effect can be enabled again by a Global Theme. Plasma's
+# own blur request must also be off to prevent color outside the SVG arc.
+popup_blur() {
+  kreadconfig6 --file "$1/plasmarc" --group BlurBehindEffect --key enabled --default "$2"
+}
+PREVIOUS_POPUP_BLUR="$(popup_blur "$DEST" true)"
+case "$BLUR" in
+  1) POPUP_BLUR=true ;;
+  0) POPUP_BLUR=false ;;
+  keep) POPUP_BLUR="$(popup_blur "$DEST" false)" ;;
+esac
+kwriteconfig6 --file "$STAGING/theme/plasmarc" --group BlurBehindEffect --key enabled "$POPUP_BLUR"
 python3 "$ROOT/scripts/adapt-colors.py" "$STAGING/theme" "$RADIUS" "$ACCENT" "$FINISH" "$TRANSPARENCY" "$TOOLTIP"
 python3 "$ROOT/scripts/surface-style.py" install-overlay "$STAGING/theme"
 python3 "$ROOT/scripts/check-theme.py" --theme "$STAGING/theme" --assets-only --dialogs-only
@@ -340,6 +348,10 @@ fi
 THEME_COPY_STARTED=1
 cp -a "$STAGING/theme" "$DEST"
 ACTIVATION_ATTEMPTED=1
+# Reapplying the current name leaves Plasma's cached blur request alive.
+if [[ "$PREVIOUS_STYLE" == Default-Rounded-Popups && "$PREVIOUS_POPUP_BLUR" != "$POPUP_BLUR" ]]; then
+  plasma-apply-desktoptheme default
+fi
 plasma-apply-desktoptheme Default-Rounded-Popups
 python3 "$ROOT/scripts/sync.py" record "$RADIUS" "$ACCENT" "$FINISH" "$TRANSPARENCY" "$TOOLTIP"
 if [[ "$BLUR" == 1 ]]; then

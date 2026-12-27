@@ -83,6 +83,7 @@ with tempfile.TemporaryDirectory(prefix="rounded test ") as tmp:
             current=$(cat "$HOME/active-style" 2>/dev/null || echo default)
             echo " * $current (current theme for this Plasma session)"
         else
+            echo "$1" >> "$HOME/style-calls"
             [ "$1" != "$FAIL" ] && printf '%s' "$1" > "$HOME/active-style"
         fi""")
     # Use real KDE config tools when available, a file-backed stand-in in CI.
@@ -93,6 +94,20 @@ import json,sys
 from pathlib import Path
 tool, *args = sys.argv[1:]
 file = Path(args[1])
+if file.name == "plasmarc" and args[3] == "BlurBehindEffect":
+    import configparser
+    data = configparser.ConfigParser(interpolation=None)
+    data.optionxform = str
+    data.read(file)
+    if tool.endswith("kreadconfig6"):
+        print(data.get(args[3], args[5], fallback=args[-1]))
+    else:
+        if not data.has_section(args[3]):
+            data.add_section(args[3])
+        data.set(args[3], args[5], args[-1])
+        with file.open("w") as stream:
+            data.write(stream)
+    sys.exit(0)
 values = json.loads(file.read_text()) if file.exists() else {}
 key = args[3] + "/" + args[5]
 if tool.endswith("kreadconfig6"):
@@ -164,6 +179,9 @@ END""")
     cache.write_text(f"CMAKE_HOME_DIRECTORY:INTERNAL={old_source}\n")
     run("./install.sh", "--setup", "--solid", fail=True)
     run("./install.sh", "--setup")
+    theme_blur = ["--file", dest / "plasmarc", "--group", "BlurBehindEffect", "--key", "enabled"]
+    assert run("kreadconfig6", *theme_blur) == "false"
+    assert "defaultWallpaperTheme" in (dest / "plasmarc").read_text()
     report = json.loads(run("./install.sh", "--diagnose"))
     assert report["paused"] is False and report["roundedTheme"] is True
     for flag in ("DisableRoundTile", "DisableRoundMaximize"):
@@ -224,6 +242,19 @@ END""")
     assert "org.kde.kwin.Effects.loadEffect blur" not in calls.read_text()
     cmake_files.mkdir()
     cache.write_text(f"CMAKE_HOME_DIRECTORY:INTERNAL={ROOT / 'vendor/KDE-Rounded-Corners'}\n")
+    style_calls = home / "style-calls"
+    style_calls.write_text("")
+    run("./install.sh", "--blur")
+    assert run("kreadconfig6", *theme_blur) == "true"
+    assert style_calls.read_text().splitlines() == ["default", dest.name]
+    style_calls.write_text("")
+    run("./install.sh", "--theme-only", "--keep-blur", "--keep-motion")
+    assert run("kreadconfig6", *theme_blur) == "true"
+    assert style_calls.read_text().splitlines() == [dest.name]
+    style_calls.write_text("")
+    run("./install.sh", "--theme-only", "--no-blur", "--keep-motion")
+    assert run("kreadconfig6", *theme_blur) == "false"
+    assert style_calls.read_text().splitlines() == ["default", dest.name]
     run("./install.sh", "--blur")
     assert cache.is_file() and cmake_files.is_dir()
     assert json.loads((state / "preset.json").read_text())["finish"] == "glass"

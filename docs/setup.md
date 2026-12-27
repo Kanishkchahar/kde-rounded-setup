@@ -21,6 +21,8 @@ bash install.sh --theme-only --check
 bash install.sh --theme-only --keep-blur --keep-motion
 ```
 
+The rounded style disables its own blur request by default. This keeps the translucent launcher and clipboard clean at the corners even if KDE enables global blur later. Use `--keep-blur` to keep KWin blur for other apps. It also preserves an explicit blur choice already saved in the rounded style. If you opt into `--blur`, Plasma can blur outside the curved frame. When the popup blur setting changes, the installer briefly switches to Breeze and back so Plasma reloads it.
+
 ## Independent notification styles
 
 The optional applet lets notifications use different backgrounds and corners from desktop popups. It also clips image previews and adjusts the timeout line. The patches were tested on Plasma 6.8.4 and can depend on the exact Plasma version.

@@ -284,7 +284,7 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
     connect(glass, &QCheckBox::toggled, transparency, &QSlider::setEnabled);
     blur = new QCheckBox(i18n("Blur behind popups"), this);
     blur->setObjectName(u"popupBlur"_s);
-    blur->setToolTip(i18n("Uses KDE's global blur effect. Leave off for lower rendering cost."));
+    blur->setToolTip(i18n("Turning this on also enables KDE’s blur effect. Leave it off if you see color outside popup corners."));
     fields->addRow(blur);
     auto *behaviorGroup = new QGroupBox(i18n("Motion and performance"), this);
     auto *behavior = new QVBoxLayout(behaviorGroup);
@@ -619,7 +619,11 @@ void SetupPage::reload()
                           u"/systemd/user/default.target.wants/kde-rounded-colors.path"_s);
     const auto kwin = KSharedConfig::openConfig(u"kwinrc"_s);
     kwin->reparseConfiguration();
-    baseline[u"blur"_s] = kwin->group(u"Plugins"_s).readEntry("blurEnabled", false);
+    const auto themePath = qEnvironmentVariable("XDG_DATA_HOME", QDir::homePath() + u"/.local/share"_s)
+                           + u"/plasma/desktoptheme/Default-Rounded-Popups/plasmarc"_s;
+    const KConfig theme(themePath, KConfig::SimpleConfig);
+    baseline[u"blur"_s] = kwin->group(u"Plugins"_s).readEntry("blurEnabled", false)
+                          && theme.group(u"BlurBehindEffect"_s).readEntry("enabled", true);
     baselineWindows = windowValues();
     setPopup(baseline);
     auto initial = popupValues();
@@ -652,7 +656,10 @@ bool SetupPage::apply()
     if (current != baseline) {
         QStringList args{u"--keep-motion"_s, u"--theme-only"_s, u"--solid"_s, u"--radius"_s, sizes.value(radius->currentIndex()), u"--accent"_s, accent->currentData().toString()};
         args << u"--tooltip-radius"_s << tooltipRadius->currentData().toString();
-        args << (blur->isChecked() ? u"--blur"_s : u"--no-blur"_s);
+        if (blur->isChecked() == baseline.value(u"blur"_s).toBool())
+            args << u"--keep-blur"_s;
+        else
+            args << (blur->isChecked() ? u"--blur"_s : u"--no-blur"_s);
         if (glass->isChecked())
             args << u"--transparency"_s << QString::number(transparency->value());
         if (motion->isChecked() != baseline.value(u"motion"_s).toBool())
