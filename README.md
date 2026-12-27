@@ -6,7 +6,7 @@
 
 ![A file manager with a thin rose outline, a translucent download notification and a volume popup against a violet mountain landscape](docs/images/desktop.png)
 
-Rounded Setup lives in **System Settings → Window Management → Desktop Effects**. The KWin effect shapes windows and Overview thumbnails. The Plasma style handles menus, tooltips and popups.
+Rounded Setup lives in **System Settings → Window Management → Desktop Effects**. The KWin effect shapes windows and thumbnails in Overview and Present Windows. The Plasma style handles menus, tooltips and popups.
 
 ## Install
 
@@ -37,7 +37,7 @@ The installer builds the effect against your local KWin version. The full setup 
 | Feature | What you need |
 | --- | --- |
 | Windows and settings panel | Plasma 6 on Wayland and [matching development packages](docs/setup.md#requirements) |
-| Overview thumbnails | KWin 6.8 or newer and Qt Quick Effects |
+| Overview and Present Windows | KWin 6.8 or newer and Qt Quick Effects |
 | Separate notification and popup styles | [Optional notification applet](docs/setup.md#independent-notification-styles) built from matching Plasma Workspace sources |
 | Scheduled looks and color sync | A systemd user session |
 
@@ -85,7 +85,7 @@ The desktop illustration combines the panel’s Files, notification and volume p
 
 **Give one app its own radius.** Open **App rules**, select a running app or enter its app ID, set the radius and primary border width, then click **Set rule → Apply**. Built-in styles preserve your app rules.
 
-**Match windows and Overview.** Press **Meta+W** with KDE’s default shortcuts. The main thumbnails use a circular mask with the window’s radius and respect square exceptions. If a window stays square, check the [maximized and tiled settings](docs/setup.md#windows-and-overview).
+**Check the window previews.** Try **Meta+W** for Overview, **Meta+F9** for windows on this desktop or **Meta+F10** for all desktops. These are KDE’s default shortcuts. A fullscreen video fills the screen during playback and gets rounded corners in the picker. App exclusions and square app rules still apply.
 
 **Schedule day and night looks.** Save two looks under **Saved looks**, open **Day and night** and choose local start times. The timer uses copies of the saved looks. Save the schedule again after editing them. You can also [import or export a look](docs/setup.md#profiles-and-automation) as JSON.
 

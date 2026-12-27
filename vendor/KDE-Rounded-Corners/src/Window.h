@@ -72,6 +72,8 @@ namespace ShapeCorners
         WindowConfig currentConfig;
         AppRule rule;
         float radius() const;
+        [[nodiscard]] bool isEligible() const;
+        [[nodiscard]] float thumbnailRadius() const;
 
         /**
          * @brief Constructs a Window object for the given EffectWindow.

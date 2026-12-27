@@ -33,7 +33,7 @@ bash tests/test-overview.sh
 bash scripts/benchmark.sh
 ```
 
-The Overview test uses the build from `scripts/build-effect.sh` or accepts a build directory as its first argument. It needs KWin 6.8, the Qt Quick Effects module, D-Bus, qdbus6, Spectacle, PySide6, Pillow and OpenGL. The test starts a virtual Wayland compositor with its own home and session bus. It opens two sample windows and checks all four corners and thumbnail content across two Overview activations. Captures are local to the temporary session.
+The Overview test uses the build from `scripts/build-effect.sh` or accepts a build directory as its first argument. It needs KWin 6.8, the Qt Quick Effects module, D-Bus, qdbus6, Spectacle, PySide6, Pillow and OpenGL. The test starts a virtual Wayland compositor with its own home and session bus. It checks fullscreen video edges before and after switching views, measures one-pixel stripe contrast near native size, and tests rounded and square previews in Overview and both desktop scopes of Present Windows. Captures are local to the temporary session.
 
 The benchmark requires a C++20 compiler, pkg-config, EGL and GLESv2 development libraries. It compares baseline and rounded draws offscreen, reporting median and 95th percentile times. GPU busy counters include the entire system during the synthetic load. They do not measure normal desktop utilization or Overview performance.
 

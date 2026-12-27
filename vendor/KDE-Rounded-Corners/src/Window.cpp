@@ -13,7 +13,7 @@ ShapeCorners::Window::Window(KWin::EffectWindow *kwindow) :
 
 bool ShapeCorners::Window::isActive() const { return KWin::effects->activeWindow() == w; }
 
-bool ShapeCorners::Window::hasEffect(const bool isPainting) const
+bool ShapeCorners::Window::isEligible() const
 {
     if (!w->expandedGeometry().isValid()) {
         return false;
@@ -24,10 +24,12 @@ bool ShapeCorners::Window::hasEffect(const bool isPainting) const
         !isIncluded) {
         return false;
     }
-    if (isExcluded) {
-        return false;
-    }
-    if (!hasRoundCorners() && !hasOutline()) {
+    return !isExcluded;
+}
+
+bool ShapeCorners::Window::hasEffect(const bool isPainting) const
+{
+    if (!isEligible() || (!hasRoundCorners() && !hasOutline())) {
         return false;
     }
     // Paint passes keep windows KWin still draws while they animate out, such as a window being minimized.
@@ -41,13 +43,21 @@ bool ShapeCorners::Window::hasEffect(const bool isPainting) const
     return true;
 }
 
+// A thumbnail is a floating card even when its window fills the screen.
+// Keep per-app exceptions, independent of the real window's edge policy.
+float ShapeCorners::Window::thumbnailRadius() const
+{
+    return rule.radius >= 0 ? rule.radius : currentConfig.cornerRadius;
+}
+
 float ShapeCorners::Window::radius() const
 {
+    if (rule.radius == 0) return 0;
     if (!w->isFullScreen()) {
         if (isMaximized && Config::maximizedRadius() >= 0) return Config::maximizedRadius();
         if (!isMaximized && isTiled && Config::tiledRadius() >= 0) return Config::tiledRadius();
     }
-    return rule.radius >= 0 ? rule.radius : currentConfig.cornerRadius;
+    return thumbnailRadius();
 }
 
 bool ShapeCorners::Window::hasRoundCorners() const

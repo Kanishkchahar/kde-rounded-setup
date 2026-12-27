@@ -2,6 +2,7 @@
 #include "WindowManager.h"
 #include "Window.h"
 #include <effect/effecthandler.h>
+#include <effect/effectwindow.h>
 #include <effect/quickeffect.h>
 #include <QQmlComponent>
 #include <QQmlEngine>
@@ -38,7 +39,8 @@ private:
     {
         clear();
         auto *active = KWin::effects->activeFullScreenEffect();
-        if (active && active == KWin::effects->findEffect(QStringLiteral("overview"))) {
+        if (active && (active == KWin::effects->findEffect(QStringLiteral("overview")) ||
+                       active == KWin::effects->findEffect(QStringLiteral("windowview")))) {
             // The scene can still be under construction during the signal.
             m_timer.start(0);
         }
@@ -51,7 +53,7 @@ private:
             clear();
             return;
         }
-        // Only while Overview is active. Delegates can be added after entry,
+        // Only while a window picker is active. Delegates can be added after entry,
         // including when moving windows between virtual desktops.
         if (!m_timer.interval()) m_timer.setInterval(150);
         for (auto *screen : KWin::effects->screens()) {
@@ -75,12 +77,14 @@ private:
     {
         const auto id = item->property("wId").toUuid();
         auto *window = id.isNull() ? nullptr : m_windows->findWindow(KWin::effects->findWindow(id));
-        if (!window || !window->hasEffect(true) || !window->hasRoundCorners()) {
+        if (!window || !window->isEligible() || window->thumbnailRadius() <= 0) {
             delete m_overlays.take(item);
             return;
         }
+        const QSizeF frame(window->w->width(), window->w->height());
         if (auto *overlay = m_overlays.value(item)) {
-            overlay->setProperty("corner", window->radius());
+            overlay->setProperty("frameSize", frame);
+            overlay->setProperty("corner", window->thumbnailRadius());
             return;
         }
         auto *engine = qmlEngine(item);
@@ -105,7 +109,8 @@ private:
         auto *object = m_component->createWithInitialProperties({
             {QStringLiteral("thumbnail"), QVariant::fromValue(item)},
             {QStringLiteral("highlight"), QVariant::fromValue(highlight)},
-            {QStringLiteral("corner"), window->radius()}
+            {QStringLiteral("frameSize"), frame},
+            {QStringLiteral("corner"), window->thumbnailRadius()}
         });
         auto *overlay = qobject_cast<QQuickItem *>(object);
         if (!overlay) {

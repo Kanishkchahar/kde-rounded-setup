@@ -8,6 +8,7 @@ Item {
     id: overlay
     required property Item thumbnail
     required property real corner
+    required property size frameSize
     property Item highlight
     x: thumbnail?.x ?? 0
     y: thumbnail?.y ?? 0
@@ -18,11 +19,23 @@ Item {
     scale: thumbnail?.scale ?? 1
     z: thumbnail?.z ?? 0
     readonly property real radius: Math.min(corner, width / 2, height / 2)
+    readonly property real dpr: Screen.devicePixelRatio
+    // Present Windows can shrink even a lone card by about 1.5 percent.
+    // Capture that case at native resolution. Keep reduced thumbnails small.
+    readonly property bool nearNative: Math.abs(width - frameSize.width) <= frameSize.width * 0.02
+                                      && Math.abs(height - frameSize.height) <= frameSize.height * 0.02
+    readonly property size capture: nearNative ? frameSize : Qt.size(width, height)
 
     ShaderEffectSource {
         id: pixels
         anchors.fill: parent
         sourceItem: overlay.thumbnail
+        textureSize: Qt.size(Math.round(overlay.capture.width * overlay.dpr),
+                             Math.round(overlay.capture.height * overlay.dpr))
+        // KWin already scales the window into the thumbnail. At 1:1 the
+        // mask pass must not blend adjacent texels a second time when the
+        // heap places a delegate on a fractional pixel.
+        smooth: overlay.scale !== 1
         hideSource: true
         visible: false
     }
