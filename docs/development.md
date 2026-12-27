@@ -17,11 +17,25 @@ Run from the repository root. The lifecycle test creates a temporary home and si
 ```bash
 python3 scripts/check-theme.py --assets-only
 python3 tests/test-presets.py
+python3 tests/test-profiles.py
 python3 tests/test-install.py
 QT_QPA_PLATFORM=offscreen bash scripts/build-effect.sh --test
 ```
 
 The native suite requires the full development environment. For extra SVG pixel checks, install PySide6 and run `python3 tests/test-presets.py --render`. The optional applet tests are described in [test-notifications.py](../tests/test-notifications.py). The [validation workflow](https://github.com/Kanishkchahar/kde-rounded-setup/blob/main/.github/workflows/validate.yml) also checks rendered shader output using EGL and OpenGL ES.
+
+### Desktop integration and performance
+
+The native suite exercises the settings panel at 100%, 125%, 150%, 175% and 200% scale. Run these additional tests separately on a desktop with the appropriate dependencies.
+
+```bash
+bash tests/test-overview.sh
+bash scripts/benchmark.sh
+```
+
+The Overview test uses the build from `scripts/build-effect.sh` or accepts a build directory as its first argument. It needs KWin 6.8, the Qt Quick Effects module, D-Bus, qdbus6, Spectacle, PySide6, Pillow and OpenGL. The test starts a virtual Wayland compositor with its own home and session bus. It opens two sample windows and checks all four corners and thumbnail content across two Overview activations. Captures are local to the temporary session.
+
+The benchmark requires a C++20 compiler, pkg-config, EGL and GLESv2 development libraries. It compares baseline and rounded draws offscreen, reporting median and 95th percentile times. GPU busy counters include the entire system during the synthetic load. They do not measure normal desktop utilization or Overview performance.
 
 ## Package
 

@@ -7,9 +7,10 @@ Install the development packages for your distribution and run `bash install.sh 
 | Component | Requirements |
 | --- | --- |
 | Plasma style | Bash, Python 3.9+, Plasma 6, `plasmashell`, `plasma-apply-desktoptheme`, `kreadconfig6`, `kwriteconfig6` |
-| Desktop Effects panel and KWin effect | Wayland, CMake 3.20+, C++20, gettext, Extra CMake Modules, Qt 6 including D-Bus and private headers, KF6 ConfigWidgets, I18n and KCMUtils, matching KWin and KWinDBusInterface development files, epoxy, XCB and Vulkan headers |
+| Desktop Effects panel and KWin effect | Wayland, CMake 3.20+, C++20, gettext, Extra CMake Modules, Qt 6 including D-Bus, Quick and private headers, KF6 ConfigWidgets, I18n and KCMUtils, matching KWin and KWinDBusInterface development files, epoxy, XCB and Vulkan headers |
 | Live changes and master switch | `qdbus6` in your Plasma session |
-| Optional color sync | systemd user session and `systemctl` |
+| Overview thumbnails | KWin 6.8+ on Wayland, Qt Quick Effects QML module |
+| Optional color sync and scheduled looks | systemd user session and `systemctl` |
 
 The installer uses your existing Plasma style as a base and saves the original settings before applying changes. It installs the effect and its configuration module under `~/.local/lib/qt6/plugins` and registers that directory in `~/.config/environment.d/kde-rounded-setup.conf`. A copy of the helpers and assets lives in `~/.local/share/kde-rounded-setup/runtime`. Data, configuration, cache and state locations respect XDG overrides.
 
@@ -34,6 +35,26 @@ bash install.sh --upgrade --notifications-source /path/to/plasma-workspace
 
 For a first install, omit `--upgrade`. Sign out and back in to load the applet. Rebuild it after Plasma updates. To return to your distribution’s applet alone, run `python3 scripts/user-notifications.py --remove` and start a new session.
 
+## Advanced settings
+
+Open **Desktop Effects → Rounded Setup → Advanced settings**. Search in the wide layout or use the section picker in the [compact layout](screenshots/compact.png). **Expand** opens the larger preview. Choose **Apply** to commit appearance edits.
+
+### Windows and Overview
+
+- Under **Corners**, choose circular or soft square corners, then adjust the radius. The maximized and tiled controls can inherit the normal radius or use a different one. Disable the option to keep those windows square before setting overrides.
+- Under **Borders**, choose the primary border and open **More controls** for opacity, gradients and additional layers.
+- Under **App rules**, choose an open app or enter its Wayland app ID or XWayland class, set a radius or primary border width, then click **Set rule** and **Apply**. IDs match complete class tokens, ignoring case. A zero radius means square. Inherited fields use the normal settings. A square exception takes priority, followed by a specific window-state radius and then the app radius.
+- Press **Meta+W** if you use KDE’s default Overview shortcut. The effect masks the main window thumbnails separately from the desktop. It uses a circular mask and leaves the small desktop strip and the app’s own content alone. The thumbnail integration depends on KWin’s private QML layout. If a future version changes that layout, ordinary window rounding works independently.
+- Qt, GTK and Electron apps may draw their own opaque backgrounds, shadows or title bars inside the window. Use a per-app exception for a double edge. A compositor effect cannot repaint controls inside an app.
+
+### Profiles and automation
+
+1. Adjust the window and shared popup settings, then use **Saved looks → Save this look**. To restore one, choose **Use this look** and **Apply**.
+2. **Export current** writes a JSON file. **Import** validates a file up to 64 KiB and loads it for review. Check app IDs before sharing. Independent notification applet styling stays local.
+3. To switch automatically, save two different looks. Open **Day and night**, select both looks and local start times, enable switching and save. Saving the schedule takes effect separately from Apply. The systemd user timer uses snapshots, so save the schedule again after editing a look. Disable the switch and save to stop the timer.
+
+The optional color watcher also reacts to changes in the Plasma and KWin binaries. It runs a compatibility check before refreshing popup assets. It does not rebuild a native plugin. Run `bash install.sh --check` and `bash install.sh --setup` from an updated source tree after incompatible desktop upgrades.
+
 ## Examples
 
 | Surface | Light | Dark |
@@ -46,11 +67,14 @@ For finer control, open Advanced settings and adjust the [outline layers](screen
 
 ## Troubleshooting
 
+Open **Advanced settings → Saved looks → Advanced options → Diagnostic report** or run `bash install.sh --diagnose`. This local report includes versions, effect status and enabled helpers. It omits window titles, app names and home paths. A running effect may still be the previous build until the next login.
+
 | Symptom | What to check |
 | --- | --- |
 | No Rounded Setup row | Sign out and back in. Check that `QT_PLUGIN_PATH` includes `~/.local/lib/qt6/plugins` and run `bash install.sh --check`. |
 | Only the old settings tabs appear | Close System Settings completely. Check for another copy of the same KWin effect installed by a package manager. |
 | A window stays square | Try a floating window. Check maximized and tiled options and app exclusions. Check whether KWin loaded the effect with `python3 scripts/compatibility.py`. |
+| Overview thumbnails stay square | After installing, start a fresh session. Check KWin 6.8+, Qt Quick Effects, the radius, app rules and maximized or tiled exclusions. Test a floating app first. |
 | Corners have dark wedges | Enable **Repaint behind rounded corners** in Advanced settings. |
 | The popup tabs show Preview only | Check the optional applet, the active Plasma style and `qdbus6`. You can still edit shared appearance in Advanced settings. |
 | A CMake package is missing | Install the corresponding development package for your installed KWin and Qt versions. Use `CMAKE_PREFIX_PATH` for nonstandard development locations. |

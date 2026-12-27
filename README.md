@@ -1,72 +1,77 @@
 # Rounded Setup for KDE Plasma
 
-Adjust window corners, outlines and Plasma popups in **System Settings → Window Management → Desktop Effects → Rounded Setup**. Use the checkbox to turn the effect off or the sliders button to customize it. There is no separate application launcher.
+[![Validation](https://github.com/Kanishkchahar/kde-rounded-setup/actions/workflows/validate.yml/badge.svg)](https://github.com/Kanishkchahar/kde-rounded-setup/actions/workflows/validate.yml)
+[![Release](https://img.shields.io/github/v/release/Kanishkchahar/kde-rounded-setup)](https://github.com/Kanishkchahar/kde-rounded-setup/releases/latest)
+
+Customize app windows, Overview thumbnails, menus, tooltips and notifications from **System Settings → Window Management → Desktop Effects → Rounded Setup**.
+
+[Install](#install) · [Watch the 12-second demo](docs/demo.mp4) · [Setup guide](docs/setup.md) · [Changelog](CHANGELOG.md)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/combined-settings-dark.png">
-  <img src="docs/screenshots/combined-settings.png" width="760" alt="Rounded Setup with four visual corner presets, a radius slider and a before and after preview">
+  <img src="docs/screenshots/combined-settings.png" width="760" alt="Rounded Setup with four corner styles, the radius slider and a live window preview">
 </picture>
 
 ## Install
 
-The full setup targets **KDE Plasma 6 on Wayland**. It builds the plugin against the KWin version on your computer. Tested on Plasma 6.8.4. Other versions depend on compatible KWin development files.
+Use **Plasma 6 on Wayland**. The installer builds a native effect against your local KWin version. The full setup has been tested on Plasma 6.8.4. Overview support requires KWin 6.8 or newer and Qt Quick Effects.
 
-### 1. Get the source
-
-[Download the ZIP](https://github.com/Kanishkchahar/kde-rounded-setup/archive/refs/heads/main.zip), extract it and open a terminal in the folder containing `install.sh`. If you prefer Git, run these commands instead.
+[Download the latest release](https://github.com/Kanishkchahar/kde-rounded-setup/releases/latest), extract it and open a terminal beside `install.sh`. For a Git checkout, run the following first.
 
 ```bash
 git clone https://github.com/Kanishkchahar/kde-rounded-setup.git
 cd kde-rounded-setup
 ```
 
-### 2. Check your system
-
-Run the installer as your regular desktop user, **without `sudo`**. This check leaves your appearance unchanged.
+Run as your regular desktop user **without sudo**. The check reports [missing dependencies](docs/setup.md#requirements) and leaves your settings alone.
 
 ```bash
 bash install.sh --check
+bash install.sh --setup
 ```
 
-You’ll need Python 3.9+, Plasma tools, CMake, a C++20 compiler, Extra CMake Modules, and matching Qt 6, KDE Frameworks 6 and KWin development packages. If the check fails, install the [missing dependencies](docs/setup.md#requirements) and run it again.
+On first install, the defaults are 24 px corners, 16% popup transparency, blur off and 0.75× animation duration. To keep your current blur and motion on first install, use `bash install.sh --keep-blur --keep-motion` instead of `--setup`.
 
-### 3. Install
+**Sign out and back in once.** Open Desktop Effects, search for **Rounded Setup**, enable its checkbox and click **Apply**. Use the sliders button to customize it. There is no separate launcher.
 
-The default look uses 24 px corners and 16% popup transparency. It disables blur and sets KDE’s animation duration to 0.75×.
+## Choose a style
 
-```bash
-bash install.sh
-```
+| Square | 24 px soft square |
+| --- | --- |
+| ![Square window preview](docs/screenshots/before.png) | ![Same preview with a rounded frame](docs/screenshots/after.png) |
 
-To keep your current blur and animation speed, use `bash install.sh --keep-blur --keep-motion` in place of the command above. For separate notification and popup controls, follow the [optional applet instructions](docs/setup.md#independent-notification-styles).
+- **App windows** lets you preview a radius, compare Before and After, and choose whether tiled or maximized windows stay square. Overview follows the window radius and square exceptions.
+- **Notifications** and **Menus & popups** have independent live controls with the [optional notification applet](docs/setup.md#independent-notification-styles). Without it, use Advanced settings for shared popup styling.
+- **Apply live** saves after a short pause. Turn it off to review changes before applying. Undo and Redo step through edits. **Restore original** reverses live edits on the current tab during this session.
+- **Advanced settings** includes search, presets, an expandable preview, custom outlines, per-app rules, tooltip sizes and saved looks. The panel remembers its size and section and [adapts to narrow windows](docs/screenshots/compact.png).
 
-### 4. Enable and customize
+<details>
+<summary>See Advanced settings</summary>
 
-Sign out and back in once. Open **System Settings → Window Management → Desktop Effects** and search for **Rounded Setup**. If the checkbox is clear, select it and click **Apply**. Click the sliders button to open the panel.
+![Advanced settings with presets, search, preview and popup controls](docs/screenshots/advanced.png)
 
-## Customize
-
-- **Apply live** saves edits after a short pause. Turn it off to preview changes and apply each tab manually.
-- **Before** shows the starting look in live mode or your last saved look in manual mode. **Restore original** undoes live edits on the current tab while the panel is open.
-- **Advanced settings** opens saved looks, per-app rules, outlines, and shared Plasma appearance controls.
-- **Off** temporarily restores the previous desktop appearance. Turn it back on to resume the saved look. When using the Desktop Effects checkbox, click KDE’s **Apply**.
-
-Independent live controls for **Notifications** and **Menus & popups** need the [optional notification applet](docs/setup.md#independent-notification-styles). Without it, those two tabs provide previews. Window controls work independently.
+[Per-app rules, profiles and scheduling](docs/setup.md#advanced-settings) · [Light and dark examples](docs/setup.md#examples)
+</details>
 
 ## Update or remove
 
-Run these commands from the project folder. For upgrades, download and extract the latest ZIP or run `git pull --ff-only` in your clone first. You can delete the source folder after installation.
+From a Git checkout, run `git pull --ff-only` first. With a downloaded archive, open the newly extracted folder. Use the same setup command to update a managed user installation while keeping your appearance and saved looks.
+
+```bash
+bash install.sh --setup
+```
+
+Rebuild after incompatible KWin upgrades. Sign out and back in after replacing or removing native plugins. Ordinary appearance changes take effect during the current session.
 
 | Goal | Command |
 | --- | --- |
-| Upgrade the effect and panel without changing your look | `bash install.sh --upgrade` |
+| Only upgrade an existing installation | `bash install.sh --upgrade` |
+| Check the running session and effect | `bash install.sh --diagnose` |
 | Restore your previous appearance and keep the plugins | `bash install.sh --restore` |
 | Restore and remove the user-installed plugins | `bash install.sh --uninstall` |
 | Install only the Plasma style, keeping blur and motion | `bash install.sh --theme-only --keep-blur --keep-motion` |
-| See all options | `bash install.sh --help` |
+| Show every option | `bash install.sh --help` |
 
-Rebuild after incompatible KWin updates. Sign out and back in after replacing or removing native plugins. Normal settings changes work in the current session.
-
-[Setup and troubleshooting](docs/setup.md) · [Development and packaging](docs/development.md)
+[Compatibility and troubleshooting](docs/setup.md#troubleshooting) · [Build, test and benchmark](docs/development.md)
 
 Based on KDE Breeze and [KDE Rounded Corners](https://github.com/matinlotfali/KDE-Rounded-Corners). See the bundled effect’s [license](vendor/KDE-Rounded-Corners/LICENSE) and [upstream revision](vendor/KDE-Rounded-Corners/UPSTREAM.txt).
