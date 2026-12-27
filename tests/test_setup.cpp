@@ -43,7 +43,12 @@ int main(int argc, char **argv)
     qputenv("XDG_CACHE_HOME", path);
     qputenv("XDG_DATA_HOME", path);
     qputenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent");
-    qputenv("QT_QPA_PLATFORM", "offscreen");
+    // Test realistic device pixels even at 2x, plus a manual narrow resize below.
+    QFile screen(home.filePath(u"display.json"_s));
+    if (!screen.open(QIODevice::WriteOnly)) return 82;
+    screen.write(R"({"screens":[{"name":"Desktop","width":1920,"height":1080,"logicalDpi":96,"logicalBaseDpi":96,"dpr":1}]})");
+    screen.close();
+    qputenv("QT_QPA_PLATFORM", QByteArray("offscreen:configfile=").append(screen.fileName().toUtf8()));
     qputenv("PYTHONDONTWRITEBYTECODE", "1");
     QFile theme(home.filePath(u"plasma-apply-desktoptheme"_s));
     if (!theme.open(QIODevice::WriteOnly))
@@ -56,7 +61,9 @@ int main(int argc, char **argv)
         return 99;
     QApplication app(argc, argv);
     if (qEnvironmentVariableIsSet("ROUNDED_TEST_DARK")) {
+        QIcon::setThemeName(u"breeze-dark"_s);
         QPalette dark;
+        dark.setColor(QPalette::PlaceholderText, QColor("#acabb5"));
         dark.setColor(QPalette::Window, QColor("#202126"));
         dark.setColor(QPalette::WindowText, QColor("#eeeeef"));
         dark.setColor(QPalette::Base, QColor("#18191e"));

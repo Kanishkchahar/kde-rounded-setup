@@ -3,6 +3,9 @@
 #include <EGL/eglext.h>
 #include <GLES2/gl2.h>
 #include <cmath>
+#include <chrono>
+#include <algorithm>
+#include <vector>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -45,7 +48,8 @@ GLuint compile(GLenum type, const std::string &text)
 
 int main(int argc, char **argv) try
 {
-    require(argc == 2, "Pass the production shader directory");
+    const bool benchmark = argc == 3 && std::string(argv[2]) == "--benchmark";
+    require(argc == 2 || benchmark, "Pass the production shader directory [--benchmark]");
     auto getDisplay = reinterpret_cast<PFNEGLGETPLATFORMDISPLAYEXTPROC>(eglGetProcAddress("eglGetPlatformDisplayEXT"));
     require(getDisplay, "Surfaceless EGL unavailable");
     EGLDisplay display = getDisplay(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, nullptr);
@@ -55,7 +59,7 @@ int main(int argc, char **argv) try
     EGLConfig config;
     EGLint count;
     require(eglChooseConfig(display, attributes, &config, 1, &count) && count, "No RGBA EGL config");
-    const EGLint surfaceAttributes[] = {EGL_WIDTH, 1, EGL_HEIGHT, 1, EGL_NONE};
+    const EGLint surfaceAttributes[] = {EGL_WIDTH, benchmark ? 1280 : 1, EGL_HEIGHT, benchmark ? 720 : 1, EGL_NONE};
     EGLSurface surface = eglCreatePbufferSurface(display, config, surfaceAttributes);
     const EGLint contextAttributes[] = {EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE};
     eglBindAPI(EGL_OPENGL_ES_API);
@@ -67,8 +71,10 @@ int main(int argc, char **argv) try
     glAttachShader(program, compile(GL_FRAGMENT_SHADER,
         "precision highp float;\n" + source(std::filesystem::path(argv[1]) / "shapecorners.glsl") +
         "\nuniform vec4 testTex; uniform vec4 testShadow; uniform vec2 testPoint;\n"
-        "uniform bool computeShadow;\n"
+        "uniform bool computeShadow; uniform int bench;\n"
         "void main(){\n"
+        "    if(bench>0){ vec2 uv=gl_FragCoord.xy/windowSize; vec4 base=texture2D(sampler,uv);\n"
+        "        gl_FragColor=bench==1 ? base : run(uv,base); return; }\n"
         "    vec4 shadow = computeShadow ? getNativeShadow(testPoint, radius, testTex) : testShadow;\n"
         "    gl_FragColor = shapeCorner(testPoint,testTex,vec2(0.0),0.0,shadow);\n"
         "}"));
@@ -138,6 +144,43 @@ int main(int argc, char **argv) try
     glUniform2f(uniform("windowTopLeft"), 10, 10);
     glUniform2f(uniform("windowExpandedSize"), 120, 120);
     checkPixel(13 / 255.F, 10 / 255.F, 7 / 255.F, .2F);
+    glUniform2f(uniform("windowExpandedSize"), 111, 120);
+    glUniform2f(uniform("testPoint"), 101, 0);
+    // The test shape uses the left edge. Probe the real shadow at a clipped
+    // right margin with a point well outside that shape.
+    checkPixel(0, 0, 0, 0);
+    for (float scale : {1.F, 1.25F, 1.5F, 1.75F, 2.F}) {
+        glUniform2f(uniform("windowExpandedSize"), 100*scale, 100*scale);
+        glUniform2f(uniform("windowSize"), 100*scale, 100*scale);
+        glUniform2f(uniform("windowTopLeft"), 0, 0);
+        glUniform1f(uniform("radius"), 24*scale);
+        glUniform2f(uniform("testPoint"), -.25F, 0);
+        checkPixel(.1F, .05F, .025F, .25F);
+    }
+    if (benchmark) {
+        std::cout << "Renderer: " << glGetString(GL_RENDERER) << " (1280x720, synchronized draws)\n";
+        glUniform2f(uniform("windowExpandedSize"), 1280, 720);
+        glUniform2f(uniform("windowSize"), 1280, 720);
+        glUniform1f(uniform("radius"), 24);
+        glUniform1f(uniform("outlineThickness"), 1);
+        glViewport(0,0,1280,720);
+        for (int mode : {1,2}) {
+            glUniform1i(uniform("bench"), mode);
+            std::vector<double> times;
+            const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+            for (int i = -15; i < 120 || std::chrono::steady_clock::now() < until; ++i) {
+                const auto start = std::chrono::steady_clock::now();
+                glDrawArrays(GL_TRIANGLES, 0, 3);
+                glFinish();
+                const auto elapsed = std::chrono::steady_clock::now() - start;
+                if (i >= 0) times.push_back(std::chrono::duration<double,std::milli>(elapsed).count());
+            }
+            require(glGetError() == GL_NO_ERROR, "Benchmark rendering failed");
+            std::sort(times.begin(), times.end());
+            std::cout << (mode == 1 ? "Baseline" : "Rounded") << " median " << times[times.size()/2]
+                      << " ms, p95 " << times[times.size()*95/100] << " ms (" << times.size() << " frames)\n";
+        }
+    }
     glDeleteTextures(1, &decorationTexture);
     eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
     eglDestroyContext(display, context);

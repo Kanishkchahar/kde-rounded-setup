@@ -141,7 +141,8 @@ void ShapeCorners::Shader::setUniforms(const Window &window, const double scale)
 
     // Set shader uniforms based on disabled states
     if (window.hasRoundCorners()) {
-        m_shader->setUniform(m_shader_radius, static_cast<float>(window.radius() * scale));
+        const auto limit = 0.5 * std::min(frameGeometry.width(), frameGeometry.height());
+        m_shader->setUniform(m_shader_radius, static_cast<float>(std::min(window.radius() * scale, limit)));
     } else {
         m_shader->setUniform(m_shader_radius, 0.F);
     }

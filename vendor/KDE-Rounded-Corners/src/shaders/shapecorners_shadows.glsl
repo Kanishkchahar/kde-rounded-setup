@@ -4,12 +4,16 @@
 // Reuse the decoration pixels supplied by KWin to fill the clipped corners.
 vec4 getNativeShadow(vec2 coord0, float r, vec4 default_tex)
 {
-    if (!hasExpandedSize()) {
-        return vec4(0.0);
-    }
-
     float margin_edge  = 2.0;
     float margin_point = margin_edge + 1.0;
+    // Client-drawn and tiled windows can have different margins on each side.
+    // Never let an out-of-bounds texture lookup repeat a bright edge pixel.
+    vec2 farMargin = windowExpandedSize - windowSize - windowTopLeft;
+    float horizontal = coord0.x < windowSize.x * 0.5 ? windowTopLeft.x : farMargin.x;
+    float vertical = coord0.y < windowSize.y * 0.5 ? windowTopLeft.y : farMargin.y;
+    if (min(horizontal, vertical) < margin_point) {
+        return vec4(0.0);
+    }
 
     /*
         Split the window into these sections below. They will have a different center of circle for rounding.

@@ -48,7 +48,9 @@ if [[ "$TESTS" == ON ]]; then
   "$BUILD/bin/test_breeze_config"
   "$BUILD/bin/test_preview"
   "$BUILD/bin/test_surfaces"
-  QT_PLUGIN_PATH="$BUILD/bin" "$BUILD/bin/test_setup"
+  for scale in 1 1.25 1.5 1.75 2; do
+    QT_SCALE_FACTOR="$scale" QT_PLUGIN_PATH="$BUILD/bin" "$BUILD/bin/test_setup"
+  done
 fi
 if (( USER_EFFECT )); then
   python3 "$ROOT/scripts/user-effect.py" "$BUILD"
