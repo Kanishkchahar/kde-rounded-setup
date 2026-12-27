@@ -708,7 +708,8 @@ void SurfacePage::completed(bool success, const QString &message)
         switching = false;
         if (success) {
             enabled = master->isChecked();
-            windowsLive = enabled;
+            if (enabled) readSurfaceState();
+            else windowsLive = false;
             messages.fill(QString());
         } else {
             switchError = message.isEmpty() ? i18n("Could not switch Rounded Setup.") : message;
@@ -785,6 +786,17 @@ SurfacePage::~SurfacePage()
 }
 bool SurfacePage::changed() const {return draft!=saved;}
 bool SurfacePage::busy() const {return applying>=0 || switching;}
+QJsonObject SurfacePage::readSurfaceState()
+{
+    QProcess reader;
+    reader.start(u"python3"_s, {setupRoot()+u"/scripts/surface-style.py"_s, u"read"_s});
+    reader.waitForFinished(10000);
+    const auto values = QJsonDocument::fromJson(reader.readAllStandardOutput()).object();
+    themeActive = values.value(u"roundedTheme"_s).toBool();
+    available = themeActive && values.value(u"available"_s).toBool();
+    windowsLive = values.value(u"windowsLive"_s).toBool();
+    return values;
+}
 void SurfacePage::reload(const QJsonObject &windows)
 {
     if(busy()) return;
@@ -792,11 +804,9 @@ void SurfacePage::reload(const QJsonObject &windows)
     pending.fill(false);
     messages.fill(QString());
     saved[0]=windows;
-    QProcess reader;reader.start(u"python3"_s,{setupRoot()+u"/scripts/surface-style.py"_s,u"read"_s});reader.waitForFinished(10000);
-    const auto values=QJsonDocument::fromJson(reader.readAllStandardOutput()).object();
-    available=values.value(u"available"_s).toBool();
-    saved[1]=values.value(u"notifications"_s).toObject();saved[2]=values.value(u"popups"_s).toObject();
-    windowsLive = values.value(u"windowsLive"_s).toBool();
+    const auto values = readSurfaceState();
+    saved[1] = values.value(u"notifications"_s).toObject();
+    saved[2] = values.value(u"popups"_s).toObject();
     enabled = values.value(u"enabled"_s).toBool(true);
     switchError.clear();
     if (values.isEmpty())
@@ -893,6 +903,8 @@ void SurfacePage::refresh()
     const bool coupled = !backgrounds && v.value(u"includePopups"_s).toBool();
     if (message.isEmpty() && coupled)
         message = i18n("Turn off popup rounding in Advanced settings → Performance to edit windows separately.");
+    if (message.isEmpty() && backgrounds && !themeActive)
+        message = i18n("Select Default Rounded Popups in System Settings → Plasma Style, then reopen Rounded Setup.");
     if (message.isEmpty() && backgrounds && !available)
         message = i18n("Use Advanced settings for a shared style. Separate styles need the optional notification applet.");
     if (message.isEmpty() && !backgrounds && !windowsLive)

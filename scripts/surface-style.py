@@ -8,7 +8,7 @@ import sys
 import tempfile
 
 from compatibility import window_effect_loaded
-from master import enabled, locked, PAUSED
+from master import active_theme, enabled, locked, PAUSED, THEME
 from menu_frame import MENU_FRAME, restore_menu_frame
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -116,9 +116,8 @@ def apply(category,value):
         raise ValueError('Install Rounded Setup before applying surface styles.')
     if not notification_ready():
         raise ValueError('Install the updated notification applet first, then sign out and back in.')
-    current=subprocess.check_output(['plasma-apply-desktoptheme','--list-themes'],text=True,env=dict(os.environ,LC_ALL='C'))
-    if not any('Default-Rounded-Popups' in line and 'current theme' in line for line in current.splitlines()):
-        raise ValueError('Rounded Setup must be the active Plasma style. Applying here will not switch your desktop theme.')
+    if active_theme() != THEME:
+        raise ValueError('Select Default Rounded Popups in System Settings → Plasma Style, then reopen Rounded Setup.')
     values=settings()
     values[category]=value
     with tempfile.TemporaryDirectory(dir=STATE) as temporary:
@@ -181,7 +180,12 @@ if __name__=='__main__':
     try:
         command=sys.argv[1]
         if command=='read':
-            print(json.dumps(dict(settings(), available=notification_ready(), windowsLive=window_effect_loaded(), enabled=enabled() and not PAUSED.exists())))
+            try:
+                active = active_theme() == THEME
+            except (OSError, ValueError, subprocess.SubprocessError):
+                active = None
+            print(json.dumps(dict(settings(), available=notification_ready(), roundedTheme=active,
+                                  windowsLive=window_effect_loaded(), enabled=enabled() and not PAUSED.exists())))
         elif command in ('overlay','install-overlay'): overlay(Path(sys.argv[2]),command=='overlay')
         elif command=='prepare': prepare()
         elif command=='apply':

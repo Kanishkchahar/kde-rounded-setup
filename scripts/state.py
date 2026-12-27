@@ -132,7 +132,7 @@ elif sys.argv[1] == "restore":
         for row in reversed(rollback[:attempted]):
             write_value(*row)
         sys.exit(f"Restore failed. The saved settings were retained for retry. {error}")
-    for name in ("preset.json", "surfaces.json", "paused.json"):
+    for name in ("preset.json", "surfaces.json", "paused.json", "rounded-style-active"):
         (state / name).unlink(missing_ok=True)
     reload_kwin()
     record.rename(state / ("restored-" + stamp + ".json"))

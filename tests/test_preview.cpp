@@ -58,7 +58,12 @@ int main(int argc, char **argv)
     if (base==image(changed,popup,true)) return 9;
     for (int state=1;state<=3;++state) {
         image(windows,popup,false,state);
-        if (scene.property("effectiveRadius").toDouble()!=0) return 10;
+        const bool fullscreen = state == 3;
+        if (scene.property("effectiveRadius").toDouble() != (fullscreen ? 0 : 24)) return 21;
+        changed=windows;
+        changed[QStringList{u""_s,u"skipTiled"_s,u"skipMaximized"_s,u"skipFullscreen"_s}[state]] = !fullscreen;
+        image(changed,popup,false,state);
+        if (scene.property("effectiveRadius").toDouble() != (fullscreen ? 24 : 0)) return 10;
     }
     changed=windows; changed[u"exclusions"_s]=u"DOLPHIN"_s;
     image(changed,popup);

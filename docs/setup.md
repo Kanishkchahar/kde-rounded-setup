@@ -53,6 +53,8 @@ Open **Desktop Effects → Rounded Setup → Advanced settings**. Search in the 
 2. **Export current** writes a JSON file. **Import** validates a file up to 64 KiB and loads it for review. Check app IDs before sharing. Independent notification applet styling stays local.
 3. To switch automatically, save two different looks. Open **Day and night**, select both looks and local start times, enable switching and save. Saving the schedule takes effect separately from Apply. The systemd user timer uses snapshots, so save the schedule again after editing a look. Disable the switch and save to stop the timer.
 
+With **Sync KDE colors** enabled, the watcher remembers when **Default Rounded Popups** is active. If applying a Global Theme clears that selection and restores the default Breeze style, the watcher reapplies your rounded style with the new colors. It respects manual Plasma Style choices and pauses while Rounded Setup is off.
+
 The optional color watcher also reacts to changes in the Plasma and KWin binaries. It runs a compatibility check before refreshing popup assets. It does not rebuild a native plugin. Run `bash install.sh --check` and `bash install.sh --setup` from an updated source tree after incompatible desktop upgrades.
 
 ## Examples
@@ -73,10 +75,11 @@ Open **Advanced settings → Saved looks → Advanced options → Diagnostic rep
 | --- | --- |
 | No Rounded Setup row | Sign out and back in. Check that `QT_PLUGIN_PATH` includes `~/.local/lib/qt6/plugins` and run `bash install.sh --check`. |
 | Only the old settings tabs appear | Close System Settings completely. Check for another copy of the same KWin effect installed by a package manager. |
+| Fullscreen video has rounded edges | Enable **Keep fullscreen windows square** under **Advanced settings → Corners**. This also covers browser video. Maximized windows have a separate setting. |
 | A window stays square | Try a floating window. Check maximized and tiled options and app exclusions. Check whether KWin loaded the effect with `python3 scripts/compatibility.py`. |
 | Overview thumbnails stay square | After installing, start a fresh session. Check KWin 6.8+, Qt Quick Effects, the radius, app rules and maximized or tiled exclusions. Test a floating app first. |
 | Corners have dark wedges | Enable **Repaint behind rounded corners** in Advanced settings. |
-| The popup tabs show Preview only | Check the optional applet, the active Plasma style and `qdbus6`. You can still edit shared appearance in Advanced settings. |
+| The popup tabs show Preview only | Select **Default Rounded Popups** under **Plasma Style** and reopen the panel. If the tabs still show previews, check the optional applet and `qdbus6`. You can still edit shared appearance in Advanced settings. |
 | A CMake package is missing | Install the corresponding development package for your installed KWin and Qt versions. Use `CMAKE_PREFIX_PATH` for nonstandard development locations. |
 | Upgrade refuses to overwrite a file | Back up the named file and check who owns it. The installer checks saved hashes before replacing managed files. |
 

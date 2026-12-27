@@ -21,7 +21,7 @@ bash install.sh --check
 You can also [download the latest release](https://github.com/Kanishkchahar/kde-rounded-setup/releases/latest), extract it and run the check from the folder containing `install.sh`.
 
 > [!IMPORTANT]
-> The first install saves your previous appearance and applies **24 px corners**, **16% popup transparency**, **blur off** and **0.75× animation duration**. To keep your current blur and animation speed, use `bash install.sh --keep-blur --keep-motion` in place of the command below.
+> The first install saves your previous appearance and applies **24 px corners** to normal, tiled and maximized app windows, with **16% popup transparency**, **blur off** and **0.75× animation duration**. Fullscreen windows stay square so video reaches every screen edge. To keep your current blur and animation speed, use `bash install.sh --keep-blur --keep-motion` in place of the command below.
 
 ```sh
 bash install.sh --setup
@@ -101,6 +101,8 @@ bash install.sh --setup
 With a release archive, run `bash install.sh --setup` from the newly extracted folder. Rebuild after incompatible KWin updates. Sign out and back in after replacing or removing native plugins.
 
 ## Health checks
+
+If a Global Theme resets your popups, select **Default Rounded Popups** in **System Settings → Plasma Style**. With [color sync](docs/setup.md#profiles-and-automation) enabled, Rounded Setup restores the style automatically after a reset to Breeze. You can still select another Plasma style manually.
 
 Run `bash install.sh --diagnose` to check the desktop version, loaded effect and optional helpers. You can also open **Saved looks → Advanced options → Diagnostic report** in the panel.
 

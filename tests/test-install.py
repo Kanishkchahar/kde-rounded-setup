@@ -164,7 +164,11 @@ END""")
     cache.write_text(f"CMAKE_HOME_DIRECTORY:INTERNAL={old_source}\n")
     run("./install.sh", "--setup", "--solid", fail=True)
     run("./install.sh", "--setup")
-    assert json.loads(run("./install.sh", "--diagnose"))["paused"] is False
+    report = json.loads(run("./install.sh", "--diagnose"))
+    assert report["paused"] is False and report["roundedTheme"] is True
+    for flag in ("DisableRoundTile", "DisableRoundMaximize"):
+        assert run("kreadconfig6", *size_key[:-1], flag) == "false"
+    assert run("kreadconfig6", *size_key[:-1], "DisableRoundFullScreen") == "true"
     assert not cache.exists() and not cmake_files.exists()
     assert not old_plugin.exists() and not old_desktop.exists()
     retired = list(state.glob("retired-panel-*"))
@@ -315,6 +319,42 @@ END""")
     for relative, expected in refreshed.items():
         assert gzip.decompress((dest / relative).read_bytes()) == expected, relative
     assert b"opacity:0.63" in gzip.decompress((dest / "dialogs/background.svgz").read_bytes())
+    # Breeze Global Theme drops the local override while writing its defaults.
+    # A manual style choice must win, even after another global change.
+    sync = runtime / "scripts/sync.py"
+    style = home / "active-style"
+    kde = home / "CONFIG/kdedefaults"
+    kde.mkdir(exist_ok=True)
+    package = kde / "package"
+    run("kwriteconfig6", "--file", kde / "plasmarc", "--group", "Theme", "--key", "name", "default")
+    run(sys.executable, sync, "remember")
+    style.write_text("default")
+    package.write_text("org.kde.breezedark.desktop")
+    assert not json.loads(run("./install.sh", "--diagnose"))["roundedTheme"]
+    run(sys.executable, sync, "watch")
+    assert style.read_text() == dest.name
+    style.write_text("default")
+    run(sys.executable, sync, "watch")
+    assert style.read_text() == "default"
+    package.write_text("org.kde.breeze.desktop")
+    run(sys.executable, sync, "watch")
+    assert style.read_text() == "default"
+    style.write_text(dest.name)
+    run(sys.executable, sync, "remember")
+    style.write_text("another-theme")
+    package.write_text("custom")
+    run(sys.executable, sync, "watch")
+    assert style.read_text() == "another-theme"
+    style.write_text(dest.name)
+    run(sys.executable, sync, "remember")
+    (state / "paused.json").write_text("{}")
+    style.write_text("default")
+    package.write_text("org.kde.breezedark.desktop")
+    run(sys.executable, sync, "watch")
+    assert style.read_text() == "default"
+    (state / "paused.json").unlink()
+    style.write_text(dest.name)
+    print("Global theme recovery, manual Plasma styles and pause passed")
     run(sys.executable, "scripts/effect-controls.py", "apply", invalid, fail=True)
     assert run("kreadconfig6", *size_key) == "24"
     assert len(list((state / "backups").glob("Default-Rounded-Popups.*"))) == 3
@@ -327,6 +367,10 @@ END""")
     run(sys.executable, "scripts/sync-service.py", "enable")
     previous_unit = (watcher / "kde-rounded-colors.service")
     assert str(runtime / "scripts/sync.py") in previous_unit.read_text()
+    assert " watch" in previous_unit.read_text()
+    paths = (watcher / "kde-rounded-colors.path").read_text()
+    assert str(package) in paths and str(home / "CONFIG/plasmarc") in paths
+    assert (state / "rounded-style-active").read_text() == str(package.stat().st_mtime_ns)
     previous_unit.write_text(previous_unit.read_text() + "\n# customized\n")
     unit_contents = previous_unit.read_bytes()
     (home / "watcher-failed-once").unlink()
@@ -356,7 +400,7 @@ END""")
                        "--group", group, "--key", key, "--default", "__MISSING__")
         assert restored == ("__MISSING__" if old is None else old), (key, old, restored)
     assert not dest.exists() and not (state / "settings.json").exists()
-    assert not surface_record.exists()
+    assert not surface_record.exists() and not (state / "rounded-style-active").exists()
     # Simulate surface settings left behind by an older uninstall script.
     surface_record.write_bytes(originals["surfaces.json"])
     run("./install.sh", "--theme-only", "--radius", "small")

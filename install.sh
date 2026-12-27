@@ -45,7 +45,7 @@ Usage: bash install.sh [options]
   --uninstall                            Restore and remove the user-installed plugins
   --upgrade                              Update the installed plugins and helpers without changing appearance
   --notifications-source DIR             Also build the optional applet from matching plasma-workspace sources
-  --sync-colors                          Enable the optional KDE color watcher
+  --sync-colors                          Sync colors and recover rounded popups after Breeze resets
   --check                                Report dependencies without changing settings
   --help                                 Show this help
 EOF

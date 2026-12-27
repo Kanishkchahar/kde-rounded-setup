@@ -6,7 +6,7 @@ import re
 import subprocess
 
 from compatibility import status, query
-from master import STATE, CONFIG, THEME, read, PAUSED
+from master import STATE, CONFIG, THEME, active_theme, PAUSED
 
 
 def version(command):
@@ -20,8 +20,8 @@ def version(command):
 
 def report():
     try:
-        active = read(("plasmarc", "Theme", "name")) == THEME
-    except (OSError, subprocess.SubprocessError):
+        active = active_theme() == THEME
+    except (OSError, ValueError, subprocess.SubprocessError):
         active = None
     return {"Plasma": version("plasmashell"), "KWin": version("kwin_wayland"),
             "session": os.getenv("XDG_SESSION_TYPE","unknown"), "effect": status(),

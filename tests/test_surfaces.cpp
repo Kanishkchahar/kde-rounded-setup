@@ -61,6 +61,20 @@ fi
     auto *slider = page.findChild<QSlider *>(u"surfaceSlider"_s);
     auto *amount = page.findChild<QSpinBox *>(u"surfaceAmount"_s);
     if (!live || !live->isChecked() || !slider || !amount || amount->value()!=24) return 30;
+    // A loaded applet alone cannot apply styles after a global theme reset.
+    const auto activeCommand = read(command);
+    write(command, "#!/bin/sh\necho ' * default (current theme for this Plasma session)'\n");
+    page.reload(windows);
+    for (const auto &tab : {u"surfaceTab1"_s, u"surfaceTab2"_s}) {
+        click(tab);
+        const auto *warning = page.findChild<QLabel *>(u"surfaceChanges"_s);
+        if (live->isEnabled() || !warning || !warning->isVisible() ||
+            !warning->text().contains(u"Default Rounded Popups"_s)) return 62;
+    }
+    click(u"surfaceTab0"_s);
+    if (!live->isEnabled()) return 63;
+    write(command, activeCommand);
+    page.reload(windows);
     live->click();
     if(page.changed() || button(u"surfaceApply"_s)->isEnabled())return 1;
     if (button(u"surfaceFinish0"_s)->isVisible()) return 28;

@@ -300,6 +300,7 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
     motion = new QCheckBox(i18n("Make desktop animations quicker"), this);
     motion->setObjectName(u"desktopMotion"_s);
     sync = new QCheckBox(i18n("Sync KDE colors and check compatibility after updates"), this);
+    sync->setToolTip(i18n("Restore rounded popups if a Global Theme resets the Plasma style to Breeze. Manual style choices are preserved."));
     auto *popups = new QCheckBox(i18n("Round menus, tooltips and notifications (bundled effect)"), this);
     popups->setObjectName(u"kcfg_IncludePopups"_s);
     for (auto *box : {motion, sync, popups})

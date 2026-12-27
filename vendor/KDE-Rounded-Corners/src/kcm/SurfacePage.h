@@ -64,6 +64,8 @@ private:
     QProcess *process;
     QPointer<QWidget> host;
     int selected=0,applying=-1;
+    QJsonObject readSurfaceState();
+    bool themeActive = false;
     bool available=false;
     QJsonObject submitted;
     void refresh();

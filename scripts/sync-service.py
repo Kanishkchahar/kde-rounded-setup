@@ -25,9 +25,11 @@ if sys.argv[1] == "enable":
     units.mkdir(parents=True, exist_ok=True)
     service_unit = (
         "[Unit]\nDescription=Refresh KDE Rounded colors\n[Service]\nType=oneshot\nExecStart="
-        + quote(sys.executable) + " " + quote(root / "scripts/sync.py") + " refresh\n")
+        + quote(sys.executable) + " " + quote(root / "scripts/sync.py") + " watch\n")
     binaries = [shutil.which(cmd) for cmd in ("plasmashell", "kwin_wayland", "kwin_x11")]
     watch = "".join("PathChanged=" + path.replace("%", "%%") + "\n" for path in binaries if path)
+    for path in (config / "plasmarc", config / "kdedefaults/package"):
+        watch += "PathChanged=" + str(path).replace("%", "%%") + "\n"
     path_unit = (
         "[Unit]\nDescription=Watch KDE color settings\n[Path]\nPathChanged="
         + str(config / "kdeglobals").replace("%", "%%") + "\n" + watch + "Unit=" + name
@@ -52,6 +54,7 @@ if sys.argv[1] == "enable":
             enable_attempted = True
             systemctl("enable", path_name)
             systemctl("restart", path_name)
+            subprocess.run([sys.executable, root / "scripts/sync.py", "remember"], check=True)
         except (OSError, subprocess.CalledProcessError) as error:
             if enable_attempted:
                 if not active:

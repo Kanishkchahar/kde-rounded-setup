@@ -282,7 +282,12 @@ int main(int argc, char **argv)
     auto *compare = form->findChild<QCheckBox *>(u"compareSaved"_s);
     if (!scene || !geometry || !compare) return 36;
     geometry->setCurrentIndex(1);
+    auto *squareTiles = form->findChild<QCheckBox *>(u"kcfg_DisableRoundTile"_s);
+    if (!squareTiles || squareTiles->isChecked() || scene->property("effectiveRadius").toDouble() != 24) return 83;
+    squareTiles->setChecked(true);
+    app.processEvents();
     if (scene->property("effectiveRadius").toDouble() != 0) return 37;
+    squareTiles->setChecked(false);
     geometry->setCurrentIndex(0);
     compare->setChecked(true);
     const auto savedRadius = scene->property("effectiveRadius").toDouble();
