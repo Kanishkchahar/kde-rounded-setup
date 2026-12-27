@@ -23,6 +23,12 @@ bash install.sh --theme-only --keep-blur --keep-motion
 
 The rounded style disables its own blur request by default. This keeps the translucent launcher and clipboard clean at the corners even if KDE enables global blur later. Use `--keep-blur` to keep KWin blur for other apps. It also preserves an explicit blur choice already saved in the rounded style. If you opt into `--blur`, Plasma can blur outside the curved frame. When the popup blur setting changes, the installer briefly switches to Breeze and back so Plasma reloads it.
 
+## Terminal blur
+
+On KWin 6.8 Wayland, the effect matches the blur mask to circular corners on frameless windows that request blur. Existing native frame radii and squircle shapes are left alone. In Kitty, enable `background_blur 1` with `background_opacity` below 1 and `hide_window_decorations yes`. Enable Blur in KDE Desktop Effects. The installer leaves Kitty's configuration alone.
+
+After upgrading, sign out and back in. Run `bash install.sh --diagnose` and check that `blurRadiusSupport` is `true` and `blurLoaded` is `"true"`. A null support value means the running plugin could not report this feature, for example because an older build is still loaded.
+
 ## Independent notification styles
 
 The standard install shares one style. Choose **Menus & popups → Apply shared style** to save it. A brief switch to Breeze lets Plasma reload the artwork. The Notifications tab previews the shared style. Edits there are temporary until the optional applet is installed.

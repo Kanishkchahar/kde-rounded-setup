@@ -164,6 +164,9 @@ void ShapeCorners::Effect::prePaintWindow(KWin::EffectWindow *kwindow, KWin::Win
 
     // If the shader is not valid or the window is not managed or doesn't need the effect, fall back to default.
     if (!m_shaderManager.IsValid() || window == nullptr || !window->hasEffect(true)) {
+#ifdef ROUNDED_BLUR_RADIUS
+        if (window) window->syncBlurRadius(false);
+#endif
 #if KWIN_EFFECT_API_VERSION >= 237
 #if KWIN_PLUGIN_VERSION_NUM >= QT_VERSION_CHECK(6, 6, 80)
         OffscreenEffect::prePaintWindow(view, kwindow, data);
@@ -178,6 +181,9 @@ void ShapeCorners::Effect::prePaintWindow(KWin::EffectWindow *kwindow, KWin::Win
 
     // Animate window properties for smooth transitions.
     m_animation->update(*window);
+#ifdef ROUNDED_BLUR_RADIUS
+    window->syncBlurRadius(window->hasRoundCorners());
+#endif
     if (window->transition.isRunning()) {
         kwindow->addRepaintFull();
     }

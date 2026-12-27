@@ -1,0 +1,156 @@
+#!/usr/bin/env bash
+# Check that Kitty is blurred inside the frame and clear beyond each corner.
+set -euo pipefail
+export build
+export scale="${2:-1}"
+case "$scale" in
+    1|1.25|1.5|1.75|2) ;;
+    *) echo "Expected a scale of 1, 1.25, 1.5, 1.75 or 2." >&2; exit 2 ;;
+esac
+if [[ "$scale" != 1 ]]; then command -v kscreen-doctor >/dev/null; fi
+build=$(realpath "${1:-${XDG_CACHE_HOME:-$HOME/.cache}/kde-rounded-setup/kwin-effect-build}")
+test -f "$build/bin/kwin/effects/plugins/kwin4_effect_shapecorners.so"
+for tool in dbus-run-session kwin_wayland qdbus6 spectacle kitty kwriteconfig6 python3; do command -v "$tool" >/dev/null; done
+python3 -c 'import PySide6.QtGui, PIL.Image'
+export work
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+unset WAYLAND_DISPLAY DISPLAY DBUS_SESSION_BUS_ADDRESS
+export HOME="$work" XDG_RUNTIME_DIR="$work/run" QT_PLUGIN_PATH="$build/bin"
+export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_CACHE_HOME="$HOME/.cache" XDG_STATE_HOME="$HOME/.local/state"
+export QT_NO_XDG_DESKTOP_PORTAL=1 QT_QPA_PLATFORMTHEME=generic QSG_RHI_BACKEND=opengl
+mkdir -p "$XDG_DATA_HOME/kwin" "$XDG_CONFIG_HOME"
+mkdir -m700 "$XDG_RUNTIME_DIR"
+ln -s "$build/src/shaders" "$XDG_DATA_HOME/kwin/shaders"
+cat > "$XDG_CONFIG_HOME/kwinrc" <<'CONFIG'
+[Plugins]
+blurEnabled=true
+kwin4_effect_shapecornersEnabled=true
+[Effect-blur]
+BlurStrength=8
+[Round-Corners]
+Size=16
+InactiveCornerRadius=16
+UseSquircleShape=false
+DisableRoundFullScreen=true
+MarkWindowsTranslucent=true
+OutlineThickness=1
+InactiveOutlineThickness=1
+ActiveOutlineAlpha=36
+InactiveOutlineAlpha=36
+CONFIG
+cat > "$work/window.py" <<'PY'
+import sys
+from PySide6.QtGui import QGuiApplication, QWindow, QBackingStore, QPainter, QColor
+from PySide6.QtCore import Qt, QRect
+
+class Sample(QWindow):
+    def exposeEvent(self, _):
+        if self.isExposed():
+            self.store.resize(self.size())
+            rect = QRect(0, 0, self.width(), self.height())
+            self.store.beginPaint(rect)
+            painter = QPainter(self.store.paintDevice())
+            painter.fillRect(rect, QColor("#53d5fb"))
+            for x in range(0, self.width(), 4):
+                painter.fillRect(QRect(x, 0, 2, self.height()), QColor("#fe95a2"))
+            painter.end()
+            self.store.endPaint()
+            self.store.flush(rect)
+
+app = QGuiApplication(sys.argv)
+app.setDesktopFileName("stripedtest")
+window = Sample()
+window.setTitle("stripedtest")
+window.setFlags(Qt.Window | Qt.FramelessWindowHint)
+window.store = QBackingStore(window)
+window.showFullScreen()
+app.exec()
+PY
+# Avoid starting the user's desktop portals and systemd services on the test bus.
+cat > "$work/session.conf" <<'BUS'
+<busconfig>
+  <type>session</type>
+  <listen>unix:tmpdir=/tmp</listen>
+  <auth>EXTERNAL</auth>
+  <policy context="default">
+    <allow send_destination="*"/>
+    <allow receive_sender="*"/>
+    <allow own="*"/>
+  </policy>
+</busconfig>
+BUS
+dbus-run-session --config-file="$work/session.conf" -- bash -eu <<'SESSION'
+width=$(python3 -c "print(round(1280*$scale))")
+height=$(python3 -c "print(round(800*$scale))")
+QT_FORCE_STDERR_LOGGING=1 kwin_wayland --virtual --width "$width" --height "$height" --no-lockscreen --socket rounded-test &
+pid=$!
+trap 'kill "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
+export WAYLAND_DISPLAY=rounded-test QT_QPA_PLATFORM=wayland XDG_SESSION_TYPE=wayland
+sleep 2
+if [[ "$scale" != 1 ]]; then
+    kscreen-doctor "output.1.scale.$scale"
+    sleep 1
+fi
+for effect in blur kwin4_effect_shapecorners; do
+    qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.isEffectLoaded "$effect" | grep -Fx true
+done
+qdbus6 org.kde.KWin /ShapeCornersEffect org.kde.kwin.ShapeCorners.WindowManager.supportsBlurRadius | grep -Fx true
+python3 "$work/window.py" &
+sleep 1
+timeout 8 spectacle -b -n -f -o "$work/before.png"
+kitty --config NONE -o linux_display_server=wayland -o background_opacity=0.84 -o background_blur=1 \
+    -o hide_window_decorations=yes -o background='#141414' -o window_padding_width=12 -o remember_window_size=no \
+    -o initial_window_width=600 -o initial_window_height=380 /usr/bin/sleep 20 &
+terminal=$!
+sleep 2
+timeout 8 spectacle -b -n -f -o "$work/after.png"
+for mode in square restored; do
+    rules='{}'
+    if [[ "$mode" == square ]]; then rules='{"kitty":{"radius":0}}'; fi
+    kwriteconfig6 --file kwinrc --group Round-Corners --key AppRules "$rules"
+    qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.reconfigureEffect kwin4_effect_shapecorners
+    sleep 0.5
+    timeout 8 spectacle -b -n -f -o "$work/$mode.png"
+done
+qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect kwin4_effect_shapecorners
+sleep 0.5
+timeout 8 spectacle -b -n -f -o "$work/unloaded.png"
+kill "$terminal"
+SESSION
+python3 - <<'PY'
+import os
+from pathlib import Path
+from statistics import median
+from PIL import Image
+
+base = Path(os.environ["work"])
+scale = float(os.environ["scale"])
+before = Image.open(base / "before.png").convert("RGB")
+for name in ("after", "square", "restored", "unloaded"):
+    image = Image.open(base / f"{name}.png").convert("RGB")
+    box = image.convert("L").point(lambda v: 255 if v < 120 else 0).getbbox()
+    assert box, f"{name}: missing terminal"
+    x, y, r, b = box
+    assert abs(r - x - 600 * scale) < 4 and abs(b - y - 380 * scale) < 4, box
+
+    # A transparent window with blur disabled would retain the stripe pattern.
+    def contrast(frame):
+        row = (y + b) // 2
+        return median(abs(frame.getpixel((i, row))[0] - frame.getpixel((i + round(2 * scale), row))[0])
+                      for i in range(x + 50, x + 150))
+
+    assert contrast(before) > 120 and contrast(image) < 4, (name, contrast(before), contrast(image))
+    assert 30 < image.getpixel((x + 100, y + 100))[0] < 65, f"{name}: expected transparency"
+    for left, dx in ((x, 1), (r - 1, -1)):
+        for top, dy in ((y, 1), (b - 1, -1)):
+            for i in range(round(3 * scale)):
+                pos = left + dx * i, top + dy * i
+                pixel = image.getpixel(pos)
+                if name in ("after", "restored"):
+                    diff = max(abs(a - b) for a, b in zip(pixel, before.getpixel(pos)))
+                    assert diff < 12, (name, pos, pixel, before.getpixel(pos))
+                else:
+                    assert max(pixel) < 120, (name, pos, pixel)
+    print(f"Kitty {name} at {scale:g}x passed with blur and all four corners checked")
+PY

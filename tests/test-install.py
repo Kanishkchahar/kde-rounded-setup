@@ -68,6 +68,8 @@ with tempfile.TemporaryDirectory(prefix="rounded test ") as tmp:
         if [ -z "$3" ]; then
             echo 'method QString org.kde.kwin.ShapeCorners.WindowManager.get_window_titles()'
             if [ -z "$OLD_EFFECT" ]; then echo 'method QStringList org.kde.kwin.ShapeCorners.WindowManager.thumbnailEffects()'; fi
+        elif [ "$3" = org.kde.kwin.ShapeCorners.WindowManager.supportsBlurRadius ] && [ -z "$OLD_EFFECT" ]; then
+            echo true
         elif [ "$3" = org.kde.kwin.ShapeCorners.WindowManager.thumbnailEffects ]; then
             echo overview
             echo windowview
@@ -199,9 +201,12 @@ END""")
     report = json.loads(run("./install.sh", "--diagnose"))
     assert report["paused"] is False and report["roundedTheme"] is True
     assert report["popupBlurRequested"] is False
+    assert report["blurRadiusSupport"] is True
     assert report["thumbnailSupport"] == ["overview", "windowview"]
     os.environ["OLD_EFFECT"] = "1"
-    assert "Sign out" in json.loads(run("./install.sh", "--diagnose"))["thumbnailSupport"]
+    old_report = json.loads(run("./install.sh", "--diagnose"))
+    assert "Sign out" in old_report["thumbnailSupport"]
+    assert old_report["blurRadiusSupport"] is None
     assert json.loads(run(sys.executable, "scripts/surface-style.py", "read"))["needsRelogin"]
     del os.environ["OLD_EFFECT"]
     for flag in ("DisableRoundTile", "DisableRoundMaximize"):

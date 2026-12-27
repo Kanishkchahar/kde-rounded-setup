@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Clip background blur to circular corners on frameless Wayland windows such as Kitty under KWin 6.8. Report support in the running effect with `--diagnose`.
 - Keep near-native previews sharp at fractional scaling on KWin 6.8 with OpenGL. Test physical pixel detail and live updates in the window pickers.
 
 - Apply a shared popup and notification style from the main panel without installing the optional applet.

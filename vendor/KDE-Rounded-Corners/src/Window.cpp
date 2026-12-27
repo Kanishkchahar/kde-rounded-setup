@@ -3,6 +3,10 @@
 #include <effect/effecthandler.h>
 #include "Config.h"
 #include "WindowConfig.h"
+#ifdef ROUNDED_BLUR_RADIUS
+#include <wayland/surface.h>
+#include <window.h>
+#endif
 
 ShapeCorners::Window::Window(KWin::EffectWindow *kwindow) :
     w(kwindow), currentConfig(WindowConfig::inactiveWindowConfig())
@@ -10,6 +14,50 @@ ShapeCorners::Window::Window(KWin::EffectWindow *kwindow) :
     connect(Config::self(), &Config::configChanged, this, &Window::configChanged);
     configChanged();
 }
+
+ShapeCorners::Window::~Window()
+{
+#ifdef ROUNDED_BLUR_RADIUS
+    releaseBlurRadius();
+#endif
+}
+
+#ifdef ROUNDED_BLUR_RADIUS
+void ShapeCorners::Window::releaseBlurRadius()
+{
+    if (m_blurWindow && !m_blurWindow->isDeleted() &&
+        m_blurWindow->borderRadius() == KWin::BorderRadius(m_blurRadius)) {
+        m_blurWindow->setBorderRadius({});
+    }
+    m_blurWindow.clear();
+    m_blurRadius = 0;
+}
+
+void ShapeCorners::Window::syncBlurRadius(bool rounded)
+{
+    // KWin draws background blur before the window shader. Its mask reads
+    // the native frame radius, which is normally zero on a frameless client.
+    if (!rounded || Config::useSquircleShape() || !w->isWaylandClient() || w->hasDecoration() ||
+        !(w->isNormalWindow() || w->isDialog()) || !w->surface() || w->surface()->blurRegion().isEmpty()) {
+        if (m_blurWindow) releaseBlurRadius();
+        return;
+    }
+    auto *native = w->window();
+    if (!native || native->isDeleted()) return;
+    const auto current = native->borderRadius();
+    // Leave existing radii and any subsequent changes by other owners alone.
+    if (!current.isNull() && (native != m_blurWindow || current != KWin::BorderRadius(m_blurRadius))) {
+        m_blurWindow.clear();
+        return;
+    }
+    const auto bounds = w->frameGeometry();
+    const qreal target = std::min<qreal>(radius(), 0.5 * std::min(bounds.width(), bounds.height()));
+    if (current == KWin::BorderRadius(target)) return;
+    m_blurWindow = native;
+    m_blurRadius = target;
+    native->setBorderRadius(KWin::BorderRadius(target));
+}
+#endif
 
 bool ShapeCorners::Window::isActive() const { return KWin::effects->activeWindow() == w; }
 

@@ -9,6 +9,7 @@
 #pragma once
 
 #include <QObject>
+#include <QPointer>
 #include <QString>
 #include "Transition.h"
 #include "AppRule.h"
@@ -23,6 +24,7 @@ class QWidget;
 namespace KWin
 {
     class EffectWindow;
+    class Window;
 
 #ifdef QT_DEBUG
     /**
@@ -81,7 +83,11 @@ namespace ShapeCorners
          */
         explicit Window(KWin::EffectWindow *kwindow);
 
-        ~Window() override = default;
+        ~Window() override;
+
+#ifdef ROUNDED_BLUR_RADIUS
+        void syncBlurRadius(bool rounded);
+#endif
 
         // don't allow copying
         Window(const Window &)  = delete;
@@ -145,6 +151,11 @@ namespace ShapeCorners
         void configChanged();
 
     private:
+#ifdef ROUNDED_BLUR_RADIUS
+        QPointer<KWin::Window> m_blurWindow;
+        qreal m_blurRadius = 0;
+        void releaseBlurRadius();
+#endif
         /**
          * @brief True if the window is explicitly included by config.
          */

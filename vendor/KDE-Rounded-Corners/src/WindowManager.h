@@ -93,6 +93,7 @@ namespace ShapeCorners
     public Q_SLOTS:
         // Query the loaded plugin, which may predate the version on disk.
         [[nodiscard]] QStringList thumbnailEffects() const;
+        [[nodiscard]] bool supportsBlurRadius() const;
 
         /**
          * @brief Returns a JSON string of all managed window titles and classes.

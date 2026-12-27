@@ -32,12 +32,15 @@ The native suite exercises the settings panel at 100%, 125%, 150%, 175% and 200%
 bash tests/test-overview.sh
 # The second argument sets the scale of the temporary output.
 bash tests/test-overview.sh "${XDG_CACHE_HOME:-$HOME/.cache}/kde-rounded-setup/kwin-effect-build" 1.5
+bash tests/test-kitty-blur.sh
 bash scripts/benchmark.sh
 ```
 
 The Overview test uses the build from `scripts/build-effect.sh` or accepts a build directory as its first argument. It needs KWin 6.8, the Qt Quick Effects module, D-Bus, qdbus6, Spectacle, PySide6, Pillow and OpenGL. The test starts a virtual Wayland compositor with its own home and session bus. It checks fullscreen video edges before and after switching views, measures one-pixel stripe contrast near native size, and tests rounded and square previews in Overview and both desktop scopes of Present Windows. Captures are local to the temporary session. Scales of 1.25, 1.5, 1.75 and 2 also require `kscreen-doctor`. An asymmetric marker changes color while Overview stays open to catch stale or flipped captures.
 
 The [GNOME extension discussion](https://www.reddit.com/r/gnome/comments/1ys39y6/rounded_window_corners_native_rounded_corners/) suggested testing fractional scales separately. [KWin 6.8.4’s thumbnail source](https://github.com/KDE/kwin/blob/v6.8.4/src/scripting/windowthumbnailitem.cpp#L103-L149) aligns the logical bounds before scaling. A fractional window can then have a thumbnail texture wider than its native frame. On the 6.8 OpenGL path, `NativePreview.cpp` snaps the frame edges to physical pixels first and uses KWin’s scene renderer. It updates on damage and releases the extra texture when the preview shrinks or the picker closes. Recheck the private renderer API and run the scale tests before enabling this path on later KWin releases.
+
+The Kitty test takes the same build and scale arguments. It also requires Kitty and `kwriteconfig6`. It places a translucent terminal over stripes in a private session, checks that blur removes the stripes inside the terminal and preserves them outside all four corners, then tests a square app rule, restoring rounding and unloading the effect.
 
 The benchmark requires a C++20 compiler, pkg-config, EGL and GLESv2 development libraries. It compares baseline and rounded draws offscreen, reporting median and 95th percentile times. GPU busy counters include the entire system during the synthetic load. They do not measure normal desktop utilization or Overview performance.
 

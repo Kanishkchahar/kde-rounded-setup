@@ -147,6 +147,15 @@ QStringList ShapeCorners::WindowManager::thumbnailEffects() const
 #endif
 }
 
+bool ShapeCorners::WindowManager::supportsBlurRadius() const
+{
+#ifdef ROUNDED_BLUR_RADIUS
+    return true;
+#else
+    return false;
+#endif
+}
+
 QString ShapeCorners::WindowManager::get_window_titles() const
 {
     QJsonArray array;

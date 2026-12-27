@@ -41,7 +41,7 @@ if(NOT KWIN_X11 AND KWIN_VERSION VERSION_GREATER_EQUAL 6.8)
     target_sources(kwin4_effect_shapecorners PRIVATE Overview.cpp)
     # The scene renderer is private and its interface changes between KWin releases.
     if(KWIN_VERSION VERSION_LESS 6.8.80)
-        target_compile_definitions(kwin4_effect_shapecorners PRIVATE ROUNDED_NATIVE_PREVIEW)
+        target_compile_definitions(kwin4_effect_shapecorners PRIVATE ROUNDED_NATIVE_PREVIEW ROUNDED_BLUR_RADIUS)
         target_sources(kwin4_effect_shapecorners PRIVATE NativePreview.cpp)
     endif()
     target_link_libraries(kwin4_effect_shapecorners Qt6::Quick)
