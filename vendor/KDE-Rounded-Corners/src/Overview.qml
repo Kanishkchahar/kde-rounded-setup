@@ -18,7 +18,12 @@ Item {
     opacity: thumbnail?.opacity ?? 0
     scale: thumbnail?.scale ?? 1
     z: thumbnail?.z ?? 0
-    readonly property real radius: Math.min(corner, width / 2, height / 2)
+    // Client-drawn borders shrink with the thumbnail. Keep the mask and
+    // selection ring on that same curve as the window heap animates.
+    readonly property real frameScale: frameSize.width > 0 && frameSize.height > 0
+                                       ? Math.min(1, width / frameSize.width, height / frameSize.height)
+                                       : 1
+    readonly property real radius: Math.min(corner * frameScale, width / 2, height / 2)
     readonly property real dpr: Screen.devicePixelRatio
     // Present Windows can shrink even a lone card by about 1.5 percent.
     // Capture that case at native resolution. Keep reduced thumbnails small.

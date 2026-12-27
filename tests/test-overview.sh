@@ -129,9 +129,16 @@ for i in ("overview1", "overview2", "current", "all", "mixed"):
         card = mask.crop(bounds)
         w, h = card.size
         assert w > 160 and h > 100 and card.getpixel((w//2, h//2)), (i, color, bounds)
-        for x in (4, w - 5):
-            for y in (4, h - 5):
-                assert bool(card.getpixel((x, y))) != rounded, (i, color, bounds, x, y)
+        # A circular arc crosses the diagonal at r * (1 - 1/sqrt(2)).
+        # Check both sides so a fixed-size mask that cuts into a reduced
+        # window's own border fails even when all four corners look round.
+        source = (1280, 800) if color == "#83e345" else (740, 440)
+        radius = 36 * min(1, w / source[0], h / source[1]) if rounded else 0
+        diagonal = radius * (1 - 2 ** -0.5)
+        for x, dx in ((0, 1), (w - 1, -1)):
+            for y, dy in ((0, 1), (h - 1, -1)):
+                inset = next((n for n in range(16) if card.getpixel((x + dx*n, y + dy*n))), None)
+                assert inset is not None and abs(inset - diagonal) <= (1.5 if rounded else 0), (i, color, bounds, x, y, inset, diagonal)
     print(i, "thumbnail corners and square app rule passed")
 # A single small window stays near native size. Alternating one-pixel lines
 # reveal any filtering of text-sized features inside the rounded frame.
