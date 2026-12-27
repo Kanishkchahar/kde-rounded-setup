@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#100e19">
+<title>Desktop tour · Rounded Setup</title>
+<meta name="description" content="Watch Rounded Setup in action on KDE Plasma. Jump to window borders, Overview, KRunner, notifications and fullscreen playback.">
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--ink:#faf8ff;--muted:#b6aec7;--line:#373044;--peach:#ffc09e;--lavender:#cbb8ff}
+body{margin:0;color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;background:radial-gradient(95% 78% at 76% 0,#281e39,transparent),#100e19;min-height:100vh}
+main{width:min(1500px,92%);margin:auto;padding-bottom:44px}
+nav,header,footer,nav a,.brand,aside h2,.chapter{display:flex;align-items:center}
+nav,header,footer,aside h2{justify-content:space-between}
+a{color:inherit;text-decoration:none}
+a:hover{color:var(--peach)}
+a:focus-visible,video:focus-visible{outline:3px solid var(--lavender);outline-offset:-3px}
+nav{border-bottom:1px solid var(--line);padding:23px 0;gap:12px}
+nav a{font-size:15px;gap:8px}
+.brand{gap:12px;font-size:20px;font-weight:700;letter-spacing:-.7px}
+.brand svg{color:var(--peach)}
+header{gap:20px;margin:clamp(24px,4vw,62px) 0 25px;flex-wrap:wrap}
+h1,h2,p{margin:0}
+h1{font-size:clamp(36px,4.2vw,66px);letter-spacing:-.055em;line-height:1.13}
+h1 span{color:var(--lavender)}
+.eyebrow,.count,time{font:600 13px/1.5 ui-monospace,monospace}
+.eyebrow{color:var(--peach);letter-spacing:.16em;margin-bottom:8px}
+.download{display:inline-flex;align-items:center;gap:9px;background:var(--peach);color:#241621;padding:12px 20px;font-weight:650;border-radius:24px}
+.download:hover{background:#ffdac8;color:#241621}
+.player{display:grid;grid-template-columns:minmax(0,1fr) clamp(290px,24vw,354px);gap:22px}
+video{width:100%;display:block;aspect-ratio:16/9;background:#080710;border-radius:19px;box-shadow:0 0 0 1px #ffffff25}
+aside{border:1px solid var(--line);background:#1a1625;border-radius:19px;display:flex;flex-direction:column;overflow:hidden;min-height:0}
+aside h2{font-size:17px;letter-spacing:-.02em;padding:17px 22px;border-bottom:1px solid var(--line)}
+.count{color:var(--lavender)}
+#chapters{flex:1 1 0;height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#584c6a transparent;padding:7px}
+.chapter{padding:13px 12px;gap:14px;font-size:14px;border-radius:10px;color:#e2ddeb}
+.chapter:hover{background:#282234}
+.chapter[aria-current]{background:#3a2f50;color:#fff}
+time{font-variant-numeric:tabular-nums;color:var(--muted);font-weight:400}
+[aria-current] time{color:var(--peach)}
+[aria-current]::after{content:"";border:5px solid transparent;border-left:7px solid var(--peach);margin-left:auto}
+footer{font-size:14px;gap:18px;padding-top:23px;color:var(--muted);flex-wrap:wrap}
+footer a{color:var(--lavender)}
+@media(max-width:950px){
+ .player{grid-template-columns:1fr;gap:16px}
+ aside{max-height:350px}
+ #chapters{height:280px;flex-basis:auto}
+}
+@media(max-width:600px){
+ nav{padding:17px 0}
+ .brand{font-size:17px}
+ header{margin:22px 0 18px;gap:14px}
+ .eyebrow{font-size:11px}
+ .download{padding:9px 15px;font-size:14px}
+ footer{font-size:13px}
+ video,aside{border-radius:12px}
+}
+</style>
+</head>
+<body>
+<main>
+<nav aria-label="Project">
+  <a class="brand" href="https://github.com/Kanishkchahar/kde-rounded-setup">
+    <svg width="34" height="30" viewBox="0 0 34 30" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><rect x="1.5" y="1.5" width="31" height="27" rx="7"/><path d="M2 11h30M7 6.5h.2m4 0h.2" stroke-linecap="round"/></svg>Rounded Setup
+  </a>
+  <a href="https://github.com/Kanishkchahar/kde-rounded-setup">GitHub ↗</a>
+</nav>
+<header>
+  <div><p class="eyebrow">KDE PLASMA 6 &nbsp; / &nbsp; WAYLAND</p><h1>Desktop <span>tour</span></h1></div>
+  <a class="download" download="Rounded-Setup-1440p60.mp4" href="desktop-tour.mp4">
+    <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>Download MP4
+  </a>
+</header>
+<div class="player">
+  <video controls playsinline preload="metadata" poster="images/desktop-tour-poster.jpg" aria-label="Rounded Setup desktop tour with on-screen explanations" src="desktop-tour.mp4">
+    <a href="desktop-tour.mp4">Download the desktop tour</a>
+  </video>
+  <aside aria-label="Video chapters">
+    <h2>Chapters <span class="count">01 / 15</span></h2>
+    <div id="chapters">
+      <a class="chapter" href="#t=0"><time datetime="PT0S">0:00</time>Focus and blur</a>
+      <a class="chapter" href="#t=6.509"><time datetime="PT6.509S">0:06</time>Move and resize</a>
+      <a class="chapter" href="#t=15.028"><time datetime="PT15.028S">0:15</time>Maximize and restore</a>
+      <a class="chapter" href="#t=18.696"><time datetime="PT18.696S">0:18</time>Side-by-side tiling</a>
+      <a class="chapter" href="#t=24.863"><time datetime="PT24.863S">0:24</time>App colors</a>
+      <a class="chapter" href="#t=30.978"><time datetime="PT30.978S">0:30</time>Overview</a>
+      <a class="chapter" href="#t=35.205"><time datetime="PT35.205S">0:35</time>Current desktop</a>
+      <a class="chapter" href="#t=39.482"><time datetime="PT39.482S">0:39</time>All desktops</a>
+      <a class="chapter" href="#t=43.908"><time datetime="PT43.908S">0:43</time>Launcher and clipboard</a>
+      <a class="chapter" href="#t=49.239"><time datetime="PT49.239S">0:49</time>KRunner</a>
+      <a class="chapter" href="#t=54.001"><time datetime="PT54.001S">0:54</time>Notifications</a>
+      <a class="chapter" href="#t=58.038"><time datetime="PT58.038S">0:58</time>Windowed playback</a>
+      <a class="chapter" href="#t=60.639"><time datetime="PT60.639S">1:00</time>Fullscreen video</a>
+      <a class="chapter" href="#t=68.756"><time datetime="PT68.756S">1:08</time>Terminal blur</a>
+      <a class="chapter" href="#t=77"><time datetime="PT77S">1:17</time>Rapid switching</a>
+    </div>
+  </aside>
+</div>
+<footer>
+  <p>1:25 &nbsp; · &nbsp; 1440p at 60 fps &nbsp; · &nbsp; Silent with on-screen captions</p>
+  <a href="https://github.com/Kanishkchahar/kde-rounded-setup#match-the-demo">Match these settings →</a>
+</footer>
+</main>
+<script>
+const video = document.querySelector('video')
+const list = document.querySelector('#chapters')
+const links = Array.from(list.querySelectorAll('a'))
+const starts = links.map(link => Number(link.hash.slice(3)))
+let current = -1
+
+function highlight() {
+  const index = starts.findLastIndex(t => t <= video.currentTime + 0.001)
+  if (index < 0 || current === index) return
+  if (current >= 0) links[current].removeAttribute('aria-current')
+  current = index
+  const active = links[index]
+  active.setAttribute('aria-current', 'true')
+  document.querySelector('.count').textContent = String(index + 1).padStart(2, '0') + ' / ' + links.length
+  const offset = active.getBoundingClientRect().top - list.getBoundingClientRect().top
+  if (offset < 0 || offset + active.offsetHeight > list.clientHeight) {
+    list.scrollTop += offset - (list.clientHeight - active.offsetHeight) / 2
+  }
+}
+
+function seek() {
+  const start = Number(location.hash.slice(3))
+  if (location.hash.startsWith('#t=') && start >= 0 && start < video.duration) {
+    video.currentTime = start
+    video.muted = true
+    video.play().catch(() => {})
+  }
+  highlight()
+}
+
+links.forEach((link, i) => link.addEventListener('click', event => {
+  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+  event.preventDefault()
+  history.replaceState(null, '', link.hash)
+  video.currentTime = starts[i]
+  video.play().catch(() => video.focus())
+}))
+video.addEventListener('timeupdate', highlight)
+window.addEventListener('hashchange', seek)
+if (video.readyState >= 1) seek()
+else video.addEventListener('loadedmetadata', seek, {once:true})
+highlight()
+</script>
+</body>
+</html>

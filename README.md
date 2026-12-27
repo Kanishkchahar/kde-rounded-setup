@@ -1,23 +1,23 @@
-# [![Rounded Setup for KDE Plasma 6 on Wayland — watch the 85-second desktop tour](docs/images/tour-cover.svg)](docs/desktop-tour.mp4)
+# [![Rounded Setup for KDE Plasma 6 on Wayland — watch the 85-second desktop tour](docs/images/tour-cover.svg)](https://kanishkchahar.github.io/kde-rounded-setup/)
 
 **Rounded Setup** lets you style app windows, Plasma popups and Overview previews from one panel in KDE System Settings. Round your terminal, highlight the focused window and keep fullscreen video edge to edge.
 
 [Install](#install) · [Match the demo](#match-the-demo) · [Customize](#customize) · [Troubleshoot](#troubleshoot) · [Update or remove](#update-or-remove)
 
-[![Animated excerpts from a live Plasma session showing window corners and popup transitions](docs/images/desktop-tour.webp)](docs/desktop-tour.mp4)
+[![Animated excerpts from a live Plasma session showing window corners and popup transitions](docs/images/desktop-tour.webp)](https://kanishkchahar.github.io/kde-rounded-setup/)
 
-**[Watch the full tour](docs/desktop-tour.mp4)** · [Download MP4](https://github.com/Kanishkchahar/kde-rounded-setup/raw/refs/heads/main/docs/desktop-tour.mp4) · 1:25 · 1440p60 · 46 MB · 15 chapters · Silent with captions
+**[Watch the full tour](https://kanishkchahar.github.io/kde-rounded-setup/)** · [Download MP4](https://github.com/Kanishkchahar/kde-rounded-setup/raw/refs/heads/main/docs/desktop-tour.mp4) · 1:25 · 1440p60 · 46 MB · 15 chapters · Silent with captions
 
 <details>
 <summary>Tour highlights and timestamps</summary>
 
 | Time | What to watch |
 | --- | --- |
-| **0:06** | Kitty moves over Dolphin. Follow the top corner as the terminal grows wider. |
-| **0:15** | Dolphin maximizes and returns to its original shape. Tiling keeps both outlines visible. |
-| **0:31** | Compare Overview with Present Windows on one desktop and across all desktops. |
-| **0:44** | Look at the launcher, clipboard, expanding KRunner results and a notification. |
-| **1:01** | The mpv test pattern fills the display. The outline returns when the player leaves fullscreen. |
+| **[0:06](https://kanishkchahar.github.io/kde-rounded-setup/#t=6.509)** | Kitty moves over Dolphin. Follow the top corner as the terminal grows wider. |
+| **[0:15](https://kanishkchahar.github.io/kde-rounded-setup/#t=15.028)** | Dolphin maximizes and returns to its original shape. Tiling keeps both outlines visible. |
+| **[0:31](https://kanishkchahar.github.io/kde-rounded-setup/#t=30.978)** | Compare Overview with Present Windows on one desktop and across all desktops. |
+| **[0:44](https://kanishkchahar.github.io/kde-rounded-setup/#t=43.908)** | Look at the launcher, clipboard, expanding KRunner results and a notification. |
+| **[1:01](https://kanishkchahar.github.io/kde-rounded-setup/#t=60.639)** | The mpv test pattern fills the display. The outline returns when the player leaves fullscreen. |
 
 Recorded on Plasma 6.8.4 on Wayland. Follow the animated guides to see where each curve meets the window edge. [Match the demo](#match-the-demo) lists the exact settings.
 
@@ -112,7 +112,7 @@ Choose **Menus & popups → Apply shared style** to update popups and notificati
 
 For solid notifications alongside translucent menus, build the [optional notification applet](docs/setup.md#independent-notification-styles) from Plasma Workspace sources matching your installed version.
 
-[Light and dark examples](docs/setup.md#examples) · [Settings panel video](docs/demo.mp4) · [Advanced controls](docs/setup.md#advanced-settings)
+[Light and dark examples](docs/setup.md#examples) · [Settings panel video](https://kanishkchahar.github.io/kde-rounded-setup/demo.mp4) · [Advanced controls](docs/setup.md#advanced-settings)
 
 ### Window previews
 
