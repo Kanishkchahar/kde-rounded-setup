@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.0 · Local release candidate
+## 1.1.0 · 2026-12-29
 
 - Retry incomplete installations, preserve Plasma style names with spaces and verify style changes before recording success. Report partial installs in diagnostics.
 - Compare focused and unfocused windows in the main preview. Use Alt+1 through Alt+3 for tabs, see when notifications share settings, and collapse gradient and extra outline controls.

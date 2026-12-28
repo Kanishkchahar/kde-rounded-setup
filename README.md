@@ -27,7 +27,7 @@ Recorded on Plasma 6.8.4 on Wayland. Follow the animated guides to see where eac
 
 Use a **Plasma 6 Wayland session** and run the installer as your desktop user, without `sudo`. The effect builds against your installed KWin. Check the [development packages](docs/setup.md#requirements) first.
 
-Using a local package? See [Arch, Fedora and Ubuntu instructions](docs/setup.md#distribution-packages) and the [tested compatibility matrix](docs/compatibility.md). The steps below use the source tree.
+[Download the latest release](https://github.com/Kanishkchahar/kde-rounded-setup/releases/latest) for the source archive or an Arch, Fedora or Ubuntu package. See the [package instructions](docs/setup.md#distribution-packages) and [tested versions](docs/compatibility.md). The steps below use the source tree.
 
 ### 1. Check your system
 
