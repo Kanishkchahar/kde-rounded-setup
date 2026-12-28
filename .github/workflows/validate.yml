@@ -69,9 +69,15 @@ jobs:
         run: |
           cd /home/builder/kde-rounded-setup
           build=/home/builder/.cache/kde-rounded-setup/kwin-effect-build
+          # Arch's kwin_wayland requests CAP_SYS_NICE, which Docker excludes.
+          # Use a plain copy for the virtual display without granting privileges.
+          install -Dm755 "$(command -v kwin_wayland)" /home/builder/ci-bin/kwin_wayland
+          dbus-uuidgen --ensure
           for scale in 1 1.25 1.5 1.75 2; do
             for test in overview kitty-blur; do
-              runuser -u builder -- env LIBGL_ALWAYS_SOFTWARE=1 bash "tests/test-$test.sh" "$build" "$scale"
+              echo "Testing $test at scale $scale"
+              runuser -u builder -- env PATH="/home/builder/ci-bin:$PATH" LIBGL_ALWAYS_SOFTWARE=1 \
+                XDG_SESSION_TYPE=wayland bash "tests/test-$test.sh" "$build" "$scale"
             done
           done
 
