@@ -38,7 +38,10 @@ jobs:
 
   native:
     runs-on: ubuntu-latest
-    container: archlinux:base-devel
+    container:
+      image: archlinux:base-devel
+      # KWin 6.8 uses udmabuf for software rendering without a GPU.
+      options: --device=/dev/udmabuf:/dev/udmabuf:rw
     timeout-minutes: 45
     defaults:
       run:
@@ -72,6 +75,7 @@ jobs:
           # Arch's kwin_wayland requests CAP_SYS_NICE, which Docker excludes.
           # Use a plain copy for the virtual display without granting privileges.
           install -Dm755 "$(command -v kwin_wayland)" /home/builder/ci-bin/kwin_wayland
+          chown builder /dev/udmabuf
           dbus-uuidgen --ensure
           for scale in 1 1.25 1.5 1.75 2; do
             for test in overview kitty-blur; do
