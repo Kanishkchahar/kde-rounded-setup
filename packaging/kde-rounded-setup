@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Build for the desktop user's KWin, never in the package manager transaction.
+set -eu
+if (( EUID == 0 )); then
+  echo "Run kde-rounded-setup as your Plasma user, without sudo." >&2
+  exit 1
+fi
+root="$(dirname -- "$(realpath -- "${BASH_SOURCE[0]}")")/../share/kde-rounded-setup/source"
+if (( $# == 0 )); then set -- --help; fi
+exec bash "$root/install.sh" "$@"

@@ -43,6 +43,8 @@ else ()
 endif ()
 message(STATUS "Found KWin Version: ${KWIN_VERSION}")
 include(cmake/info.cmake)
+# Check headers at configure time so --check catches missing development files.
+find_path(ROUNDED_VULKAN_INCLUDE vulkan/vulkan.h REQUIRED)
 find_package(epoxy REQUIRED)
 find_package(XCB REQUIRED COMPONENTS XCB)
 find_package(KWinDBusInterface CONFIG REQUIRED)

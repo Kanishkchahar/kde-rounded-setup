@@ -53,7 +53,13 @@ int main(int argc, char **argv)
     QFile theme(home.filePath(u"plasma-apply-desktoptheme"_s));
     if (!theme.open(QIODevice::WriteOnly))
         return 2;
-    theme.write("#!/bin/sh\necho ' * default (current theme for this Plasma session)'\n");
+    theme.write(R"SH(#!/bin/sh
+if [ "$1" = --list-themes ]; then
+    echo " * $(cat "$HOME/style" 2>/dev/null || echo default) (current theme for this Plasma session)"
+else
+    echo "$1" > "$HOME/style"
+fi
+)SH");
     theme.close();
     theme.setPermissions(QFile::ReadOwner | QFile::ExeOwner);
     QDir().mkpath(home.filePath(u"kde-rounded-setup"_s));
@@ -131,6 +137,16 @@ int main(int argc, char **argv)
         picker->setCurrentIndex(0);
         if (!fits(u"-narrow"_s) || sections->isVisible() || !picker->isVisible() ||
             sections->currentRow() != 0) return 75;
+        auto *tour = dialog.findChild<QPushButton *>(u"matchDemo"_s);
+        auto *view = dialog.findChild<QScrollArea *>(u"appearanceScroll"_s);
+        if (!tour || !view) return 90;
+        if (tour->mapTo(view->viewport(), QPoint(tour->width(), 0)).x() > view->viewport()->width()) {
+            fprintf(stderr, "demo right %d, viewport %d, content %d, minhint %d, min %d, scrollbar %d\n",
+                tour->mapTo(view->viewport(), QPoint(tour->width(), 0)).x(), view->viewport()->width(),
+                view->widget()->width(), view->widget()->minimumSizeHint().width(),
+                view->widget()->minimumWidth(), view->horizontalScrollBar()->maximum());
+            return 91;
+        }
         preview->click();
         if (viewport->isVisible()) return 76;
         dialog.findChild<QPushButton *>(u"backToSimple"_s)->click();
@@ -371,6 +387,26 @@ int main(int argc, char **argv)
     glass->click();
     if (!form->findChild<QLineEdit *>(u"kcfg_AppRules"_s)->text().contains(u"org.kde.dolphin"_s))
         return 82;
+    auto *demo = form->findChild<QPushButton *>(u"matchDemo"_s);
+    auto *windowBlur = form->findChild<QCheckBox *>(u"windowBlur"_s);
+    if (!demo || !windowBlur) return 89;
+    demo->click();
+    if (!windowBlur->isChecked() || blur->isChecked() || radius->value() != 20 ||
+        inactiveRadius->value() != 20 || duration->value() != 180 ||
+        !form->findChild<QLineEdit *>(u"kcfg_AppRules"_s)->text().contains(u"org.kde.dolphin"_s))
+        return 84;
+    auto *layers = form->findChild<QToolButton *>(u"extraOutlineLayers"_s);
+    auto *secondary = form->findChild<QGroupBox *>(u"secondaryOutline"_s);
+    if (!layers || !secondary || !secondary->isHidden()) return 85;
+    layers->click();
+    if (secondary->isHidden() || secondary->isChecked()) return 86;
+    auto *gradient = form->findChild<QCheckBox *>(u"kcfg_OutlineIsGradient"_s);
+    auto *details = form->findChild<QToolButton *>(u"kcfg_OutlineIsGradientDetails"_s);
+    if (!gradient || !details) return 87;
+    gradient->click();
+    details->click();
+    if (!gradient->isChecked() || !form->findChild<QSpinBox *>(u"kcfg_OutlineGradientAngle"_s)->isHidden())
+        return 88;
     module->defaults();
     if (blur->isChecked()) return 23;
     if (!check->isChecked() || popup->isChecked() || transparency->value() != 16 || !transparency->isEnabled() || radius->value() != 24 || duration->value() != 0)

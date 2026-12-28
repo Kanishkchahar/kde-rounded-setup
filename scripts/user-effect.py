@@ -99,6 +99,9 @@ with tempfile.TemporaryDirectory(dir=state) as tmp:
         else:
             record = Path(tmp) / manifest.name
             record.write_text(json.dumps({str(p): digest(p) for p in targets.values()}, indent=2))
+            if not previous and os.environ.get("ROUNDED_FIRST_SETUP") == "1":
+                # Only the outer installer can confirm successful style activation.
+                (state / "setup-incomplete").touch()
             record.replace(manifest)
     except OSError:
         for target, backup in backups.items():

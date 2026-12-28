@@ -2,11 +2,13 @@
 import json
 import os
 from pathlib import Path
-import re
 import shutil
 import subprocess
 import sys
 import time
+
+from compatibility import QDBUS
+from master import active_theme
 
 config = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
 data = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share"))
@@ -40,20 +42,26 @@ def managed_keys(options, window_keys=()):
     return keys
 
 def reload_kwin():
-    if shutil.which("qdbus6"):
-        subprocess.run(["qdbus6", "org.kde.KWin", "/KWin", "org.kde.KWin.reconfigure"],
+    if shutil.which(QDBUS):
+        subprocess.run([QDBUS, "org.kde.KWin", "/KWin", "org.kde.KWin.reconfigure"],
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
 
 install_records = ("settings.json", "preset.json", "surfaces.json", "paused.json")
 
-if sys.argv[1] == "save":
+if sys.argv[1] == "current-style":
+    try:
+        print(active_theme())
+    except (ValueError, OSError, subprocess.SubprocessError) as error:
+        sys.exit(f"Cannot identify the current Plasma style. {error}")
+elif sys.argv[1] == "save":
     state.mkdir(parents=True, exist_ok=True)
     if record.exists():
         saved = json.loads(record.read_text())
     else:
-        listing = run("env", "LC_ALL=C", "plasma-apply-desktoptheme", "--list-themes")
-        match = re.search(r"^\s*\*\s*(\S+)\s+\(current theme for this Plasma session\)", listing, re.M)
-        previous = match.group(1) if match else "default"
+        try:
+            previous = active_theme()
+        except (ValueError, OSError, subprocess.SubprocessError) as error:
+            sys.exit(f"Cannot save the current Plasma style. {error}")
         if theme.exists() and not original.exists():
             shutil.copytree(theme, original, symlinks=True)
         saved = {"theme": previous, "values": [], "original_theme": original.exists()}
@@ -112,6 +120,10 @@ elif sys.argv[1] == "restore":
     stamp = str(time.time_ns())
     if saved.get("original_theme") and not original.exists():
         sys.exit("The saved original theme is missing; restore stopped.")
+    try:
+        before_restore = active_theme()
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        sys.exit(f"Cannot identify the current style for rollback. {error}")
     removed = state / ("removed-theme-" + stamp)
     rollback = [(*key, read_value(*key)) for *key, _ in saved["values"]]
     if theme.exists():
@@ -121,14 +133,16 @@ elif sys.argv[1] == "restore":
         if saved.get("original_theme"):
             shutil.copytree(original, theme, symlinks=True)
         subprocess.run(["plasma-apply-desktoptheme", saved["theme"]], check=True)
+        if active_theme() != saved["theme"]:
+            raise ValueError("Plasma did not activate the saved style.")
         for attempted, row in enumerate(saved["values"], 1):
             write_value(*row)
-    except (OSError, subprocess.CalledProcessError) as error:
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
         if theme.exists():
             shutil.move(str(theme), str(state / ("failed-restore-" + stamp)))
         if removed.exists():
             shutil.move(str(removed), str(theme))
-            subprocess.run(["plasma-apply-desktoptheme", theme.name], check=False)
+        subprocess.run(["plasma-apply-desktoptheme", before_restore], check=False)
         for row in reversed(rollback[:attempted]):
             write_value(*row)
         sys.exit(f"Restore failed. The saved settings were retained for retry. {error}")

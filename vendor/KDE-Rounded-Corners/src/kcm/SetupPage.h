@@ -46,7 +46,7 @@ class SetupPage final : public QWidget
     Ui::Form &ui;
     QComboBox *radius, *tooltipRadius, *accent, *profiles;
     QComboBox *previewState = nullptr;
-    QCheckBox *glass, *motion, *sync, *before, *blur;
+    QCheckBox *glass, *motion, *sync, *before, *blur, *windowBlur;
     QLabel *status, *summary;
     Preview *preview;
     QWidget *previewPanel;

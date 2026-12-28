@@ -1,0 +1,70 @@
+name: kde-rounded-setup
+arch: all
+platform: linux
+version: ${VERSION}
+release: "1"
+section: kde
+priority: optional
+maintainer: Kanishkchahar <Kanishkchahar@users.noreply.github.com>
+description: |
+  Rounded windows and Plasma popups for KDE Plasma 6 on Wayland.
+  Run kde-rounded-setup --check and kde-rounded-setup --setup as the
+  desktop user to build the plugins against your installed KWin.
+homepage: https://github.com/Kanishkchahar/kde-rounded-setup
+license: GPL-3.0-only AND LGPL
+contents:
+  - src: kde-rounded-setup/packaging/kde-rounded-setup
+    dst: /usr/bin/kde-rounded-setup
+    file_info:
+      mode: 0755
+  - src: kde-rounded-setup/
+    dst: /usr/share/kde-rounded-setup/source/
+    type: tree
+  - src: kde-rounded-setup/vendor/KDE-Rounded-Corners/LICENSE
+    dst: /usr/share/licenses/kde-rounded-setup/LICENSE
+overrides:
+  deb:
+    depends:
+      - bash
+      - python3 (>= 3.9)
+      - plasma-workspace (>= 4:6.0)
+      - kwin-dev (>= 4:6.0)
+      - build-essential
+      - cmake
+      - pkg-config
+      - gettext
+      - extra-cmake-modules
+      - qt6-base-private-dev
+      - qt6-declarative-dev
+      - qdbus-qt6
+      - libkf6configwidgets-dev
+      - libkf6i18n-dev
+      - libkf6kcmutils-dev
+      - libepoxy-dev
+      - libdrm-dev
+      - libxcb1-dev
+      - libvulkan-dev
+  rpm:
+    rpm:
+      arch: noarch
+    depends:
+      - bash
+      - python3
+      - plasma-workspace >= 6
+      - kwin-devel >= 6
+      - gcc-c++
+      - make
+      - cmake
+      - pkgconf-pkg-config
+      - gettext
+      - extra-cmake-modules
+      - qt6-qtbase-private-devel
+      - qt6-qtdeclarative-devel
+      - qt6-qttools
+      - kf6-kconfigwidgets-devel
+      - kf6-ki18n-devel
+      - kf6-kcmutils-devel
+      - libepoxy-devel
+      - libdrm-devel
+      - libxcb-devel
+      - vulkan-headers

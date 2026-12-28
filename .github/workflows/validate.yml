@@ -1,5 +1,5 @@
 name: Validate Rounded Setup
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
@@ -18,7 +18,7 @@ jobs:
           c++ -std=c++20 -Wall -Wextra -Werror -Ivendor/KDE-Rounded-Corners/src tests/test_transition.cpp -o /tmp/test-transition
           /tmp/test-transition
       - name: Install offscreen renderer dependencies
-        run: sudo apt-get update && sudo apt-get install -y libegl1-mesa-dev libgles2-mesa-dev
+        run: sudo apt-get update && sudo apt-get install -y gettext libegl1-mesa-dev libgles2-mesa-dev
       - name: Test rendered outline transparency
         run: |
           c++ -std=c++20 -Wall -Wextra -Werror tests/test_shader.cpp -o /tmp/test-shader $(pkg-config --cflags --libs egl glesv2)
@@ -32,6 +32,75 @@ jobs:
           chmod -x install.sh scripts/*.sh
           python3 tests/test-install.py
       - name: Check shell syntax
-        run: for file in install.sh scripts/*.sh tests/*.sh; do bash -n "$file" || exit 1; done
+        run: for file in install.sh packaging/kde-rounded-setup scripts/*.sh tests/*.sh; do bash -n "$file" || exit 1; done
       - name: Check Python syntax
         run: python3 -m py_compile scripts/*.py tests/*.py
+
+  native:
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install Plasma and native build dependencies
+        run: |
+          pacman -Syu --needed --noconfirm git cmake extra-cmake-modules qt6-tools qt6-wayland \
+            qt6-declarative kconfigwidgets ki18n kcmutils kwin plasma-workspace vulkan-headers \
+            libepoxy libxcb dbus pyside6 python-pillow spectacle kitty libkscreen mesa \
+            ttf-dejavu noto-fonts
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Prepare unprivileged desktop tests
+        run: |
+          useradd --create-home builder
+          bash scripts/package.sh /tmp/rounded.tar.gz
+          runuser -u builder -- tar -xzf /tmp/rounded.tar.gz -C /home/builder
+          pacman -Q kwin plasma-workspace qt6-base kconfigwidgets
+      - name: Compile KWin and run native, SVG and installer checks
+        run: |
+          cd /home/builder/kde-rounded-setup
+          runuser -u builder -- env QT_QPA_PLATFORM=offscreen bash scripts/build-effect.sh --test
+          runuser -u builder -- python3 tests/test-presets.py --render
+          runuser -u builder -- python3 tests/test-install.py
+      - name: Exercise Overview, Present Windows, and Kitty in virtual Wayland sessions
+        run: |
+          cd /home/builder/kde-rounded-setup
+          build=/home/builder/.cache/kde-rounded-setup/kwin-effect-build
+          for scale in 1 1.25 1.5 1.75 2; do
+            for test in overview kitty-blur; do
+              runuser -u builder -- env LIBGL_ALWAYS_SOFTWARE=1 bash "tests/test-$test.sh" "$build" "$scale"
+            done
+          done
+
+  packages:
+    needs: [assets, native]
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install package builders
+        run: pacman -Syu --needed --noconfirm git go python
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build and inspect source, Arch, Debian and RPM artifacts
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "v$(cat VERSION)" ]]; then
+            echo "Tag does not match VERSION" >&2
+            exit 1
+          fi
+          useradd --create-home builder
+          install -d -o builder /tmp/release
+          runuser -u builder -- env GOBIN=/home/builder/bin go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.43.4
+          runuser -u builder -- env PATH="/home/builder/bin:$PATH" bash scripts/release.sh /tmp/release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rounded-setup-${{ github.sha }}
+          path: /tmp/release/
+          if-no-files-found: error

@@ -50,7 +50,7 @@ const QJsonObject defaults{{u"radius"_s, sizes[2]}, {u"tooltipRadius"_s, u"follo
                            {u"transparency"_s, 16},
                            {u"motion"_s, true},
                            {u"sync"_s, false},
-                           {u"blur"_s, false}};
+                           {u"windowBlur"_s, false}, {u"blur"_s, false}};
 
 QString listText(QListWidget *list)
 {
@@ -93,7 +93,13 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
     headingFont.setPointSizeF(headingFont.pointSizeF() + 3);
     headingFont.setBold(true);
     heading->setFont(headingFont);
-    layout->addWidget(heading);
+    auto *presetHeading = new QHBoxLayout;
+    presetHeading->addWidget(heading, 1);
+    auto *demo = new QPushButton(QIcon::fromTheme(u"media-playback-start"_s), i18n("Match the demo"), content);
+    demo->setObjectName(u"matchDemo"_s);
+    demo->setToolTip(i18n("Preview circular 20 px corners, a 180 ms focus fade and window blur. Apply to save."));
+    presetHeading->addWidget(demo);
+    layout->addLayout(presetHeading);
     looks = new QBoxLayout(QBoxLayout::TopToBottom);
     auto *first = new QHBoxLayout;
     auto *second = new QHBoxLayout;
@@ -286,6 +292,15 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
     blur->setObjectName(u"popupBlur"_s);
     blur->setToolTip(i18n("Turning this on also enables KDE’s blur effect. Leave it off if you see color outside popup corners."));
     fields->addRow(blur);
+    windowBlur = new QCheckBox(i18n("Enable KWin blur for windows"), this);
+    windowBlur->setObjectName(u"windowBlur"_s);
+    fields->insertRow(fields->rowCount() - 1, windowBlur);
+    connect(blur, &QCheckBox::toggled, windowBlur, [this](bool on) {
+        if (on) windowBlur->setChecked(true);
+    });
+    connect(windowBlur, &QCheckBox::toggled, blur, [this](bool on) {
+        if (!on) blur->setChecked(false);
+    });
     auto *behaviorGroup = new QGroupBox(i18n("Motion and performance"), this);
     auto *behavior = new QVBoxLayout(behaviorGroup);
     auto *performancePage = new QWidget(ui.tabWidget);
@@ -432,6 +447,9 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
 
     schema = readJson(u"effect-controls.py"_s, {u"schema"_s});
     const auto presets = readJson(u"looks.py"_s);
+    const auto tour = presets.value(u"Match the demo"_s).toObject();
+    demo->setEnabled(!tour.isEmpty());
+    connect(demo, &QPushButton::clicked, this, [this, tour] { selectLook(tour); });
     int presetIndex = 0;
     const QStringList descriptions{i18n("12 px · Gray"), i18n("24 px · Glass"),
                                    i18n("18 px · Lilac"), i18n("24 px · Solid")};
@@ -516,7 +534,7 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
         Q_EMIT edited();
     };
     connect(transparency, &QSlider::valueChanged, this, change);
-    for (auto *box : {glass, motion, sync, blur})
+    for (auto *box : {glass, motion, sync, blur, windowBlur})
         connect(box, &QCheckBox::toggled, this, change);
     for (auto *box : {radius, tooltipRadius, accent})
         connect(box, &QComboBox::currentIndexChanged, this, change);
@@ -555,6 +573,7 @@ QJsonObject SetupPage::popupValues() const
             {u"transparency"_s, transparency->value()},
             {u"motion"_s, motion->isChecked()},
             {u"sync"_s, sync->isChecked()},
+            {u"windowBlur"_s, windowBlur->isChecked()},
             {u"blur"_s, blur->isChecked()}};
 }
 
@@ -587,6 +606,8 @@ void SetupPage::setPopup(const QJsonObject &v)
     accent->setCurrentIndex(accent->findData(color));
     glass->setChecked(v.value(u"glass"_s).toBool());
     transparency->setValue(v.value(u"transparency"_s).toInt(16));
+    if (v.contains(u"windowBlur"_s) || v.contains(u"blur"_s))
+        windowBlur->setChecked(v.value(u"windowBlur"_s).toBool(v.value(u"blur"_s).toBool()));
     if (v.contains(u"blur"_s))
         blur->setChecked(v.value(u"blur"_s).toBool());
     if (v.contains(u"motion"_s))
@@ -622,8 +643,9 @@ void SetupPage::reload()
     const auto themePath = qEnvironmentVariable("XDG_DATA_HOME", QDir::homePath() + u"/.local/share"_s)
                            + u"/plasma/desktoptheme/Default-Rounded-Popups/plasmarc"_s;
     const KConfig theme(themePath, KConfig::SimpleConfig);
-    baseline[u"blur"_s] = kwin->group(u"Plugins"_s).readEntry("blurEnabled", false)
-                          && theme.group(u"BlurBehindEffect"_s).readEntry("enabled", true);
+    baseline[u"windowBlur"_s] = kwin->group(u"Plugins"_s).readEntry("blurEnabled", true);
+    baseline[u"blur"_s] = baseline.value(u"windowBlur"_s).toBool()
+                          && QFileInfo::exists(themePath) && theme.group(u"BlurBehindEffect"_s).readEntry("enabled", true);
     baselineWindows = windowValues();
     setPopup(baseline);
     auto initial = popupValues();
@@ -656,10 +678,11 @@ bool SetupPage::apply()
     if (current != baseline) {
         QStringList args{u"--keep-motion"_s, u"--theme-only"_s, u"--solid"_s, u"--radius"_s, sizes.value(radius->currentIndex()), u"--accent"_s, accent->currentData().toString()};
         args << u"--tooltip-radius"_s << tooltipRadius->currentData().toString();
-        if (blur->isChecked() == baseline.value(u"blur"_s).toBool())
+        if (blur->isChecked() == baseline.value(u"blur"_s).toBool() &&
+            windowBlur->isChecked() == baseline.value(u"windowBlur"_s).toBool())
             args << u"--keep-blur"_s;
         else
-            args << (blur->isChecked() ? u"--blur"_s : u"--no-blur"_s);
+            args << (blur->isChecked() ? u"--blur"_s : windowBlur->isChecked() ? u"--window-blur"_s : u"--no-blur"_s);
         if (glass->isChecked())
             args << u"--transparency"_s << QString::number(transparency->value());
         if (motion->isChecked() != baseline.value(u"motion"_s).toBool())
@@ -861,6 +884,11 @@ void SetupPage::resizeEvent(QResizeEvent *event)
 {
     QWidget::resizeEvent(event);
     looks->setDirection(width() < 770 ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+    // Recalculate the full page after the preset rows wrap. The scroll area
+    // can otherwise keep the old row widths when switching from a wide page.
+    auto *page = looks->parentWidget()->layout();
+    page->invalidate();
+    page->activate();
 }
 
 void SetupPage::rememberEdit()

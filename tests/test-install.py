@@ -89,6 +89,7 @@ with tempfile.TemporaryDirectory(prefix="rounded test ") as tmp:
         *.reconfigure) exit 0 ;;
         *) exit 1 ;;
     esac""")
+    fake("msgfmt", "exit 0")
     fake("plasmashell", "echo plasmashell 6.8")
     fake("plasma-apply-desktoptheme", """
         if [ "$1" = --list-themes ]; then
@@ -96,6 +97,7 @@ with tempfile.TemporaryDirectory(prefix="rounded test ") as tmp:
             echo " * $current (current theme for this Plasma session)"
         else
             echo "$1" >> "$HOME/style-calls"
+            if [ "$1" = "$IGNORE_STYLE" ]; then exit 0; fi
             if [ "$1" = "$FAIL_ONCE" ] && [ ! -e "$HOME/style-failed" ]; then
                 touch "$HOME/style-failed"
                 exit 1
@@ -180,6 +182,23 @@ END""")
         assert run("kreadconfig6", "--file", home / "CONFIG/kdeglobals", "--group", "KDE",
                    "--key", "AnimationDurationFactor", "--default", "unset") == "unset"
     del os.environ["TEST_WATCHER_FAIL"]
+    # The previous style can have whitespace. Unknown listings must not be
+    # reinterpreted as Breeze, even when Breeze happens to be installed.
+    current = home / "active-style"
+    current.write_text("")
+    run("./install.sh", "--theme-only", fail=True)
+    assert not dest.exists() and not (state / "settings.json").exists()
+    current.write_text("My Plasma Style")
+    shutil.copytree(styles / "default", styles / current.read_text())
+    run("./install.sh", "--theme-only", "--keep-motion", "--keep-blur")
+    assert json.loads((state / "settings.json").read_text())["theme"] == "My Plasma Style"
+    os.environ["IGNORE_STYLE"] = "My Plasma Style"
+    run("./install.sh", "--restore", fail=True)
+    assert current.read_text() == dest.name and (state / "settings.json").exists()
+    del os.environ["IGNORE_STYLE"]
+    run("./install.sh", "--restore")
+    assert current.read_text() == "My Plasma Style"
+    current.write_text("default")
     calls = home / "CACHE/dbus-calls"
     os.environ["TEST_BLUR_LOADED"] = "false"
     old_plugin = home / ".local/lib/qt6/plugins/plasma/kcms/systemsettings/kcm_kde_rounded_setup.so"
@@ -194,11 +213,23 @@ END""")
     old_source = home / "old checkout/vendor/KDE-Rounded-Corners"
     cache.write_text(f"CMAKE_HOME_DIRECTORY:INTERNAL={old_source}\n")
     run("./install.sh", "--setup", "--solid", fail=True)
+    os.environ["FAIL"] = dest.name
+    run("./install.sh", "--setup", fail=True)
+    del os.environ["FAIL"]
+    assert (state / "user-effect.json").exists() and not dest.exists()
+    assert not (state / "settings.json").exists()
+    assert json.loads(run("./install.sh", "--diagnose"))["setupIncomplete"]
+    os.environ["IGNORE_STYLE"] = dest.name
+    run("./install.sh", "--setup", fail=True)
+    assert current.read_text() == "default" and not dest.exists()
+    del os.environ["IGNORE_STYLE"]
+    run("./install.sh", "--upgrade", fail=True)
     run("./install.sh", "--setup")
     theme_blur = ["--file", dest / "plasmarc", "--group", "BlurBehindEffect", "--key", "enabled"]
     assert run("kreadconfig6", *theme_blur) == "false"
     assert "defaultWallpaperTheme" in (dest / "plasmarc").read_text()
     report = json.loads(run("./install.sh", "--diagnose"))
+    assert not report["setupIncomplete"]
     assert report["paused"] is False and report["roundedTheme"] is True
     assert report["popupBlurRequested"] is False
     assert report["blurRadiusSupport"] is True
@@ -292,6 +323,9 @@ END""")
     assert run("kreadconfig6", "--file", home / "CONFIG/kdeglobals", "--group", "KDE",
                "--key", "AnimationDurationFactor") == "0.75"
     assert "org.kde.kwin.Effects.loadEffect blur" not in calls.read_text()
+    run("./install.sh", "--theme-only", "--window-blur", "--keep-motion")
+    assert run("kreadconfig6", *theme_blur) == "false"
+    assert run("kreadconfig6", *blur_key) == "true"
     cmake_files.mkdir()
     cache.write_text(f"CMAKE_HOME_DIRECTORY:INTERNAL={ROOT / 'vendor/KDE-Rounded-Corners'}\n")
     style_calls = home / "style-calls"
@@ -504,6 +538,8 @@ END""")
         assert restored == ("__MISSING__" if old is None else old), (key, old, restored)
     assert not dest.exists() and not (state / "settings.json").exists()
     assert not surface_record.exists() and not (state / "rounded-style-active").exists()
+    assert "updated" in run("./install.sh", "--setup")
+    assert not dest.exists() and not (state / "settings.json").exists()
     # Simulate surface settings left behind by an older uninstall script.
     surface_record.write_bytes(originals["surfaces.json"])
     run("./install.sh", "--theme-only", "--radius", "small")

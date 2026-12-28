@@ -67,6 +67,14 @@ fi
     auto button=[&](const QString &name){auto *b=page.findChild<QPushButton *>(name);if(!b)qFatal("Missing button");return b;};
     auto click=[&](const QString &name){button(name)->click();app.processEvents();};
     auto finish=[&]{QElapsedTimer timer;timer.start();while(page.busy() && timer.elapsed()<15000){app.processEvents();QThread::msleep(5);}app.processEvents();return !page.busy();};
+    auto *sample = page.findChild<QWidget *>(u"surfacePreview"_s);
+    const auto initialSample = sample->grab().toImage();
+    auto alternate = windows;
+    alternate[u"inactiveOutline"_s] = 7;
+    alternate[u"inactivePrimaryColor"_s] = u"#ee3322"_s;
+    page.reload(alternate);
+    if (initialSample == sample->grab().toImage()) return 80;
+    page.reload(windows);
     auto *live = page.findChild<QCheckBox *>(u"surfaceLive"_s);
     auto *slider = page.findChild<QSlider *>(u"surfaceSlider"_s);
     auto *amount = page.findChild<QSpinBox *>(u"surfaceAmount"_s);
@@ -94,6 +102,9 @@ fi
     if (!status || !status->text().contains(u"Sign out"_s)) return 76;
     page.reload(windows);
     if (status->text().contains(u"Sign out"_s)) return 77;
+    if (!button(u"surfaceTab1"_s)->text().contains(u"shared"_s) ||
+        !button(u"surfaceTab1"_s)->toolTip().contains(u"optional"_s) ||
+        button(u"surfaceTab1"_s)->shortcut() != QKeySequence(u"Alt+2"_s)) return 78;
     click(u"surfaceCorner2"_s);
     if (argc>1) page.grab().save(QString::fromLocal8Bit(argv[1])+u"-shared.png"_s);
     QElapsedTimer debounce;
@@ -128,6 +139,7 @@ fi
     click(u"surfaceRedo"_s); if (!page.changed()) return 61;
     auto *preview=page.findChild<QWidget *>(u"surfacePreview"_s);page.grab();
     if(preview->property("effectiveRadius").toDouble()!=12)return 3;
+    if (!preview->accessibleName().contains(u"unfocused"_s)) return 79;
     click(u"surfaceCompare0"_s);page.grab();if(preview->property("effectiveRadius").toDouble()!=24)return 4;
     click(u"surfaceTab1"_s);click(u"surfaceFinish0"_s);click(u"surfaceCorner0"_s);
     if (!button(u"surfaceFinish0"_s)->isVisible()) return 29;

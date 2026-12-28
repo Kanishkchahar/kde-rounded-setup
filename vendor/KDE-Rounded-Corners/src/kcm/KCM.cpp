@@ -95,6 +95,21 @@ ShapeCorners::KCM::KCM(QObject *parent, const KPluginMetaData &args) : KCModule(
                 child->setVisible(enabled);
         });
     }
+    // Collapsing these controls must never switch off a configured layer.
+    auto *layers = new QToolButton(ui->outlinesScrollContents);
+    layers->setObjectName(QStringLiteral("extraOutlineLayers"));
+    layers->setText(i18n("Secondary and outer outlines"));
+    layers->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    layers->setCheckable(true);
+    layers->setArrowType(Qt::RightArrow);
+    ui->verticalLayout_6->insertWidget(ui->verticalLayout_6->indexOf(ui->secondaryOutline), layers, 0, Qt::AlignLeft);
+    for (auto *group : {ui->secondaryOutline, ui->outerOutline}) {
+        group->hide();
+        connect(layers, &QToolButton::toggled, group, &QWidget::setVisible);
+    }
+    connect(layers, &QToolButton::toggled, layers, [layers](bool open) {
+        layers->setArrowType(open ? Qt::DownArrow : Qt::RightArrow);
+    });
     easy = new EasyControls(*ui,this);
     // Stop proxy callbacks before the form's models emit reset signals during teardown.
     connect(widget(),&QObject::destroyed,this,[this] { delete easy; easy=nullptr; });
@@ -194,6 +209,9 @@ ShapeCorners::KCM::KCM(QObject *parent, const KPluginMetaData &args) : KCModule(
             for (auto *toggle : page->findChildren<QToolButton *>())
                 if (toggle->isCheckable() && toggle->isVisibleTo(page)) toggle->setChecked(true);
         }
+        if (ui->secondaryOutline->isAncestorOf(target) || ui->outerOutline->isAncestorOf(target)
+            || target == ui->secondaryOutline || target == ui->outerOutline)
+            ui->outlineTab->findChild<QToolButton *>(QStringLiteral("extraOutlineLayers"))->setChecked(true);
         QTimer::singleShot(0, target, [search, target] {
             search->clear();
             target->setFocus();
@@ -350,13 +368,26 @@ ShapeCorners::KCM::KCM(QObject *parent, const KPluginMetaData &args) : KCModule(
         ui->kcfg_Squircleness->setEnabled(useSquircle);
     });
 
-    // Show each outline's gradient controls (second color + angle) only while its "Gradient" box is ticked.
+    // A gradient can stay enabled while its color and angle fields are folded.
     const auto wireGradientDisclosure = [this](QAbstractButton *toggle, const QList<QWidget *> &widgets) {
-        const auto apply = [toggle, widgets] {
-            for (auto *const widget: widgets) {
-                widget->setVisible(toggle->isChecked());
-            }
+        auto *details = new QToolButton(toggle->parentWidget());
+        details->setObjectName(toggle->objectName() + QStringLiteral("Details"));
+        details->setText(i18n("Color and angle"));
+        details->setCheckable(true);
+        details->setChecked(true);
+        details->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        auto *form = toggle->parentWidget()->findChild<QFormLayout *>();
+        int row;
+        QFormLayout::ItemRole role;
+        form->getWidgetPosition(toggle, &row, &role);
+        form->setWidget(row, QFormLayout::FieldRole, details);
+        const auto apply = [toggle, details, widgets] {
+            details->setVisible(toggle->isChecked());
+            details->setArrowType(details->isChecked() ? Qt::DownArrow : Qt::RightArrow);
+            for (auto *widget : widgets)
+                widget->setVisible(toggle->isChecked() && details->isChecked());
         };
+        connect(details, &QToolButton::toggled, this, apply);
         connect(toggle, &QAbstractButton::toggled, this, apply);
         apply();
     };

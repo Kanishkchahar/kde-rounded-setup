@@ -27,6 +27,8 @@ Recorded on Plasma 6.8.4 on Wayland. Follow the animated guides to see where eac
 
 Use a **Plasma 6 Wayland session** and run the installer as your desktop user, without `sudo`. The effect builds against your installed KWin. Check the [development packages](docs/setup.md#requirements) first.
 
+Using a local package? See [Arch, Fedora and Ubuntu instructions](docs/setup.md#distribution-packages) and the [tested compatibility matrix](docs/compatibility.md). The steps below use the source tree.
+
 ### 1. Check your system
 
 ```sh
@@ -57,6 +59,8 @@ Try **App windows → Circular**, then move the radius slider. Press **Meta + W*
 <a id="window-corners"></a>
 
 ## Match the demo
+
+Choose **Advanced settings → Looks → Match the demo**, review the preview and click **Apply**. The preset turns on KWin blur for windows, keeps popup blur off and preserves app rules, color sync and desktop animation speed. Kitty’s own background still needs the settings below.
 
 ![Square, small curve, soft square and circular corner profiles](docs/images/corners.svg)
 
@@ -93,6 +97,8 @@ Rounded Setup leaves Kitty’s configuration alone. [Check terminal blur support
 ## Customize
 
 ### Windows and app rules
+
+The preview shows focused and unfocused windows together. Use **Alt+1**, **Alt+2** and **Alt+3** to switch between App windows, Notifications and Menus & popups.
 
 | [App windows](docs/screenshots/combined-settings.png) | [Advanced settings](docs/screenshots/compact.png) |
 | --- | --- |
@@ -134,6 +140,7 @@ Run `bash install.sh --diagnose` to see the loaded effect, active style and supp
 
 | Symptom | What to check |
 | --- | --- |
+| First setup stopped after installing the plugin | If `setupIncomplete` is true, fix the reported error and rerun the original install command. [Recovery instructions](docs/setup.md#troubleshooting) |
 | Colored patches outside the launcher or clipboard | Run `bash install.sh --repair-popups`. It activates **Default Rounded Popups** and clears the popup blur request while keeping KWin blur and saved radii. |
 | Terminal blur spills past the corners | Check for `blurRadiusSupport: true` and a loaded Blur effect. Sign out and back in if you just upgraded. |
 | Window previews stay square | Look for `overview` and `windowview` in `thumbnailSupport`. Check the app’s rule and any exclusions. |

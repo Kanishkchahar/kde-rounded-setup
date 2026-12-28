@@ -10,6 +10,10 @@ namespace ShapeCorners {
 void paintLandscape(QPainter &p, const QRectF &bounds, bool dark);
 QPainterPath previewCornerPath(QRectF box, double radius, double squircleBlend);
 
+void paintPreviewOutlines(QPainter &p, const QRectF &card, double radius, double blend,
+                          const QJsonObject &windows, const QPalette &palette,
+                          double focus, double zoom = 1);
+
 // A local illustration only: never changes KWin or desktop configuration.
 class Preview final : public QWidget {
 public:
@@ -32,6 +36,5 @@ private:
     bool skipRound() const;
     bool skipOutline() const;
     double number(const QString &active, const QString &inactive) const;
-    QColor color(const QString &stem, bool inactive, bool second = false) const;
 };
 }

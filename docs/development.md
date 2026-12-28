@@ -53,3 +53,20 @@ bash scripts/package.sh
 This writes `~/.cache/kde-rounded-setup/kde-rounded-setup.tar.gz` or accepts an output path as the first argument. The archive includes the working sources, tests, documentation and licenses. It excludes Git metadata, Python caches and local build directories. Extract it on the target computer and use the same [installation steps](../README.md#install).
 
 For a distribution build, `bash scripts/build-effect.sh --prefix /usr` configures and builds without installing. Stage the CMake installation under a packaging directory with `DESTDIR`. The user installer is independent of that system packaging path.
+
+## Local release build
+
+Set the version in `VERSION` and update the changelog and [compatibility matrix](compatibility.md). Run the tests above. On an Arch build machine with base-devel, Go, Python, libarchive and zstd, build the package generator and run the release script as a regular user.
+
+```bash
+go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.43.4
+PATH="$(go env GOPATH)/bin:$PATH" bash scripts/release.sh
+cd "dist/v$(cat VERSION)"
+sha256sum -c SHA256SUMS
+```
+
+The release script creates the source tarball, Arch package, AUR submission files, DEB, RPM, KDE Store materials and checksums. It stages files in a temporary directory, checks each package against the same source tree and runs the launcher help and asset validator after extraction. The default output directory is versioned. An optional first argument overrides that directory.
+
+The source archive excludes the large desktop tour, animation and streaming page. The packaged README links to the online player through a local poster. The same version and source contents must be used when generating the AUR checksum and the release download. The AUR archive contains a PKGBUILD and .SRCINFO targeting the corresponding GitHub release URL. That URL will only resolve once the matching source archive is published. To test offline, place the matching source archive alongside the PKGBUILD before running makepkg.
+
+The KDE Store kit contains the listing and original screenshots. Pair it with the matching source archive for manual submission. Check license and attribution details before distribution. The [validation workflow](https://github.com/Kanishkchahar/kde-rounded-setup/blob/main/.github/workflows/validate.yml) builds artifacts after the portable and native jobs pass. It has read-only repository access and performs no publishing.

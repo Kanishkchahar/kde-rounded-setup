@@ -22,6 +22,7 @@ set(effect_SRCS
 kconfig_add_kcfg_files(effect_SRCS Config.kcfgc)
 kcoreaddons_add_plugin(kwin4_effect_shapecorners SOURCES ${effect_SRCS} INSTALL_NAMESPACE "${KWIN_NAMESPACE_PREFIX}/effects/plugins/")
 
+target_include_directories(kwin4_effect_shapecorners PRIVATE "${ROUNDED_VULKAN_INCLUDE}")
 target_link_libraries(kwin4_effect_shapecorners
     Qt${QT_MAJOR_VERSION}::DBus
     KF${QT_MAJOR_VERSION}::ConfigGui

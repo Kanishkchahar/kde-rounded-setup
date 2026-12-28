@@ -9,7 +9,7 @@ import sys
 import time
 from contextlib import contextmanager
 
-from compatibility import EFFECT, query
+from compatibility import QDBUS, EFFECT, query
 
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
 STATE = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "kde-rounded-setup"
@@ -51,10 +51,10 @@ def enabled():
 def active_theme():
     output = subprocess.check_output(["plasma-apply-desktoptheme", "--list-themes"], text=True,
                                      env=dict(os.environ, LC_ALL="C"), timeout=8)
-    match = re.search(r"^\s*\*\s*(\S+)\s+\(current theme for this Plasma session\)", output, re.M)
-    if not match:
+    names = re.findall(r"^[ \t]*\*[ \t]*(.+?)[ \t]+\(current theme for this Plasma session\)[ \t]*$", output, re.M)
+    if len(names) != 1 or "/" in names[0] or names[0] in (".", "..") or names[0].startswith("-"):
         raise ValueError("Could not identify the current Plasma style.")
-    return match.group(1)
+    return names[0]
 
 
 def switch_theme(name):
@@ -112,7 +112,7 @@ def sync_appearance(turn_on):
         try:
             value = read(BLUR)
             if value is None:
-                subprocess.run(["qdbus6", "org.kde.KWin", "/KWin", "org.kde.KWin.reconfigure"],
+                subprocess.run([QDBUS, "org.kde.KWin", "/KWin", "org.kde.KWin.reconfigure"],
                                capture_output=True, timeout=5, check=True)
             else:
                 query("loadEffect" if value == "true" else "unloadEffect", "blur")

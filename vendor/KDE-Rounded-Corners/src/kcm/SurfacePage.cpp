@@ -161,7 +161,7 @@ QString surfaceStyle(const QPalette &palette)
     const auto panel = mix(window, Qt::white, dark ? .028 : .90).name();
     const auto border = mix(window, text, .16).name();
     const auto ink = text.name();
-    const auto muted = mix(window, text, .73).name();
+    const auto muted = mix(window, text, .84).name();
     const auto highlight = palette.highlight().color();
     const auto accent = mix(highlight, text, dark ? .30 : .40).name();
     const auto selected = mix(QColor(panel), highlight, dark ? .17 : .11).name();
@@ -181,6 +181,7 @@ QString surfaceStyle(const QPalette &palette)
         #surfaceSettings QSlider::sub-page:horizontal { background: %6; border-radius: 2px; }
         #surfaceSettings QSlider::handle:horizontal { background: %6; width: 15px; margin: -5px 0; border-radius: 7px; }
         #surfaceSettings QLabel[secondary="true"] { color: %5; }
+        #surfaceSettings QSlider::handle:horizontal:focus { border: 2px solid %4; }
         #surfaceSettings #surfaceNavigation {
             background: %2; border: 1px solid %3; border-radius: 10px;
         }
@@ -265,7 +266,7 @@ QString ShapeCorners::advancedStyle(const QPalette &palette)
             mix(window, Qt::white, dark ? .028 : .90).name(), mix(window, text, .16).name(),
             mix(window, accent, dark ? .22 : .14).name(), text.name(),
             mix(accent, text, dark ? .30 : .40).name(), mix(window, text, .48).name(),
-            mix(window, text, .73).name());
+            mix(window, text, .84).name());
 }
 
 // A category-specific illustration. It never reads or writes desktop state.
@@ -320,62 +321,55 @@ public:
         setProperty("category",category);
         const bool glass=value.value(u"glass"_s).toBool();
         if(category==0) {
-            const QRectF box(32, 24, canvasWidth - 64, canvasHeight - 48);
             const double blend = value.value(u"squircle"_s).toBool()
                 ? value.value(u"squircleness"_s).toDouble() : 0;
-            card(box,r,false,false,blend);
-            const double outline = qBound(0.0, value.value(u"outline"_s).toDouble(), 8.0);
-            if (outline > 0) {
-                QColor rim(value.value(u"activePrimaryColor"_s).toString());
-                if (value.value(u"activePrimaryPalette"_s).toBool()) {
-                    const int role = qBound(0, value.value(u"activePrimaryRole"_s).toInt(), int(QPalette::NColorRoles) - 1);
-                    rim = palette().color(QPalette::Active, static_cast<QPalette::ColorRole>(role));
-                }
-                if (!rim.isValid())
-                    rim = ink;
-                rim.setAlpha(qBound(0, value.value(u"activePrimaryAlpha"_s).toInt(255), 255));
-                const double inset = outline / 2;
-                const double rimRadius = qMax(0.0, r - inset);
-                p.setBrush(Qt::NoBrush);
-                p.setPen(QPen(rim, outline));
-                p.drawPath(previewCornerPath(box.adjusted(inset, inset, -inset, -inset), rimRadius, blend));
-            }
-            const auto separator = mix(palette().base().color(), ink, .13);
-            text(QRectF(54,34,250,30), i18n("Files"), 12, true);
-            p.setPen(QPen(ink,1.6));
-            p.drawLine(404,52,415,52);
-            p.drawRect(QRectF(434,44,10,10));
-            p.drawLine(464,44,474,54);
-            p.drawLine(464,54,474,44);
-            p.setPen(QPen(separator,1));
-            p.drawLine(33,74,497,74);
-            p.drawLine(161,74,161,275);
-            p.setPen(Qt::NoPen);
-            p.setBrush(mix(palette().base().color(), accent, .23));
-            p.drawRoundedRect(QRectF(43,88,107,32),6,6);
-            text(QRectF(54,88,102,32), i18n("Home"), 10, true);
-            text(QRectF(54,126,102,30), i18n("Downloads"), 10);
-            text(QRectF(54,162,102,30), i18n("Recent"), 10);
-            const auto names=QStringList{i18n("Documents"),i18n("Pictures"),i18n("Music")};
-            for (int i=0; i<3; ++i) {
-                const double x = 218 + i * 110;
+            const auto separator = mix(palette().base().color(), ink, .16);
+            auto window = [&](QRectF box, bool inactive) {
+                const double radius = inactive ? value.value(u"inactiveRadius"_s).toDouble(r) : r;
+                card(box, radius, false, false, blend);
+                p.save();
+                p.setClipPath(previewCornerPath(box, radius, blend), Qt::IntersectClip);
+                p.translate(box.topLeft());
+                const QString title = inactive ? i18n("Unfocused") : i18n("Focused");
+                text(QRectF(24, 10, 240, 30), title, 12, true);
+                p.setPen(QPen(ink, 1.5));
+                const int x = int(box.width()) - 34;
+                p.drawLine(x-65, 29, x-55, 29);
+                p.drawRect(QRectF(x-36, 20, 10, 10));
+                p.drawLine(x-4, 20, x+5, 29);
+                p.drawLine(x-4, 29, x+5, 20);
+                p.setPen(QPen(separator, 1));
+                p.drawLine(0, 50, int(box.width()), 50);
+                p.drawLine(113, 50, 113, 220);
                 p.setPen(Qt::NoPen);
-                p.setBrush(accent.darker(127));
-                p.drawRoundedRect(QRectF(x-25,129,23,14),4,4);
-                p.drawRoundedRect(QRectF(x-25,134,50,34),5,5);
-                p.setBrush(QColor("#f4f6fc"));
-                p.drawRoundedRect(QRectF(x-21,137,42,16),2,2);
-                QLinearGradient folder(0,140,0,171);
-                folder.setColorAt(0, accent.lighter(121));
-                folder.setColorAt(1, accent);
-                p.setBrush(folder);
-                p.drawRoundedRect(QRectF(x-25,141,50,31),5,5);
-                QFont label = font();
-                label.setPointSize(10);
-                p.setFont(label);
-                p.setPen(ink);
-                p.drawText(QRectF(x-54,182,108,24),Qt::AlignCenter,names[i]);
-            }
+                p.setBrush(mix(palette().base().color(), accent, .22));
+                p.drawRoundedRect(QRectF(12, 64, 89, 29), 6, 6);
+                text(QRectF(21, 64, 85, 29), i18n("Home"), 10, true);
+                text(QRectF(21, 101, 90, 29), i18n("Recent"), 10);
+                text(QRectF(21, 138, 90, 29), i18n("Trash"), 10);
+                const QStringList names{i18n("Documents"), i18n("Pictures"), i18n("Music")};
+                for (int i = 0; i < names.size(); ++i) {
+                    const double center = 165 + i * 93;
+                    p.setPen(Qt::NoPen);
+                    p.setBrush(accent.darker(130));
+                    p.drawRoundedRect(QRectF(center-24, 89, 23, 14), 4, 4);
+                    p.drawRoundedRect(QRectF(center-24, 94, 48, 33), 5, 5);
+                    p.setBrush(QColor("#f4f6fc"));
+                    p.drawRoundedRect(QRectF(center-20, 97, 40, 16), 2, 2);
+                    QLinearGradient folder(0, 99, 0, 131);
+                    folder.setColorAt(0, accent.lighter(121));
+                    folder.setColorAt(1, accent);
+                    p.setBrush(folder);
+                    p.drawRoundedRect(QRectF(center-24, 101, 48, 30), 5, 5);
+                    p.setPen(ink);
+                    p.drawText(QRectF(center-46, 139, 92, 25), Qt::AlignCenter,
+                               p.fontMetrics().elidedText(names[i], Qt::ElideRight, 90));
+                }
+                p.restore();
+                paintPreviewOutlines(p, box, radius, blend, value, palette(), inactive ? 1 : 0);
+            };
+            window(QRectF(105, 20, 404, 201), true);
+            window(QRectF(22, 80, 404, 201), false);
         } else if(category==1) {
             QRectF box(canvasWidth*0.13,canvasHeight/2.0-65,canvasWidth*0.74,130);card(box,r,glass);
             p.setBrush(accent);p.setPen(Qt::NoPen);p.drawRoundedRect(QRectF(box.x()+18,box.y()+24,44,44),12,12);
@@ -470,6 +464,10 @@ SurfacePage::SurfacePage(QWidget *parent):QWidget(parent)
         button->setIcon(QIcon::fromTheme(icons[tabs->id(button)]));
     }
     outer->addWidget(navigation);
+    for (int i = 0; i < tabs->buttons().size(); ++i) {
+        auto *button = tabs->button(i);
+        button->setToolTip(i18n("%1 (%2)", titles[i], QKeySequence(QStringLiteral("Alt+%1").arg(i + 1)).toString(QKeySequence::NativeText)));
+    }
 
     auto *scroll = new QScrollArea(this);
     scroll->setObjectName(u"surfaceScroll"_s);
@@ -853,6 +851,11 @@ QJsonObject SurfacePage::readSurfaceState()
     themeActive = values.value(u"roundedTheme"_s).toBool();
     available = themeActive && values.value(u"available"_s).toBool();
     shared = values.value(u"shared"_s).toBool();
+    auto *notifications = tabs->button(1);
+    notifications->setToolTip(shared ?
+        i18n("Preview only. Change shared settings in Menus & popups or install the optional notification applet. (Alt+2)") :
+        i18n("Notifications (Alt+2)"));
+    notifications->setAccessibleDescription(notifications->toolTip());
     canRepair = values.value(u"canRepair"_s).toBool();
     needsRelogin = values.value(u"needsRelogin"_s).toBool();
     windowsLive = values.value(u"windowsLive"_s).toBool();
@@ -926,7 +929,7 @@ void SurfacePage::refresh()
     redo->setEnabled(enabled && !busy() && history[selected].canRedo());
     const auto &v=draft[selected];const bool dirty=v!=saved[selected];
     corners->button(launcherStyle)->setToolTip(selected == 0 ?
-        i18n("24 px circular corners with a subtle one-pixel rim.") : i18n("24 px circular corners."));
+        i18n("24 px circular corners with a 3 px outline.") : i18n("24 px circular corners."));
     const auto &styles = selected == 0 ? windowCorners : popupCorners;
     for (int index = 0; index < styles.size(); ++index) {
         corners->button(index)->setProperty("windowShape", selected == 0);
@@ -1009,8 +1012,11 @@ void SurfacePage::refresh()
     more->setEnabled(enabled && !busy());
     for (int i = 0; i < 3; ++i) {
         const bool unsaved = draft[i] != saved[i] && !(shared && i == 1);
-        tabs->button(i)->setText(QString(titles[i]).replace(u"&"_s, u"&&"_s) + (unsaved ? u" •"_s : QString()));
+        const QString title = shared && i == 1 ? i18n("Notifications (shared)") : titles[i];
+        tabs->button(i)->setText(QString(title).replace(u"&"_s, u"&&"_s) + (unsaved ? u" •"_s : QString()));
+        tabs->button(i)->setShortcut(QKeySequence(QStringLiteral("Alt+%1").arg(i + 1)));
     }
+    preview->setAccessibleName(selected == 0 ? i18n("Focused and unfocused windows") : titles[selected]);
     preview->category = selected;
     preview->value = comparison->checkedId() == 0 ? (saveLive ? original[selected] : saved[selected]) : v;
     preview->update();

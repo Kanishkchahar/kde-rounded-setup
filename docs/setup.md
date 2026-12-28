@@ -23,7 +23,53 @@ bash install.sh --theme-only --keep-blur --keep-motion
 
 The rounded style disables its own blur request by default. This keeps the translucent launcher and clipboard clean at the corners even if KDE enables global blur later. Use `--keep-blur` to keep KWin blur for other apps. It also preserves an explicit blur choice already saved in the rounded style. If you opt into `--blur`, Plasma can blur outside the curved frame. When the popup blur setting changes, the installer briefly switches to Breeze and back so Plasma reloads it.
 
+## Distribution packages
+
+The Arch, Fedora and Ubuntu packages include the source and a `kde-rounded-setup` command. Install the matching package from a release directory. Each user then builds the effect for their desktop with the commands below. [Check the tested versions](compatibility.md).
+
+| Distribution | Local package command |
+| --- | --- |
+| Arch Linux | `sudo pacman -U ./kde-rounded-setup-1.1.0-1-any.pkg.tar.zst` |
+| Fedora 45 | `sudo dnf install ./kde-rounded-setup-1.1.0-1.noarch.rpm` |
+| Ubuntu 26.04 | `sudo apt install ./kde-rounded-setup_1.1.0-1_all.deb` |
+
+Run these commands **as your desktop user**. The first setup changes global blur and animation speed. Use `kde-rounded-setup --keep-blur --keep-motion` instead of the second command to preserve both.
+
+```sh
+kde-rounded-setup --check
+kde-rounded-setup --setup
+```
+
+Sign out and back in. After package or KWin updates, run `kde-rounded-setup --upgrade` and start a new session. Before removing the system package, run `kde-rounded-setup --uninstall` for every user who installed the effect. The package manager only owns the shared source and launcher.
+
+### Building directly from source
+
+For a full build on an existing Plasma 6 desktop, install the development dependencies for your distribution. The package commands above already request these dependencies. The optional notification applet has [additional requirements](#independent-notification-styles).
+
+**Arch Linux**
+
+```sh
+sudo pacman -Syu --needed base-devel cmake extra-cmake-modules kwin qt6-base qt6-declarative qt6-tools kconfigwidgets kcmutils ki18n libepoxy libxcb vulkan-headers python
+```
+
+**Fedora 45** — [KWin development package](https://packages.fedoraproject.org/pkgs/kwin/kwin-devel/index.html)
+
+```sh
+sudo dnf install gcc-c++ make cmake gettext pkgconf-pkg-config extra-cmake-modules kwin-devel qt6-qtbase-private-devel qt6-qtdeclarative-devel qt6-qttools kf6-kconfigwidgets-devel kf6-ki18n-devel kf6-kcmutils-devel libepoxy-devel libdrm-devel libxcb-devel vulkan-headers python3
+```
+
+**Ubuntu 26.04** — [KWin development package](https://packages.ubuntu.com/resolute/kwin-dev)
+
+```sh
+sudo apt update
+sudo apt install build-essential cmake pkg-config gettext extra-cmake-modules kwin-dev qt6-base-private-dev qt6-declarative-dev qdbus-qt6 libkf6configwidgets-dev libkf6i18n-dev libkf6kcmutils-dev libepoxy-dev libdrm-dev libxcb1-dev libvulkan-dev python3
+```
+
+Then run `bash install.sh --check` from the extracted source. The installer can locate Qt 6 D-Bus tools named `qdbus6`, `qdbus-qt6` or `/usr/lib/qt6/bin/qdbus`.
+
 ## Terminal blur
+
+To enable blur for windows and keep it off for popups, use **Advanced settings → Looks → Enable KWin blur for windows** and leave **Blur behind popups** unchecked. The installer option is `--window-blur`.
 
 On KWin 6.8 Wayland, the effect matches the blur mask to circular corners on frameless windows that request blur. Existing native frame radii and squircle shapes are left alone. In Kitty, enable `background_blur 1` with `background_opacity` below 1 and `hide_window_decorations yes`. Enable Blur in KDE Desktop Effects. The installer leaves Kitty's configuration alone.
 
@@ -53,7 +99,7 @@ Open **Desktop Effects → Rounded Setup → Advanced settings**. Search in the 
 
 - Under **Corners**, choose circular or soft square corners, then adjust the radius. The maximized and tiled controls can inherit the normal radius or use a different one. Disable the option to keep those windows square before setting overrides.
 - Floating and tiled windows have a 3 px outline by default. Focused windows use the full app highlight. Other windows use the theme’s inactive highlight at 80% opacity. Maximized and fullscreen windows stay borderless. The effect reads the color scheme the app shares with KWin and falls back to KDE’s palette. Apps with private themes, including many terminals, may use different colors inside the window.
-- Under **Borders**, choose the primary border and open **More controls** for opacity, gradients and additional layers. Use `--lightweight-effect` for a borderless installation.
+- Under **Borders**, choose the primary border and open **More controls** for opacity, gradients and additional layers. Open **Secondary and outer outlines** for the extra layers. **Color and angle** collapses gradient controls without turning off the gradient. Use `--lightweight-effect` for a borderless installation.
 - Under **App rules**, choose an open app or enter its Wayland app ID or XWayland class, set a radius or primary border width, then click **Set rule** and **Apply**. IDs match complete class tokens, ignoring case. A zero radius means square. Inherited fields use the normal settings. A square exception takes priority, followed by a specific window-state radius and then the app radius.
 - With KDE’s default shortcuts, use **Meta+W** for Overview and **Meta+F9** or **Meta+F10** for Present Windows. Main previews scale the normal corner radius with the window so the mask follows app-drawn borders. This also rounds previews of maximized, tiled or fullscreen windows that are square on the desktop. A square app rule or an exclusion also keeps its preview square. It uses a circular mask and leaves the small desktop strip and the app’s own content alone. The thumbnail integration depends on KWin’s private QML layout. If a future version changes that layout, ordinary window rounding works independently.
 - On KWin 6.8 with OpenGL and fractional display scaling, Rounded Setup automatically renders previews within 2% of their original size on the display’s pixel grid. This keeps fine text sharp in the main preview. Smaller thumbnails still lose some detail as they shrink. If the extra render is unavailable, the picker uses KWin’s usual preview.
@@ -80,6 +126,10 @@ The optional color watcher also reacts to changes in the Plasma and KWin binarie
 For finer control, open Advanced settings and adjust the [outline layers](screenshots/outlines.png). Saved looks are available from the same panel.
 
 ## Troubleshooting
+
+If a first installation stops after writing the plugin, `--diagnose` reports `setupIncomplete: true`. Retry the original command after fixing the error. A retry with `--setup` applies first-install defaults. Use `--uninstall` to remove the partial installation. For an incomplete installation from an older release that has no pending marker, run `bash install.sh --keep-blur --keep-motion` to apply the theme and default window settings explicitly.
+
+If the active style cannot be identified, the installer stops. Check `LC_ALL=C plasma-apply-desktoptheme --list-themes` from your Plasma session. Select a valid style in System Settings and retry.
 
 Open **Advanced settings → Saved looks → Advanced options → Diagnostic report** or run `bash install.sh --diagnose`. This local report includes versions, effect status and enabled helpers. It omits window titles, app names and home paths. A running effect may still be the previous build until the next login.
 

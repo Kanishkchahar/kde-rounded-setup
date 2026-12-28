@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 import subprocess
 
-from compatibility import status, query
+from compatibility import QDBUS, status, query
 from master import STATE, CONFIG, THEME, active_theme, PAUSED, read
 
 
@@ -20,7 +20,7 @@ def version(command):
 
 def thumbnail_support():
     """Ask the live KWin module instead of inferring support from installed files."""
-    command = ["qdbus6", "org.kde.KWin", "/ShapeCornersEffect"]
+    command = [QDBUS, "org.kde.KWin", "/ShapeCornersEffect"]
     try:
         methods = subprocess.check_output(command, stderr=subprocess.DEVNULL,
                                           timeout=3, text=True)
@@ -39,7 +39,7 @@ def blur_radius_support():
     """Older or unloaded plugins cannot confirm support for native blur clipping."""
     try:
         value = subprocess.check_output(
-            ["qdbus6", "org.kde.KWin", "/ShapeCornersEffect",
+            [QDBUS, "org.kde.KWin", "/ShapeCornersEffect",
              "org.kde.kwin.ShapeCorners.WindowManager.supportsBlurRadius"],
             stderr=subprocess.DEVNULL, timeout=3, text=True).strip()
         return {"true": True, "false": False}.get(value)
@@ -69,6 +69,7 @@ def report():
             "blurRadiusSupport": blur_radius_support(),
             "popupBlurRequested": popup_blur(),
             "blurLoaded": query("isEffectLoaded","blur"), "roundedTheme": active,
+            "setupIncomplete": (STATE/"setup-incomplete").is_file(),
             "paused": PAUSED.exists(), "notificationInstall": (STATE/"user-notifications.json").is_file(),
             "scheduled": (STATE/"schedule.json").is_file(),
             "colorWatcher": (CONFIG/"systemd/user/default.target.wants/kde-rounded-colors.path").is_symlink()}

@@ -42,7 +42,16 @@ fi
 cmake -S "$SOURCE" -B "$BUILD" \
   -DCMAKE_INSTALL_PREFIX="$PREFIX" -DKWIN_X11="$X11" -DBUILD_SHARED_LIBS=ON \
   -DROUNDED_SETUP_ROOT="$ROOT" -DROUNDED_SETUP_TESTS="$TESTS"
-cmake --build "$BUILD" --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-3}"
+# Release archives normalize timestamps. An in-place package upgrade can
+# otherwise leave older objects looking newer than the new sources.
+build_options=()
+if [[ -f "$ROOT/VERSION" ]] && ! cmp -s "$ROOT/VERSION" "$BUILD/rounded-version"; then
+  build_options+=(--clean-first)
+fi
+cmake --build "$BUILD" "${build_options[@]}" --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-3}"
+if [[ -f "$ROOT/VERSION" ]]; then
+  cp "$ROOT/VERSION" "$BUILD/rounded-version"
+fi
 if [[ "$TESTS" == ON ]]; then
   "$BUILD/bin/test_transition"
   "$BUILD/bin/test_breeze_config"

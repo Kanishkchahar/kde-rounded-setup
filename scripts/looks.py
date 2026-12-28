@@ -31,6 +31,19 @@ LOOKS = {
 }
 
 
+# The desktop tour uses KWin blur for windows only. Keep app rules,
+# animation speed and the color watcher under the user's control.
+demo = {key: value for key, value in LOOKS["Glass"].items()
+        if key not in ("motion", "effect", "advanced")}
+demo["windowBlur"] = True
+demo["advanced"] = {key: value for key, value in LOOKS["Glass"]["advanced"].items()
+                    if key not in ("appRules", "inclusions", "exclusions")}
+demo["advanced"].update(activeRadius=20, inactiveRadius=20, squircle=False,
+                        duration=180, activePrimaryAlpha=230, inactivePrimaryAlpha=140,
+                        skipMaximized=True)
+LOOKS["Match the demo"] = demo
+
+
 LEGACY_SHADOW_KEYS = {"nativeShadows", "shadow", "inactiveShadow"} | {
     side + "Shadow" + field
     for side in ("active", "inactive")
@@ -65,7 +78,7 @@ def load_file(path):
                     return data
             else:
                 valid = {key: value for key, value in data.items() if valid_preset(value)
-                         and all(type(value.get(k, False)) is bool for k in ("motion", "effect", "sync", "glass"))
+                         and all(type(value.get(k, False)) is bool for k in ("motion", "effect", "sync", "glass", "blur", "windowBlur"))
                          and isinstance(value.get("advanced", {}), dict)}
                 for value in valid.values():
                     if "advanced" in value:

@@ -108,19 +108,52 @@ bool Preview::skipOutline() const
     return state && windows.value(QStringList{u""_s,u"skipTileOutline"_s,u"skipMaxOutline"_s,u"skipFullOutline"_s}[state]).toBool();
 }
 
-QColor Preview::color(const QString &stem, bool off, bool second) const
+void ShapeCorners::paintPreviewOutlines(QPainter &p, const QRectF &card, double radius, double blend,
+                                        const QJsonObject &windows, const QPalette &palette,
+                                        double focus, double zoom)
 {
-    const auto prefix = (off ? u"inactive"_s : u"active"_s) + stem;
-    QColor result;
-    if (second) result = QColor(windows.value(prefix+u"Color2"_s).toString(u"#000000"_s));
-    else {
-        result = windows.value(prefix+u"Palette"_s).toBool()
-            ? palette().color(off ? QPalette::Inactive : QPalette::Active,
-                static_cast<QPalette::ColorRole>(qBound(0, windows.value(prefix+u"Role"_s).toInt(), 20)))
-            : QColor(windows.value(prefix+u"Color"_s).toString(u"#000000"_s));
-        result.setAlpha(qBound(0, windows.value(prefix+u"Alpha"_s).toInt(255), 255));
+    const auto windowPath = previewCornerPath(card, radius, blend);
+    const auto number = [&](const QString &on, const QString &off) {
+        return std::lerp(windows.value(on).toDouble(), windows.value(off).toDouble(), focus);
+    };
+    const auto color = [&](const QString &stem, bool off, bool second = false) {
+        const auto prefix = (off ? u"inactive"_s : u"active"_s) + stem;
+        QColor result;
+        if (second) result = QColor(windows.value(prefix+u"Color2"_s).toString(u"#000000"_s));
+        else {
+            result = windows.value(prefix+u"Palette"_s).toBool()
+                ? palette.color(off ? QPalette::Inactive : QPalette::Active,
+                    static_cast<QPalette::ColorRole>(qBound(0, windows.value(prefix+u"Role"_s).toInt(), 20)))
+                : QColor(windows.value(prefix+u"Color"_s).toString(u"#000000"_s));
+            result.setAlpha(qBound(0, windows.value(prefix+u"Alpha"_s).toInt(255), 255));
+        }
+        return result;
+    };
+    double inset = 0;
+    for (const auto &layer : {u"Primary"_s,u"Second"_s,u"Outer"_s}) {
+        const double thickness = (layer == u"Primary"_s ? number(u"outline"_s,u"inactiveOutline"_s)
+            : number(u"active"_s+layer+u"Width"_s,u"inactive"_s+layer+u"Width"_s))*zoom;
+        if (thickness <= 0) continue;
+        const auto c1 = mix(color(layer,false),color(layer,true),focus);
+        const auto stop = [&](bool off) {
+            return color(layer,off,windows.value((off ? u"inactive"_s:u"active"_s)+layer+u"Gradient"_s).toBool());
+        };
+        const auto c2 = mix(stop(false),stop(true),focus);
+        const double angle = number(u"active"_s+layer+u"Angle"_s,u"inactive"_s+layer+u"Angle"_s)*M_PI/180;
+        const QPointF d(std::cos(angle)*card.width()/2,std::sin(angle)*card.height()/2);
+        QLinearGradient gradient(card.center()-d,card.center()+d);
+        gradient.setColorAt(0,c1); gradient.setColorAt(1,c2);
+        QPainterPath ring;
+        if (layer == u"Outer"_s)
+            ring = previewCornerPath(card.adjusted(-thickness,-thickness,thickness,thickness),radius+thickness,blend).subtracted(windowPath);
+        else {
+            const auto outside = previewCornerPath(card.adjusted(inset,inset,-inset,-inset),qMax(0.0,radius-inset),blend);
+            inset += thickness;
+            const auto inside = previewCornerPath(card.adjusted(inset,inset,-inset,-inset),qMax(0.0,radius-inset),blend);
+            ring = outside.subtracted(inside);
+        }
+        p.fillPath(ring,gradient);
     }
-    return result;
 }
 
 void Preview::replayFocus()
@@ -226,31 +259,7 @@ void Preview::paintEvent(QPaintEvent *)
     const auto windowPath = previewCornerPath(card,radius,blend);
     p.fillPath(windowPath,palette().base());
     if (enabled && !skipOutline()) {
-        double inset = 0;
-        for (const auto &layer : {u"Primary"_s,u"Second"_s,u"Outer"_s}) {
-            const double thickness = (layer == u"Primary"_s ? number(u"outline"_s,u"inactiveOutline"_s)
-                : number(u"active"_s+layer+u"Width"_s,u"inactive"_s+layer+u"Width"_s))*zoom;
-            if (thickness <= 0) continue;
-            const auto c1 = mix(color(layer,false),color(layer,true),focus);
-            const auto stop = [this,&layer](bool off) {
-                return color(layer,off,windows.value((off ? u"inactive"_s:u"active"_s)+layer+u"Gradient"_s).toBool());
-            };
-            const auto c2 = mix(stop(false),stop(true),focus);
-            const double angle = number(u"active"_s+layer+u"Angle"_s,u"inactive"_s+layer+u"Angle"_s)*M_PI/180;
-            const QPointF d(std::cos(angle)*card.width()/2,std::sin(angle)*card.height()/2);
-            QLinearGradient gradient(card.center()-d,card.center()+d);
-            gradient.setColorAt(0,c1); gradient.setColorAt(1,c2);
-            QPainterPath ring;
-            if (layer == u"Outer"_s)
-                ring = previewCornerPath(card.adjusted(-thickness,-thickness,thickness,thickness),radius+thickness,blend).subtracted(windowPath);
-            else {
-                const auto outside = previewCornerPath(card.adjusted(inset,inset,-inset,-inset),qMax(0.0,radius-inset),blend);
-                inset += thickness;
-                const auto inside = previewCornerPath(card.adjusted(inset,inset,-inset,-inset),qMax(0.0,radius-inset),blend);
-                ring = outside.subtracted(inside);
-            }
-            p.fillPath(ring,gradient);
-        }
+        paintPreviewOutlines(p, card, radius, blend, windows, palette(), focus, zoom);
     }
     p.save(); p.setClipPath(windowPath,Qt::IntersectClip);
     p.setPen(palette().text().color());

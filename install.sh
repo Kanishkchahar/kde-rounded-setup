@@ -17,6 +17,8 @@ SYNC_COLORS=0
 UPGRADE=0
 NOTIFICATIONS_SOURCE=""
 CHECK=0
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/kde-rounded-setup"
+PENDING="$STATE/setup-incomplete"
 usage() {
   cat <<'EOF'
 Usage: bash install.sh [options]
@@ -28,6 +30,7 @@ Usage: bash install.sh [options]
   --accent system|lavender|blue|neutral|#RRGGBB
   --glass                               Translucent popups (default, 16%)
   --blur                                Enable background blur (default: off)
+  --window-blur                         Enable KWin blur and keep popup blur off
   --no-blur                             Disable background blur
   --keep-blur                           Preserve KWin blur and any saved rounded popup blur choice
   --keep-motion                         Leave global animation speed unchanged
@@ -59,7 +62,9 @@ if [[ "${1:-}" == --setup || "${1:-}" == --diagnose || "${1:-}" == --repair-popu
   if [[ "$1" == --diagnose ]]; then
     exec python3 "$ROOT/scripts/diagnostics.py"
   fi
-  if [[ -f "${XDG_STATE_HOME:-$HOME/.local/state}/kde-rounded-setup/user-effect.json" ]]; then
+  # A plugin manifest can exist before the theme has been activated.
+  # An intentional --restore also keeps the plugin, but has no pending flag.
+  if [[ -f "$STATE/user-effect.json" && ! -f "$PENDING" ]]; then
     UPGRADE=1
   fi
   shift
@@ -67,22 +72,22 @@ fi
 # Restoration also works from the installed copy, without any build tools.
 if [[ "${1:-}" == --restore || "${1:-}" == --uninstall ]]; then
   (( $# == 1 )) || { echo "Use $1 on its own." >&2; exit 2; }
-  state="${XDG_STATE_HOME:-$HOME/.local/state}/kde-rounded-setup"
-  if [[ -f "$state/schedule.json" ]]; then python3 "$ROOT/scripts/profiles.py" disable; fi
-  if [[ "$1" == --restore || -f "$state/settings.json" ]]; then
+  if [[ -f "$STATE/schedule.json" ]]; then python3 "$ROOT/scripts/profiles.py" disable; fi
+  if [[ "$1" == --restore || -f "$STATE/settings.json" ]]; then
     python3 "$ROOT/scripts/state.py" restore
   fi
   if command -v systemctl >/dev/null && systemctl --user is-enabled kde-rounded-colors.path >/dev/null 2>&1; then
     python3 "$ROOT/scripts/sync-service.py" disable
   fi
   if [[ "$1" == --uninstall ]]; then
-    if [[ -f "$state/user-notifications.json" ]]; then
+    if [[ -f "$STATE/user-notifications.json" ]]; then
       python3 "$ROOT/scripts/user-notifications.py" --remove
     fi
-    if [[ -f "$state/user-effect.json" ]]; then
+    if [[ -f "$STATE/user-effect.json" ]]; then
       python3 "$ROOT/scripts/user-effect.py" --remove
     fi
   fi
+  rm -f -- "$PENDING"
   exit 0
 fi
 while (( $# )); do
@@ -90,6 +95,7 @@ while (( $# )); do
     --glass) FINISH=glass ;;
     --solid) FINISH=solid ;;
     --blur) BLUR=1 ;;
+    --window-blur) BLUR=windows ;;
     --no-blur) BLUR=0 ;;
     --keep-blur) BLUR=keep ;;
     --keep-motion) MOTION=0 ;;
@@ -137,15 +143,23 @@ if [[ -n "$NOTIFICATIONS_SOURCE" ]]; then
   fi
   command -v patch >/dev/null || { echo "Missing patch" >&2; exit 1; }
 fi
+QDBUS=qdbus6
+if command -v python3 >/dev/null; then
+  QDBUS="$(python3 "$ROOT/scripts/compatibility.py" client)"
+fi
 if (( CHECK )); then
   missing=0
   for cmd in plasmashell plasma-apply-desktoptheme python3 kreadconfig6 kwriteconfig6; do
     if command -v "$cmd" >/dev/null; then echo "Found: $cmd"; else echo "Missing: $cmd"; missing=1; fi
   done
-  for cmd in cmake c++ systemctl qdbus6; do
+  if ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>/dev/null; then
+    echo "Python 3.9 or later is required." >&2
+    missing=1
+  fi
+  for cmd in systemctl "$QDBUS"; do
     if command -v "$cmd" >/dev/null; then echo "Optional: $cmd available"; else echo "Optional: $cmd missing"; fi
   done
-  if command -v python3 >/dev/null; then
+  if (( !missing )); then
     python3 "$ROOT/scripts/compatibility.py"
     python3 "$ROOT/scripts/check-theme.py" || missing=1
   fi
@@ -155,7 +169,7 @@ if (( CHECK )); then
     echo "Optional: PySide6 missing (only needed for preview rendering tests)"
   fi
   if (( BUILD_EFFECT )); then
-    for cmd in cmake c++; do
+    for cmd in cmake c++ msgfmt; do
       if ! command -v "$cmd" >/dev/null; then
         echo "Required for selected build: $cmd" >&2
         missing=1
@@ -176,12 +190,16 @@ if (( CHECK )); then
     fi
   fi
   if (( BUILD_EFFECT )); then
-    command -v qdbus6 >/dev/null || echo "Live changes need qdbus6."
+    command -v "$QDBUS" >/dev/null || echo "Live changes require the Qt 6 D-Bus client (qdbus6 or qdbus-qt6)."
     if [[ "${XDG_SESSION_TYPE:-wayland}" != wayland ]]; then
       echo "The bundled user effect targets Plasma Wayland. Use --theme-only on other sessions." >&2
       missing=1
     fi
-    echo "Building requires matching Qt, KDE Frameworks, ECM and KWin development packages."
+    if (( missing )); then
+      echo "See docs/setup.md for Arch, Fedora and Ubuntu dependencies. For popups alone, try --theme-only --check." >&2
+    else
+      echo "KWin build configuration passed. Use --setup to build and install."
+    fi
   fi
   exit "$missing"
 fi
@@ -197,7 +215,7 @@ if (( SYNC_COLORS )); then
   command -v systemctl >/dev/null || { echo "Missing systemctl" >&2; exit 1; }
 fi
 if (( BUILD_EFFECT )); then
-  for cmd in cmake c++; do
+  for cmd in cmake c++ msgfmt; do
     command -v "$cmd" >/dev/null || { echo "Missing build dependency: $cmd" >&2; exit 1; }
   done
 fi
@@ -205,13 +223,16 @@ if (( BUILD_EFFECT )) && [[ "${XDG_SESSION_TYPE:-wayland}" != wayland ]]; then
   echo "The bundled user effect requires Plasma Wayland. Use --theme-only for the Plasma style alone." >&2
   exit 1
 fi
-if (( UPGRADE )) && [[ ! -f "${XDG_STATE_HOME:-$HOME/.local/state}/kde-rounded-setup/user-effect.json" ]]; then
+if (( UPGRADE )) && [[ -f "$PENDING" ]]; then
+  echo "An installation was interrupted. Run bash install.sh --setup to finish it." >&2
+  exit 1
+fi
+if (( UPGRADE )) && [[ ! -f "$STATE/user-effect.json" ]]; then
   echo "No user effect installation found. Run ./install.sh first." >&2
   exit 1
 fi
 if (( EFFECT && !UPGRADE )); then
-  case "$TOOLTIP" in follow|small|medium|large|square) ;; *) echo "Invalid tooltip radius" >&2; exit 2 ;; esac
-case "$RADIUS" in small) SIZE=12 ;; medium) SIZE=18 ;; large) SIZE=24 ;; square) SIZE=0 ;; esac
+  case "$RADIUS" in small) SIZE=12 ;; medium) SIZE=18 ;; large) SIZE=24 ;; square) SIZE=0 ;; esac
   if [[ -z "$WINDOW_SETTINGS" ]]; then
     WINDOW_SETTINGS="$(python3 - "$ROOT/assets/profiles/default.json" "$SIZE" <<'PYDEFAULT'
 import json
@@ -242,7 +263,7 @@ if [[ -n "$NOTIFICATIONS_SOURCE" ]]; then
   bash "$ROOT/scripts/build-notifications.sh" "$NOTIFICATIONS_SOURCE"
 fi
 if (( BUILD_EFFECT )); then
-  bash "$ROOT/scripts/build-effect.sh" --user
+  ROUNDED_FIRST_SETUP="$(( EFFECT && !UPGRADE ))" bash "$ROOT/scripts/build-effect.sh" --user
 fi
 if [[ -n "$NOTIFICATIONS_SOURCE" ]]; then
   python3 "$ROOT/scripts/user-notifications.py" \
@@ -260,7 +281,6 @@ if [[ "$BLUR" != keep ]]; then SAVE_OPTIONS+=(glass); fi
 if (( EFFECT )); then WINDOW_KEYS="$(python3 "$ROOT/scripts/effect-controls.py" keys "$WINDOW_SETTINGS")"; fi
 DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
 CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"
-STATE="${XDG_STATE_HOME:-$HOME/.local/state}/kde-rounded-setup"
 BACKUPS="$STATE/backups"
 STAMP="$(date +%Y%m%d-%H%M%S-%N)"
 DEST="$DATA/plasma/desktoptheme/Default-Rounded-Popups"
@@ -272,6 +292,9 @@ cleanup() {
   local status=$?
   local rollback_failed=0
   if (( status != 0 && SNAPSHOT_READY )); then
+    if [[ -f "$PENDING" ]]; then
+      echo "Setup incomplete. Retry your original install command or use --uninstall to remove the plugin." >&2
+    fi
     echo "Installation failed. Restoring the previous appearance and settings." >&2
     if (( THEME_COPY_STARTED )); then
       rm -rf -- "$DEST" || rollback_failed=1
@@ -330,7 +353,7 @@ popup_blur() {
 PREVIOUS_POPUP_BLUR="$(popup_blur "$DEST" true)"
 case "$BLUR" in
   1) POPUP_BLUR=true ;;
-  0) POPUP_BLUR=false ;;
+  0|windows) POPUP_BLUR=false ;;
   keep) POPUP_BLUR="$(popup_blur "$DEST" false)" ;;
 esac
 kwriteconfig6 --file "$STAGING/theme/plasmarc" --group BlurBehindEffect --key enabled "$POPUP_BLUR"
@@ -338,10 +361,9 @@ python3 "$ROOT/scripts/adapt-colors.py" "$STAGING/theme" "$RADIUS" "$ACCENT" "$F
 python3 "$ROOT/scripts/surface-style.py" install-overlay "$STAGING/theme"
 python3 "$ROOT/scripts/check-theme.py" --theme "$STAGING/theme" --assets-only --dialogs-only
 current_style() {
-  LC_ALL=C plasma-apply-desktoptheme --list-themes | sed -n 's/^[[:space:]]*\*[[:space:]]*\([^[:space:]]*\) (current theme for this Plasma session).*/\1/p'
+  python3 "$ROOT/scripts/state.py" current-style
 }
 PREVIOUS_STYLE="$(current_style)"
-PREVIOUS_STYLE="${PREVIOUS_STYLE:-default}"
 if [[ -e "$DEST" ]]; then
   mv "$DEST" "$STAGING/previous"
 fi
@@ -353,14 +375,18 @@ if [[ "$PREVIOUS_STYLE" == Default-Rounded-Popups && "$PREVIOUS_POPUP_BLUR" != "
   plasma-apply-desktoptheme default
 fi
 plasma-apply-desktoptheme Default-Rounded-Popups
+if [[ "$(current_style)" != Default-Rounded-Popups ]]; then
+  echo "Plasma did not activate Default Rounded Popups. Check the current session and retry." >&2
+  exit 1
+fi
 python3 "$ROOT/scripts/sync.py" record "$RADIUS" "$ACCENT" "$FINISH" "$TRANSPARENCY" "$TOOLTIP"
-if [[ "$BLUR" == 1 ]]; then
+if [[ "$BLUR" == 1 || "$BLUR" == windows ]]; then
   kwriteconfig6 --file "$CONFIG/kwinrc" --group Plugins --key blurEnabled true
-  if command -v qdbus6 >/dev/null; then
-    qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1 || \
+  if command -v "$QDBUS" >/dev/null; then
+    "$QDBUS" org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1 || \
       echo "Blur enabled in settings; KWin could not reload it in this session." >&2
-    if [[ "$(qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.isEffectLoaded blur 2>/dev/null || true)" != true ]] &&
-       [[ "$(qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect blur 2>/dev/null || true)" != true ]]; then
+    if [[ "$("$QDBUS" org.kde.KWin /Effects org.kde.kwin.Effects.isEffectLoaded blur 2>/dev/null || true)" != true ]] &&
+       [[ "$("$QDBUS" org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect blur 2>/dev/null || true)" != true ]]; then
       echo "Blur enabled in settings, but KWin could not load it; check compositor support." >&2
     fi
   else
@@ -368,8 +394,8 @@ if [[ "$BLUR" == 1 ]]; then
   fi
 elif [[ "$BLUR" == 0 ]]; then
   kwriteconfig6 --file "$CONFIG/kwinrc" --group Plugins --key blurEnabled false
-  if command -v qdbus6 >/dev/null; then
-    qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect blur >/dev/null 2>&1 || \
+  if command -v "$QDBUS" >/dev/null; then
+    "$QDBUS" org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect blur >/dev/null 2>&1 || \
       echo "Blur disabled in settings; KWin could not unload it in this session." >&2
   fi
 fi
@@ -390,5 +416,6 @@ fi
 if (( SYNC_COLORS )); then
   python3 "$ROOT/scripts/sync-service.py" enable
 fi
+if (( EFFECT && BUILD_EFFECT )); then rm -f -- "$PENDING"; fi
 SNAPSHOT_READY=0
 echo "Rounded Plasma theme installed."

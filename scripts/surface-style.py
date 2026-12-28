@@ -8,7 +8,7 @@ import subprocess
 import sys
 import tempfile
 
-from compatibility import window_effect_loaded
+from compatibility import QDBUS, window_effect_loaded
 from diagnostics import thumbnail_support
 from master import active_theme, enabled, locked, PAUSED, THEME, STATE, switch_theme, write
 from menu_frame import MENU_FRAME, restore_menu_frame
@@ -49,7 +49,7 @@ def notification_ready():
     if not target or not Path(target).is_file():
         return False
     try:
-        methods = subprocess.check_output(['qdbus6', 'org.kde.plasmashell', '/RoundedSetup'],
+        methods = subprocess.check_output([QDBUS, 'org.kde.plasmashell', '/RoundedSetup'],
                                           stderr=subprocess.DEVNULL, timeout=3, text=True)
         return 'org.kde.roundedsetup.refreshRoundedStyles' in methods
     except (OSError, subprocess.SubprocessError):
@@ -217,7 +217,7 @@ def apply(category, value, shared=False):
                 raise ValueError('Plasma style changed during the edit. Reopen Rounded Setup.')
             switch_theme(THEME)
             try:
-                result = subprocess.run(['qdbus6','org.kde.plasmashell','/RoundedSetup',
+                result = subprocess.run([QDBUS,'org.kde.plasmashell','/RoundedSetup',
                                          'org.kde.roundedsetup.refreshRoundedStyles'],
                                         check=True, capture_output=True, text=True, timeout=5)
                 if result.stdout.strip() != 'true':
@@ -232,8 +232,8 @@ def apply(category, value, shared=False):
                     (DEST/relative).unlink(missing_ok=True)
             if old is None: record.unlink(missing_ok=True)
             else: record.write_bytes(old)
-            if not shared and shutil.which('qdbus6'):
-                subprocess.run(['qdbus6','org.kde.plasmashell','/RoundedSetup',
+            if not shared and shutil.which(QDBUS):
+                subprocess.run([QDBUS,'org.kde.plasmashell','/RoundedSetup',
                                 'org.kde.roundedsetup.refreshRoundedStyles'],capture_output=True)
             raise
 

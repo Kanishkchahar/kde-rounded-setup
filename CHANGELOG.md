@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## 1.1.0 · Local release candidate
+
+- Retry incomplete installations, preserve Plasma style names with spaces and verify style changes before recording success. Report partial installs in diagnostics.
+- Compare focused and unfocused windows in the main preview. Use Alt+1 through Alt+3 for tabs, see when notifications share settings, and collapse gradient and extra outline controls.
+- Choose **Match the demo** to load the recorded window settings. Control KWin window blur separately from popup blur.
+- Check for missing build tools and Vulkan headers. Find Qt 6 D-Bus tools on Arch, Fedora and Ubuntu.
+- Build smaller source archives, local distro packages, AUR submission files and a KDE Store kit. Add native and virtual desktop checks to CI. See the [compatibility matrix](docs/compatibility.md).
 
 - Skip a scan of every managed window during moves and resizes when tiled windows use the ordinary style. Clear tile flags when settings change.
 - Clip background blur to circular corners on frameless Wayland windows such as Kitty under KWin 6.8. Report support in the running effect with `--diagnose`.

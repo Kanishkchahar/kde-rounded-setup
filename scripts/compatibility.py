@@ -1,13 +1,19 @@
 """Query KWin and refresh the window effect after settings are saved."""
 import shutil
 import subprocess
+import sys
 
 EFFECT = "kwin4_effect_shapecorners"
 
 
+# Qt's D-Bus client has different names on Arch, Fedora and Ubuntu.
+QDBUS = next((candidate for candidate in ("qdbus6", "qdbus-qt6", "/usr/lib/qt6/bin/qdbus")
+              if shutil.which(candidate)), "qdbus6")
+
+
 def query(method, *args):
     try:
-        result = subprocess.run(["qdbus6", "org.kde.KWin", "/Effects",
+        result = subprocess.run([QDBUS, "org.kde.KWin", "/Effects",
                                  "org.kde.kwin.Effects." + method, *args],
                                 capture_output=True, text=True, timeout=3)
         return result.stdout.strip() if result.returncode == 0 else None
@@ -28,7 +34,7 @@ def refresh_windows():
 
 
 def status():
-    if not shutil.which("qdbus6"):
+    if not shutil.which(QDBUS):
         return "KWin status unknown (qdbus6 missing)"
     if window_effect_loaded():
         return "Rounded Corners running"
@@ -41,4 +47,4 @@ def status():
 
 
 if __name__ == "__main__":
-    print(status())
+    print(QDBUS if sys.argv[1:] == ["client"] else status())

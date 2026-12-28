@@ -24,11 +24,13 @@ MARKER = "# Managed by KDE Rounded Setup\n"
 def validate(value):
     if not valid_preset(value) or set(value) - {
             "radius", "tooltipRadius", "accent", "glass", "transparency",
-            "advanced", "motion", "sync", "blur", "effect"}:
+            "advanced", "motion", "sync", "blur", "windowBlur", "effect"}:
         raise ValueError("Invalid appearance profile")
-    for key in ("motion", "sync", "blur", "glass", "effect"):
+    for key in ("motion", "sync", "blur", "windowBlur", "glass", "effect"):
         if key in value and type(value[key]) is not bool:
             raise ValueError("Invalid switch " + key)
+    if value.get("blur") and value.get("windowBlur") is False:
+        raise ValueError("Popup blur requires KWin blur")
     if "advanced" in value:
         if not isinstance(value["advanced"], dict):
             raise ValueError("Invalid window controls")
@@ -135,7 +137,12 @@ def tick():
         args.append("--theme-only")
     args += ["--transparency", str(look.get("transparency",16))] if look.get("glass") else ["--solid"]
     args.append("--keep-motion" if "motion" not in look else "--minimal-motion" if look["motion"] else "--normal-motion")
-    args.append("--keep-blur" if "blur" not in look else "--blur" if look["blur"] else "--no-blur")
+    if look.get("blur"):
+        args.append("--blur")
+    elif look.get("windowBlur"):
+        args.append("--window-blur")
+    else:
+        args.append("--no-blur" if "blur" in look or "windowBlur" in look else "--keep-blur")
     subprocess.run(args, check=True)
 
 
