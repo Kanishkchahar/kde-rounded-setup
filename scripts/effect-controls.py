@@ -61,6 +61,11 @@ for layer, prefix in [("Primary", ""), ("Second", "Second"), ("Outer", "Outer")]
             label + " palette role", "role", 12, 20)
 
 for name, key, label, default in [
+    ("roundNormalWindows", "RoundNormalWindows", "Round windows on the desktop", True),
+    ("roundOverviewPreviews", "RoundOverviewPreviews", "Round overview previews", True),
+    ("roundPresentWindows", "RoundPresentWindows", "Round present windows previews", True),
+    ("roundDesktopGrid", "RoundDesktopGrid", "Round desktop grid previews", True),
+    ("roundDuringAnimations", "RoundDuringAnimations", "Round during window and preview animations", True),
     ("markTranslucent", "MarkWindowsTranslucent", "Repaint behind rounded corners", True),
     ("includeNormal", "IncludeNormalWindows", "Round normal windows", True),
     ("includePopups", "IncludePopups", "Round menus, tooltips and notifications", False),

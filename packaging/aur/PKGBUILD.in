@@ -5,7 +5,7 @@ pkgdesc="Build and manage rounded windows and Plasma popups for the current Wayl
 arch=('any')
 url="https://github.com/Kanishkchahar/kde-rounded-setup"
 license=('GPL-3.0-only' 'LGPL')
-depends=('bash' 'python' 'plasma-workspace' 'kwin' 'qt6-base' 'qt6-declarative' 'qt6-tools'
+depends=('bash' 'python' 'plasma-workspace' 'kwin' 'qt6-base' 'qt6-declarative' 'qt6-shadertools' 'qt6-tools'
          'cmake' 'make' 'gcc' 'gettext' 'extra-cmake-modules' 'kconfigwidgets' 'ki18n'
          'kcmutils' 'libepoxy' 'libxcb' 'vulkan-headers' 'pkgconf')
 optdepends=('patch: build the optional notification applet')

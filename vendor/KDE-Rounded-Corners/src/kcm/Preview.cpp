@@ -95,6 +95,7 @@ double Preview::number(const QString &a, const QString &b) const
 
 bool Preview::eligible() const
 {
+    if (!windows.value(u"roundNormalWindows"_s).toBool(true)) return false;
     if (matches(windows.value(u"exclusions"_s).toString(), application)) return false;
     return matches(windows.value(u"inclusions"_s).toString(), application) ||
            windows.value(type == 0 ? u"includeNormal"_s : type == 1 ? u"includeDialogs"_s : u"includePopups"_s).toBool();
@@ -178,7 +179,11 @@ QString Preview::explanation() const
     notes << (eligible() ? (skipRound() ? i18n("Square in this window state") : i18n("Rounding enabled for this sample"))
                          : i18n("Sample excluded or window type disabled"));
     if (skipOutline()) notes << i18n("Outlines skipped in this state");
-    notes << (popups.value(u"blur"_s).toBool() ? i18n("Blur on") : i18n("Blur off"));
+    const bool apps = popups.value(u"windowBlur"_s).toBool();
+    if (popups.value(u"blur"_s).toBool())
+        notes << (apps ? i18n("Plasma and app blur") : i18n("Plasma-only blur"));
+    else
+        notes << (apps ? i18n("App blur") : i18n("Blur off"));
     notes << (windows.value(u"markTranslucent"_s).toBool() ? i18n("Background repaint on") : i18n("Background repaint off"));
     notes << (popups.value(u"sync"_s).toBool() ? i18n("Automatic color sync on") : i18n("Automatic color sync off"));
     return notes.join(u" · "_s);

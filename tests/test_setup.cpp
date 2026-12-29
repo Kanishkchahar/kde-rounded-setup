@@ -290,6 +290,9 @@ fi
     if (percent->value() != 62)
         return 22;
     transparency->setValue(63);
+    auto *windowBlur = form->findChild<QCheckBox *>(u"windowBlur"_s);
+    if (!windowBlur) return 89;
+    windowBlur->setChecked(true);
     blur->setChecked(true);
     popup->setChecked(true);
     app.processEvents();
@@ -388,8 +391,7 @@ fi
     if (!form->findChild<QLineEdit *>(u"kcfg_AppRules"_s)->text().contains(u"org.kde.dolphin"_s))
         return 82;
     auto *demo = form->findChild<QPushButton *>(u"matchDemo"_s);
-    auto *windowBlur = form->findChild<QCheckBox *>(u"windowBlur"_s);
-    if (!demo || !windowBlur) return 89;
+    if (!demo) return 89;
     demo->click();
     if (!windowBlur->isChecked() || blur->isChecked() || radius->value() != 20 ||
         inactiveRadius->value() != 20 || duration->value() != 180 ||
@@ -422,6 +424,38 @@ fi
     module->load();
     if (!check->isChecked())
         return 11;
+#ifdef ROUNDED_PLASMA_BLUR
+    // The installer verifies support with the running effect before disabling KDE blur.
+    QFile dbus(home.filePath(u"qdbus6"_s));
+    if (!dbus.open(QIODevice::WriteOnly)) return 90;
+    dbus.write(R"SH(#!/bin/sh
+case "$3" in
+    *.supportsPlasmaBlur) echo true ;;
+    *.isEffectLoaded) echo false ;;
+esac
+)SH");
+    dbus.close();
+    dbus.setPermissions(QFile::ReadOwner | QFile::ExeOwner);
+    windowBlur->setChecked(false);
+    blur->setChecked(true);
+    if (windowBlur->isChecked() || !module->needsSave()) return 91;
+    module->save();
+    module->load();
+    if (!blur->isChecked() || windowBlur->isChecked() || module->needsSave()) return 92;
+#endif
+    QList<QCheckBox *> rendering;
+    for (const auto &key : {u"RoundNormalWindows"_s, u"RoundOverviewPreviews"_s, u"RoundPresentWindows"_s,
+                            u"RoundDesktopGrid"_s, u"RoundDuringAnimations"_s}) {
+        auto *box = form->findChild<QCheckBox *>(u"kcfg_"_s + key);
+        if (!box || !box->isChecked()) return 93;
+        rendering.append(box);
+    }
+    for (int i = 0; i < rendering.size(); i += 2) rendering[i]->setChecked(false);
+    if (!module->needsSave()) return 94;
+    module->save();
+    module->load();
+    for (int i = 0; i < rendering.size(); ++i)
+        if (rendering[i]->isChecked() != bool(i % 2)) return 95;
     delete form; // Exercise the real host teardown order, including model reset signals.
     qInfo() << "Combined settings passed";
     return 0;

@@ -9,7 +9,7 @@ Install the development packages for your distribution and run `bash install.sh 
 | Plasma style | Bash, Python 3.9+, Plasma 6, `plasmashell`, `plasma-apply-desktoptheme`, `kreadconfig6`, `kwriteconfig6` |
 | Desktop Effects panel and KWin effect | Wayland, CMake 3.20+, C++20, gettext, Extra CMake Modules, Qt 6 including D-Bus, Quick and private headers, KF6 ConfigWidgets, I18n and KCMUtils, matching KWin and KWinDBusInterface development files, epoxy, XCB and Vulkan headers |
 | Live changes and master switch | `qdbus6` in your Plasma session |
-| Overview and Present Windows | KWin 6.8+ on Wayland, Qt Quick Effects QML module |
+| Overview and Present Windows | KWin 6.8+ on Wayland, Qt Shader Tools at build time |
 | Optional color sync and scheduled looks | systemd user session and `systemctl` |
 
 The installer uses your existing Plasma style as a base and saves the original settings before applying changes. It installs the effect and its configuration module under `~/.local/lib/qt6/plugins` and registers that directory in `~/.config/environment.d/kde-rounded-setup.conf`. A copy of the helpers and assets lives in `~/.local/share/kde-rounded-setup/runtime`. Data, configuration, cache and state locations respect XDG overrides.
@@ -49,27 +49,44 @@ For a full build on an existing Plasma 6 desktop, install the development depend
 **Arch Linux**
 
 ```sh
-sudo pacman -Syu --needed base-devel cmake extra-cmake-modules kwin qt6-base qt6-declarative qt6-tools kconfigwidgets kcmutils ki18n libepoxy libxcb vulkan-headers python
+sudo pacman -Syu --needed base-devel cmake extra-cmake-modules kwin qt6-base qt6-declarative qt6-shadertools qt6-tools kconfigwidgets kcmutils ki18n libepoxy libxcb vulkan-headers python
 ```
 
 **Fedora 45** — [KWin development package](https://packages.fedoraproject.org/pkgs/kwin/kwin-devel/index.html)
 
 ```sh
-sudo dnf install gcc-c++ make cmake gettext pkgconf-pkg-config extra-cmake-modules kwin-devel qt6-qtbase-private-devel qt6-qtdeclarative-devel qt6-qttools kf6-kconfigwidgets-devel kf6-ki18n-devel kf6-kcmutils-devel libepoxy-devel libdrm-devel libxcb-devel vulkan-headers python3
+sudo dnf install gcc-c++ make cmake gettext pkgconf-pkg-config extra-cmake-modules kwin-devel qt6-qtbase-private-devel qt6-qtdeclarative-devel qt6-qtshadertools-devel qt6-qttools kf6-kconfigwidgets-devel kf6-ki18n-devel kf6-kcmutils-devel libepoxy-devel libdrm-devel libxcb-devel vulkan-headers python3
 ```
 
 **Ubuntu 26.04** — [KWin development package](https://packages.ubuntu.com/resolute/kwin-dev)
 
 ```sh
 sudo apt update
-sudo apt install build-essential cmake pkg-config gettext extra-cmake-modules kwin-dev qt6-base-private-dev qt6-declarative-dev qdbus-qt6 libkf6configwidgets-dev libkf6i18n-dev libkf6kcmutils-dev libepoxy-dev libdrm-dev libxcb1-dev libvulkan-dev python3
+sudo apt install build-essential cmake pkg-config gettext extra-cmake-modules kwin-dev qt6-base-private-dev qt6-declarative-dev qt6-shadertools-dev qdbus-qt6 libkf6configwidgets-dev libkf6i18n-dev libkf6kcmutils-dev libepoxy-dev libdrm-dev libxcb1-dev libvulkan-dev python3
 ```
 
 Then run `bash install.sh --check` from the extracted source. The installer can locate Qt 6 D-Bus tools named `qdbus6`, `qdbus-qt6` or `/usr/lib/qt6/bin/qdbus`.
 
+## Plasma-only blur
+
+For an existing installation, run `bash install.sh --setup` to update the effect, then sign out and back in. In **Advanced settings → Looks**, choose which surfaces can request blur and click **Apply**. For a fresh install, the flags below select the same modes. Add `--keep-motion` to preserve your animation speed.
+
+| Blur Plasma panels and popups | Allow blur in applications | Installer flag | Renderer |
+| --- | --- | --- | --- |
+| On | Off | `--plasma-blur` | Rounded Setup |
+| On | On | `--blur` | KDE Blur |
+| Off | On | `--window-blur` | KDE Blur |
+| Off | Off | `--no-blur` | Off |
+
+The built-in filter requires the Rounded Setup effect on KWin 6.8 Wayland with OpenGL (before 6.8.80). It handles the panel, launcher, widget popups, tooltips, notifications, on-screen displays and KRunner when they request blur. Keep transparency enabled to see the background. Plasma supplies each mask. Ordinary apps can still use transparency, even when they request blur. Kitty’s settings stay unchanged.
+
+The filter uses a fixed strength, reuses buffers per surface and output, and skips blur passes for ordinary apps. Savings depend on which windows previously requested blur. KDE’s global Blur strength slider applies only to KDE Blur. Manually turning KDE Blur back on lets apps request blur again and suspends the built-in filter.
+
+Run `bash install.sh --diagnose`. For Plasma-only mode, expect `plasmaBlurSupport`, `plasmaOnlyBlur` and `popupBlurRequested` to be true and `blurLoaded` to be `"false"` (KDE’s global effect). If the plugin cannot report support, check that the updated effect is running. Use `--keep-blur` to retain the current choice when updating the style.
+
 ## Terminal blur
 
-To enable blur for windows and keep it off for popups, use **Advanced settings → Looks → Enable KWin blur for windows** and leave **Blur behind popups** unchecked. The installer option is `--window-blur`.
+To enable blur for windows and keep it off for popups, select **Allow blur in applications** (called **Enable KWin blur for windows** on older builds) and clear **Blur Plasma panels and popups**. The installer option is `--window-blur`.
 
 On KWin 6.8 Wayland, the effect matches the blur mask to circular corners on frameless windows that request blur. Existing native frame radii and squircle shapes are left alone. In Kitty, enable `background_blur 1` with `background_opacity` below 1 and `hide_window_decorations yes`. Enable Blur in KDE Desktop Effects. The installer leaves Kitty's configuration alone.
 
@@ -96,6 +113,18 @@ For a first install, omit `--upgrade`. Sign out and back in to load the applet. 
 Open **Desktop Effects → Rounded Setup → Advanced settings**. Search in the wide layout or use the section picker in the [compact layout](screenshots/compact.png). **Expand** opens the larger preview. Choose **Apply** to commit appearance edits.
 
 ### Windows and Overview
+
+**Performance → Where to apply rounding** has five switches. All are on by default and saved with your looks.
+
+| Switch | What turning it off does |
+| --- | --- |
+| Windows on the desktop | Skips desktop corner and outline rendering. Preview settings and Plasma blur stay independent. |
+| Overview previews | Leaves the main Overview cards to KWin. |
+| Present Windows previews | Leaves both current-desktop and all-desktop cards to KWin. |
+| Desktop Grid previews | Leaves the Grid View cards to KWin, even when Overview rounding is on. |
+| During window and preview animations | Skips rounding on transformed windows, applies focus changes immediately and waits for picker entry to settle before rounding cards. |
+
+The corresponding keys in the `[Round-Corners]` group of `kwinrc` are `RoundNormalWindows`, `RoundOverviewPreviews`, `RoundPresentWindows`, `RoundDesktopGrid` and `RoundDuringAnimations`. App rules and exclusions still apply.
 
 - Under **Corners**, choose circular or soft square corners, then adjust the radius. The maximized and tiled controls can inherit the normal radius or use a different one. Disable the option to keep those windows square before setting overrides.
 - Floating and tiled windows have a 3 px outline by default. Focused windows use the full app highlight. Other windows use the theme’s inactive highlight at 80% opacity. Maximized and fullscreen windows stay borderless. The effect reads the color scheme the app shares with KWin and falls back to KDE’s palette. Apps with private themes, including many terminals, may use different colors inside the window.
@@ -139,7 +168,7 @@ Open **Advanced settings → Saved looks → Advanced options → Diagnostic rep
 | Only the old settings tabs appear | Close System Settings completely. Check for another copy of the same KWin effect installed by a package manager. |
 | Fullscreen video has rounded edges | Turn off **App windows → Round fullscreen windows**. This also covers browser video. Maximized windows have a separate setting. |
 | A window stays square | Try a floating window. Check maximized and tiled options and app exclusions. Check whether KWin loaded the effect with `python3 scripts/compatibility.py`. |
-| Overview thumbnails stay square | After installing, start a fresh session. Check KWin 6.8+, Qt Quick Effects, the normal radius, app rules and exclusions. Test a floating app first. |
+| Overview thumbnails stay square | After installing, start a fresh session. Check KWin 6.8+, the Performance switches, the normal radius, app rules and exclusions. Test a floating app first. |
 | Corners have dark wedges | Enable **Repaint behind rounded corners** in Advanced settings. |
 | The launcher or clipboard shows colored corners | Choose **Menus & popups → Repair popup corners** or run `bash install.sh --repair-popups`. This reloads the rounded style and sets `popupBlurRequested` to false while preserving KWin blur. |
 | The popup tabs show Preview only | Use **Menus & popups → Activate rounded style** if another style is active. For a shared install, edit **Menus & popups**. If you installed the optional applet, start a new session and check `qdbus6`. |

@@ -122,22 +122,26 @@ void ShapeCorners::Shader::setUniforms(const Window &window, const double scale)
         return;
     }
 
-    // Calculate scaled geometries
+    auto &geometry = window.shaderGeometry;
+    if (geometry.scale != scale) {
+        // Calculate scaled geometries
 #if KWIN_EFFECT_API_VERSION >= 237 && KWIN_PLUGIN_VERSION_NUM >= QT_VERSION_CHECK(6, 3, 4)
-    // KWin from 6.3.4 onwards snaps the offscreen texture's geometry to the device pixel grid,
-    // so the uniforms have to be derived the same way. KWin X11 does not snap.
-    const auto frameGeometry    = KWin::snapToPixels(window.w->frameGeometry(), scale) * scale;
-    const auto expandedGeometry = KWin::snapToPixels(window.w->expandedGeometry(), scale) * scale;
+        // KWin from 6.3.4 onwards snaps the offscreen texture's geometry to the device pixel grid,
+        // so the uniforms have to be derived the same way. KWin X11 does not snap.
+        const auto frameGeometry    = KWin::snapToPixels(window.w->frameGeometry(), scale) * scale;
+        const auto expandedGeometry = KWin::snapToPixels(window.w->expandedGeometry(), scale) * scale;
 #else
-    const auto frameGeometry    = window.w->frameGeometry() * scale;
-    const auto expandedGeometry = window.w->expandedGeometry() * scale;
+        const auto frameGeometry    = window.w->frameGeometry() * scale;
+        const auto expandedGeometry = window.w->expandedGeometry() * scale;
 #endif
-    // Calculate the offset between expanded and frame geometry
-    const auto frameOffset = QVector2D(frameGeometry.topLeft() - expandedGeometry.topLeft());
-
-    m_shader->setUniform(m_shader_windowSize, toVector2D(frameGeometry.size()));
-    m_shader->setUniform(m_shader_windowExpandedSize, toVector2D(expandedGeometry.size()));
-    m_shader->setUniform(m_shader_windowTopLeft, frameOffset);
+        geometry.scale = scale;
+        geometry.frame = toVector2D(frameGeometry.size());
+        geometry.expanded = toVector2D(expandedGeometry.size());
+        geometry.offset = QVector2D(frameGeometry.topLeft() - expandedGeometry.topLeft());
+    }
+    m_shader->setUniform(m_shader_windowSize, geometry.frame);
+    m_shader->setUniform(m_shader_windowExpandedSize, geometry.expanded);
+    m_shader->setUniform(m_shader_windowTopLeft, geometry.offset);
     m_shader->setUniform(m_shader_useSquircleShape, static_cast<int>(Config::useSquircleShape()));
     m_shader->setUniform(m_shader_squircleBlend, static_cast<float>(Config::squircleness()));
     m_shader->setUniform(m_shader_front, 0);
@@ -149,7 +153,7 @@ void ShapeCorners::Shader::setUniforms(const Window &window, const double scale)
 
     // Set shader uniforms based on disabled states
     if (window.hasRoundCorners()) {
-        const auto limit = 0.5 * std::min(frameGeometry.width(), frameGeometry.height());
+        const auto limit = 0.5 * std::min(geometry.frame.x(), geometry.frame.y());
         m_shader->setUniform(m_shader_radius, static_cast<float>(std::min(window.radius() * scale, limit)));
     } else {
         m_shader->setUniform(m_shader_radius, 0.F);

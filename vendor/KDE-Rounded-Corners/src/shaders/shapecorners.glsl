@@ -178,6 +178,12 @@ vec4 run(vec2 texcoord0, vec4 tex)
      * This means areas with negative numbers and areas beyond windowSize is considered part of the shadow. */
     vec2 coord0 = tex_to_pixel(texcoord0);
 
+    // The interior never needs the shadow lookup or outline calculations.
+    vec2 edge = min(coord0, windowSize - coord0);
+    if (min(edge.x, edge.y) >= max(r, outlineThickness + secondOutlineThickness)) {
+        return tex;
+    }
+
     vec4 coord_shadowColor = getNativeShadow(coord0, r, tex);
 
     /*

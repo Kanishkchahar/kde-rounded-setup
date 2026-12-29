@@ -30,6 +30,7 @@ Usage: bash install.sh [options]
   --accent system|lavender|blue|neutral|#RRGGBB
   --glass                               Translucent popups (default, 16%)
   --blur                                Enable background blur (default: off)
+  --plasma-blur                         Blur only Plasma panels, popups and notifications (KWin 6.8 Wayland)
   --window-blur                         Enable KWin blur and keep popup blur off
   --no-blur                             Disable background blur
   --keep-blur                           Preserve KWin blur and any saved rounded popup blur choice
@@ -95,6 +96,7 @@ while (( $# )); do
     --glass) FINISH=glass ;;
     --solid) FINISH=solid ;;
     --blur) BLUR=1 ;;
+    --plasma-blur) BLUR=plasma ;;
     --window-blur) BLUR=windows ;;
     --no-blur) BLUR=0 ;;
     --keep-blur) BLUR=keep ;;
@@ -147,6 +149,18 @@ QDBUS=qdbus6
 if command -v python3 >/dev/null; then
   QDBUS="$(python3 "$ROOT/scripts/compatibility.py" client)"
 fi
+if [[ "$BLUR" == plasma ]]; then
+  if (( UPGRADE )); then
+    echo "Use --plasma-blur separately after upgrading." >&2
+    exit 2
+  fi
+  if (( !BUILD_EFFECT )) && [[ "$("$QDBUS" org.kde.KWin /ShapeCornersEffect \
+      org.kde.kwin.ShapeCorners.WindowManager.supportsPlasmaBlur 2>/dev/null || true)" != true ]]; then
+    echo "Plasma-only blur requires the updated Rounded Setup effect running on KWin 6.8 Wayland. Enable it or sign out and back in after updating." >&2
+    exit 1
+  fi
+  export ROUNDED_REQUIRE_PLASMA_BLUR=ON
+fi
 if (( CHECK )); then
   missing=0
   for cmd in plasmashell plasma-apply-desktoptheme python3 kreadconfig6 kwriteconfig6; do
@@ -181,7 +195,8 @@ if (( CHECK )); then
     trap 'rm -rf -- "$probe"' EXIT
     source "$ROOT/scripts/build-paths.sh"
     cmake -S "$ROOT/vendor/KDE-Rounded-Corners" -B "$probe/effect" \
-      -DROUNDED_SETUP_ROOT="$ROOT" -DBUILD_SHARED_LIBS=ON || missing=1
+      -DROUNDED_SETUP_ROOT="$ROOT" -DBUILD_SHARED_LIBS=ON \
+      -DROUNDED_REQUIRE_PLASMA_BLUR="${ROUNDED_REQUIRE_PLASMA_BLUR:-OFF}" || missing=1
   fi
   if (( SYNC_COLORS )); then
     if ! command -v systemctl >/dev/null; then
@@ -197,6 +212,8 @@ if (( CHECK )); then
     fi
     if (( missing )); then
       echo "See docs/setup.md for Arch, Fedora and Ubuntu dependencies. For popups alone, try --theme-only --check." >&2
+    elif [[ "$BLUR" == plasma ]]; then
+      echo "Plasma-only blur build configuration passed. Use --plasma-blur for a fresh install or --setup to upgrade."
     else
       echo "KWin build configuration passed. Use --setup to build and install."
     fi
@@ -352,7 +369,7 @@ popup_blur() {
 }
 PREVIOUS_POPUP_BLUR="$(popup_blur "$DEST" true)"
 case "$BLUR" in
-  1) POPUP_BLUR=true ;;
+  1|plasma) POPUP_BLUR=true ;;
   0|windows) POPUP_BLUR=false ;;
   keep) POPUP_BLUR="$(popup_blur "$DEST" false)" ;;
 esac
@@ -380,6 +397,11 @@ if [[ "$(current_style)" != Default-Rounded-Popups ]]; then
   exit 1
 fi
 python3 "$ROOT/scripts/sync.py" record "$RADIUS" "$ACCENT" "$FINISH" "$TRANSPARENCY" "$TOOLTIP"
+if [[ "$BLUR" != keep ]]; then
+  plasma_only=false
+  if [[ "$BLUR" == plasma ]]; then plasma_only=true; fi
+  kwriteconfig6 --file "$CONFIG/kwinrc" --group Round-Corners --key PlasmaOnlyBlur "$plasma_only"
+fi
 if [[ "$BLUR" == 1 || "$BLUR" == windows ]]; then
   kwriteconfig6 --file "$CONFIG/kwinrc" --group Plugins --key blurEnabled true
   if command -v "$QDBUS" >/dev/null; then
@@ -392,11 +414,19 @@ if [[ "$BLUR" == 1 || "$BLUR" == windows ]]; then
   else
     echo "Blur enabled in settings; start a new session to load it."
   fi
-elif [[ "$BLUR" == 0 ]]; then
+elif [[ "$BLUR" == 0 || "$BLUR" == plasma ]]; then
   kwriteconfig6 --file "$CONFIG/kwinrc" --group Plugins --key blurEnabled false
   if command -v "$QDBUS" >/dev/null; then
     "$QDBUS" org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect blur >/dev/null 2>&1 || \
       echo "Blur disabled in settings; KWin could not unload it in this session." >&2
+    if [[ "$BLUR" == plasma && "$("$QDBUS" org.kde.KWin /Effects org.kde.kwin.Effects.isEffectLoaded blur 2>/dev/null || true)" == true ]]; then
+      echo "KWin Blur is still active. Could not restrict blur to Plasma." >&2
+      exit 1
+    fi
+    if (( !EFFECT )); then
+      "$QDBUS" org.kde.KWin /Effects org.kde.kwin.Effects.reconfigureEffect kwin4_effect_shapecorners >/dev/null 2>&1 || \
+        echo "Blur scope saved. Sign out and back in to refresh Rounded Setup." >&2
+    fi
   fi
 fi
 if (( EFFECT )); then
@@ -415,6 +445,10 @@ if (( MOTION )); then
 fi
 if (( SYNC_COLORS )); then
   python3 "$ROOT/scripts/sync-service.py" enable
+fi
+if [[ "$BLUR" == plasma ]] && (( BUILD_EFFECT )) && [[ "$("$QDBUS" org.kde.KWin /ShapeCornersEffect \
+    org.kde.kwin.ShapeCorners.WindowManager.supportsPlasmaBlur 2>/dev/null || true)" != true ]]; then
+  echo "Plasma-only blur saved. Sign out and back in to load the updated effect."
 fi
 if (( EFFECT && BUILD_EFFECT )); then rm -f -- "$PENDING"; fi
 SNAPSHOT_READY=0

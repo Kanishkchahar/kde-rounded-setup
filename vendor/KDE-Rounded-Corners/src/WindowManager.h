@@ -90,10 +90,14 @@ namespace ShapeCorners
         /// Recalculate tiling after the window rules change.
         static void checkTiled();
 
+    Q_SIGNALS:
+        void renderingSettingsChanged();
+
     public Q_SLOTS:
         // Query the loaded plugin, which may predate the version on disk.
         [[nodiscard]] QStringList thumbnailEffects() const;
         [[nodiscard]] bool supportsBlurRadius() const;
+        [[nodiscard]] bool supportsPlasmaBlur() const;
 
         /**
          * @brief Returns a JSON string of all managed window titles and classes.

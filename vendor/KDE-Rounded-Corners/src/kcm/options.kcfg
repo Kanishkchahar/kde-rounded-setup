@@ -6,6 +6,11 @@
     <kcfgfile name="kwinrc"/>
 
     <group name="Round-Corners">
+        <entry name="RoundNormalWindows" type="Bool"><default>true</default></entry>
+        <entry name="RoundOverviewPreviews" type="Bool"><default>true</default></entry>
+        <entry name="RoundPresentWindows" type="Bool"><default>true</default></entry>
+        <entry name="RoundDesktopGrid" type="Bool"><default>true</default></entry>
+        <entry name="RoundDuringAnimations" type="Bool"><default>true</default></entry>
         <entry name="IncludePopups" type="Bool">
             <default>false</default>
         </entry>

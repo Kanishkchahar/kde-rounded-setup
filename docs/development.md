@@ -36,13 +36,56 @@ bash tests/test-kitty-blur.sh
 bash scripts/benchmark.sh
 ```
 
-The Overview test uses the build from `scripts/build-effect.sh` or accepts a build directory as its first argument. It needs KWin 6.8, the Qt Quick Effects module, D-Bus, qdbus6, Spectacle, PySide6, Pillow and OpenGL. The test starts a virtual Wayland compositor with its own home and session bus. It checks fullscreen video edges before and after switching views, measures one-pixel stripe contrast near native size, and tests rounded and square previews in Overview and both desktop scopes of Present Windows. Captures are local to the temporary session. Scales of 1.25, 1.5, 1.75 and 2 also require `kscreen-doctor`. An asymmetric marker changes color while Overview stays open to catch stale or flipped captures.
+The Overview test uses the build from `scripts/build-effect.sh` or accepts a build directory as its first argument. It needs KWin 6.8, Qt Shader Tools at build time, D-Bus, qdbus6, Spectacle, PySide6, Pillow and OpenGL. The test starts a virtual Wayland compositor with its own home and session bus. It checks fullscreen video edges before and after switching views, measures one-pixel stripe contrast near native size, and tests rounded and square previews in Overview and both desktop scopes of Present Windows. Captures are local to the temporary session. Scales of 1.25, 1.5, 1.75 and 2 also require `kscreen-doctor`. An asymmetric marker changes color while Overview stays open to catch stale or flipped captures.
+
+The QSB fragment shader reads KWin’s thumbnail texture directly and masks only the corners. A hidden, unsampled source suppresses the stock image while preserving input. KWin still creates its own thumbnail textures. On KWin 6.8 the normal window shader is bypassed only on outputs fully covered by a visible, opaque picker. An uncovered output keeps its normal paint path.
 
 The [GNOME extension discussion](https://www.reddit.com/r/gnome/comments/1ys39y6/rounded_window_corners_native_rounded_corners/) suggested testing fractional scales separately. [KWin 6.8.4’s thumbnail source](https://github.com/KDE/kwin/blob/v6.8.4/src/scripting/windowthumbnailitem.cpp#L103-L149) aligns the logical bounds before scaling. A fractional window can then have a thumbnail texture wider than its native frame. On the 6.8 OpenGL path, `NativePreview.cpp` snaps the frame edges to physical pixels first and uses KWin’s scene renderer. It updates on damage and releases the extra texture when the preview shrinks or the picker closes. Recheck the private renderer API and run the scale tests before enabling this path on later KWin releases.
 
 The Kitty test takes the same build and scale arguments. It also requires Kitty and `kwriteconfig6`. It places a translucent terminal over stripes in a private session, checks that blur removes the stripes inside the terminal and preserves them outside all four corners, then tests a square app rule, restoring rounding and unloading the effect. At 100% scale it also checks the outline width and color, then places two terminals side by side and verifies that removing a square tile override restores both sets of rounded corners.
 
-The benchmark requires a C++20 compiler, pkg-config, EGL and GLESv2 development libraries. It compares baseline and rounded draws offscreen, reporting median and 95th percentile times. GPU busy counters include the entire system during the synthetic load. They do not measure normal desktop utilization or Overview performance.
+The benchmark in `scripts/benchmark.sh` requires a C++20 compiler, pkg-config, EGL and GLESv2 development libraries. It compares baseline and rounded draws offscreen, reporting median and 95th percentile times. GPU busy counters include the entire system during the synthetic load. They do not measure normal desktop utilization or Overview performance.
+
+### Profile the window pickers
+
+Use a separate Release build on KWin 6.8 Wayland. The probe is off in regular builds. These commands use a virtual 1280 × 800 display, a private D-Bus session and a temporary home.
+
+```bash
+source scripts/build-paths.sh
+build=$(mktemp -d)
+cmake -S vendor/KDE-Rounded-Corners -B "$build" -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_INSTALL_PREFIX=/usr -DBUILD_SHARED_LIBS=ON \
+  -DROUNDED_SETUP_ROOT="$PWD" -DROUNDED_PROFILE_PREVIEWS=ON
+cmake --build "$build" --parallel 3
+bash tests/profile-previews.sh "$build" 12 3
+```
+
+The last two arguments select the number of static windows and repetitions. The default matrix runs Overview, Present Windows across desktops and Grid View with both rendering paths, desktop windows only, previews only and neither. Pass `both`, `windows`, `previews` or `neither` as a fourth argument to start a fresh session for just one mode. Alternate modes in separate runs when comparing cold starts.
+
+| Column | Measurement |
+| --- | --- |
+| `first_us` | Time from KWin activating the picker to the first scene frame callback |
+| `discovery_us` | Cumulative elapsed time in preview discovery and attachment over the open and close cycle |
+| `cards` | Number of mask delegates created |
+| `redirected_draws` | Calls to the normal window shader path while the picker is active |
+| `frames_300ms`, `max_gap_us` | Scene frame callbacks in the first 300 ms and their longest interval, excluding initial latency |
+
+The first callback can precede the first fully laid out frame. The counters exclude GPU completion and presentation times. They cannot establish a per-frame GPU cost or a physical display refresh rate. Compare timing distributions across repeated runs, and inspect GPU passes separately in RenderDoc.
+
+### Local observations on 29 December 2026
+
+On KWin 6.8.4 and Qt 6.12.1, the 12-window probe counted 12 rounded cards per Overview opening. The original effect made 300–480 normal window shader draws during each repeat open and close cycle. The updated effect made zero while the opaque picker covered the virtual output. This count excludes KWin’s own scene rendering.
+
+The following ranges cover repeat Overview openings with both paths enabled. The first opening of each process is excluded. Each row compares equal numbers of trials with the same probe and virtual output.
+
+| Repeat openings per build | Original first callback | Updated first callback | Original discovery per cycle | Updated discovery per cycle |
+| --- | ---: | ---: | ---: | ---: |
+| 2, four-mode run | 47–54 ms | 32–35 ms | 2.63–3.95 ms | 1.34–1.39 ms |
+| 4, both paths only | 78–107 ms | 32–38 ms | 3.62–5.36 ms | 1.08–1.24 ms |
+
+These small samples varied with system load. One updated Grid View opening still took 74 ms. In three alternating pairs of new sessions, the first Overview callback took 145–151 ms with both paths disabled and 157–160 ms with both enabled. The virtual session logged missing QSG texture warnings in all four modes, including with both paths disabled. Pixel tests checked the cards separately.
+
+The synchronized 1280 × 720 shader test on an NVIDIA GeForce RTX 5060 Laptop GPU measured a median of 0.0175 ms for a baseline draw and 0.0185 ms for a rounded draw. This isolates the window shader. It excludes compositing, framebuffer redirection and the Qt Quick preview scene.
 
 ## Package
 

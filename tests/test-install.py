@@ -68,7 +68,7 @@ with tempfile.TemporaryDirectory(prefix="rounded test ") as tmp:
         if [ -z "$3" ]; then
             echo 'method QString org.kde.kwin.ShapeCorners.WindowManager.get_window_titles()'
             if [ -z "$OLD_EFFECT" ]; then echo 'method QStringList org.kde.kwin.ShapeCorners.WindowManager.thumbnailEffects()'; fi
-        elif [ "$3" = org.kde.kwin.ShapeCorners.WindowManager.supportsBlurRadius ] && [ -z "$OLD_EFFECT" ]; then
+        elif { [ "$3" = org.kde.kwin.ShapeCorners.WindowManager.supportsBlurRadius ] || [ "$3" = org.kde.kwin.ShapeCorners.WindowManager.supportsPlasmaBlur ]; } && [ -z "$OLD_EFFECT" ]; then
             echo true
         elif [ "$3" = org.kde.kwin.ShapeCorners.WindowManager.thumbnailEffects ]; then
             echo overview
@@ -86,7 +86,7 @@ with tempfile.TemporaryDirectory(prefix="rounded test ") as tmp:
         *.loadEffect)
             if [ "$4" = kwin4_effect_shapecorners ]; then rm -f "$HOME/effect-off"; fi
             echo true ;;
-        *.reconfigure) exit 0 ;;
+        *.reconfigure|*.reconfigureEffect) exit 0 ;;
         *) exit 1 ;;
     esac""")
     fake("msgfmt", "exit 0")
@@ -323,7 +323,21 @@ END""")
     assert run("kreadconfig6", "--file", home / "CONFIG/kdeglobals", "--group", "KDE",
                "--key", "AnimationDurationFactor") == "0.75"
     assert "org.kde.kwin.Effects.loadEffect blur" not in calls.read_text()
+    scope = [*size_key[:-1], "PlasmaOnlyBlur"]
+    os.environ["OLD_EFFECT"] = "1"
+    run("./install.sh", "--theme-only", "--plasma-blur", "--keep-motion", fail=True)
+    del os.environ["OLD_EFFECT"]
+    assert run("kreadconfig6", *theme_blur) == "false"
+    run("./install.sh", "--theme-only", "--plasma-blur", "--keep-motion")
+    assert run("kreadconfig6", *scope) == run("kreadconfig6", *theme_blur) == "true"
+    assert run("kreadconfig6", *blur_key) == "false"
+    assert "reconfigureEffect kwin4_effect_shapecorners" in calls.read_text()
+    report = json.loads(run("./install.sh", "--diagnose"))
+    assert report["plasmaBlurSupport"] and report["plasmaOnlyBlur"]
+    run("./install.sh", "--theme-only", "--keep-blur", "--keep-motion")
+    assert run("kreadconfig6", *scope) == run("kreadconfig6", *theme_blur) == "true"
     run("./install.sh", "--theme-only", "--window-blur", "--keep-motion")
+    assert run("kreadconfig6", *scope) == "false"
     assert run("kreadconfig6", *theme_blur) == "false"
     assert run("kreadconfig6", *blur_key) == "true"
     cmake_files.mkdir()

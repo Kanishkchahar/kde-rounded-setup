@@ -41,7 +41,8 @@ if [[ -f "$BUILD/CMakeCache.txt" ]]; then
 fi
 cmake -S "$SOURCE" -B "$BUILD" \
   -DCMAKE_INSTALL_PREFIX="$PREFIX" -DKWIN_X11="$X11" -DBUILD_SHARED_LIBS=ON \
-  -DROUNDED_SETUP_ROOT="$ROOT" -DROUNDED_SETUP_TESTS="$TESTS"
+  -DROUNDED_PROFILE_PREVIEWS=OFF -DROUNDED_SETUP_ROOT="$ROOT" -DROUNDED_SETUP_TESTS="$TESTS" \
+  -DROUNDED_REQUIRE_PLASMA_BLUR="${ROUNDED_REQUIRE_PLASMA_BLUR:-OFF}"
 # Release archives normalize timestamps. An in-place package upgrade can
 # otherwise leave older objects looking newer than the new sources.
 build_options=()

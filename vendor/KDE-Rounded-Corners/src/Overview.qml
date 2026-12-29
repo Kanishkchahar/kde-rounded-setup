@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import QtQuick
-import QtQuick.Effects
 
 // A sibling keeps input, drag handlers and the original bindings on KWin's
 // thumbnail intact. Destroying the source releases hideSource automatically.
@@ -12,6 +11,8 @@ Item {
     property Item highlight
     property Item nativeFrame
     readonly property bool useNative: !!nativeFrame && nativeFrame.width > 0 && nearNative && scale === 1
+    required property vector4d frameUV
+    required property size sourceSize
     x: thumbnail?.x ?? 0
     y: thumbnail?.y ?? 0
     width: thumbnail?.width ?? 0
@@ -28,29 +29,20 @@ Item {
     readonly property real radius: Math.min(corner * frameScale, width / 2, height / 2)
     readonly property real dpr: Screen.devicePixelRatio
     // Present Windows can shrink even a lone card by about 1.5 percent.
-    // Capture that case at native resolution. Keep reduced thumbnails small.
+    // Snap near-native samples to texel centers. Filter reduced cards normally.
     readonly property bool nearNative: Math.abs(width - frameSize.width) <= frameSize.width * 0.02
                                       && Math.abs(height - frameSize.height) <= frameSize.height * 0.02
-    readonly property size capture: nearNative ? frameSize : Qt.size(width, height)
-
+    // Only hide the stock node. No consumer samples this source, so Qt
+    // never needs to render the item subtree into a layer texture.
     ShaderEffectSource {
-        id: pixels
-        anchors.fill: parent
         sourceItem: overlay.thumbnail
-        // Keep hideSource bound even when a sharper frame is available.
-        live: !overlay.useNative
-        textureSize: Qt.size(Math.round(overlay.capture.width * overlay.dpr),
-                             Math.round(overlay.capture.height * overlay.dpr))
-        // KWin already scales the window into the thumbnail. At 1:1 the
-        // mask pass must not blend adjacent texels a second time when the
-        // heap places a delegate on a fractional pixel.
-        smooth: overlay.scale !== 1
+        live: false
         hideSource: true
         visible: false
     }
+    // Only fractional, near-native cards can need a pixel-grid correction.
     ShaderEffectSource {
         id: exactPixels
-        anchors.fill: parent
         sourceItem: overlay.useNative ? overlay.nativeFrame : null
         textureSize: overlay.useNative ? Qt.size(Math.round(overlay.nativeFrame.width * overlay.dpr),
                                                  Math.round(overlay.nativeFrame.height * overlay.dpr)) : Qt.size(0, 0)
@@ -58,21 +50,17 @@ Item {
         hideSource: true
         visible: false
     }
-    Rectangle {
-        id: mask
+    ShaderEffect {
         anchors.fill: parent
-        radius: overlay.radius
-        layer.enabled: true
-        visible: false
-        antialiasing: true
-    }
-    MultiEffect {
-        anchors.fill: parent
-        source: overlay.useNative ? exactPixels : pixels
-        maskEnabled: true
-        maskThresholdMin: 0.5
-        maskSpreadAtMin: 1
-        maskSource: mask
+        property var source: overlay.useNative ? exactPixels : overlay.thumbnail
+        property real radius: overlay.radius
+        property real nearest: overlay.nearNative && overlay.scale === 1 ? 1 : 0
+        property real dpr: overlay.dpr
+        property size extent: Qt.size(width, height)
+        property vector4d frameUV: overlay.useNative ? Qt.vector4d(0, 0, 1, 1) : overlay.frameUV
+        property size pixels: overlay.useNative ? exactPixels.textureSize : Qt.size(Math.round(overlay.sourceSize.width * dpr),
+                                      Math.round(overlay.sourceSize.height * dpr))
+        fragmentShader: "qrc:/rounded/PreviewMask.frag.qsb"
     }
     // The native selection ring extends beyond the captured frame.
     Rectangle {

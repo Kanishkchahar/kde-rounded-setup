@@ -120,9 +120,17 @@ For solid notifications alongside translucent menus, build the [optional notific
 
 [Light and dark examples](docs/setup.md#examples) · [Settings panel video](https://kanishkchahar.github.io/kde-rounded-setup/demo.mp4) · [Advanced controls](docs/setup.md#advanced-settings)
 
+### Blur only Plasma
+
+On **KWin 6.8 Wayland with OpenGL**, open **Advanced settings → Looks**. Check **Blur Plasma panels and popups**, clear **Allow blur in applications**, then click **Apply**. The panel, launcher, system tray popups and notifications can show frosted backgrounds while Kitty stays transparent and sharp.
+
+This mode switches off KDE’s global Blur effect and uses Rounded Setup’s built-in filter. For a fresh install, use `bash install.sh --plasma-blur --keep-motion`. [See the blur options and upgrade steps](docs/setup.md#plasma-only-blur).
+
 ### Window previews
 
-Rounded previews require **KWin 6.8 or newer** and Qt Quick Effects. Try KDE’s default shortcuts.
+Rounded previews require **KWin 6.8 or newer on Wayland**. In **Advanced settings → Performance**, choose which views to round. You can keep the desktop rounded and switch off just Overview previews, or keep previews rounded with desktop rounding off.
+
+Try KDE’s default shortcuts.
 
 | Shortcut | View |
 | --- | --- |

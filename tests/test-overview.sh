@@ -143,6 +143,34 @@ capture_view Overview overview mixed
 timeout 8 spectacle -b -n -f -o "$work/after.png"
 kill "$full"
 wait "$full" || true
+if [[ "$scale" == 1 ]]; then
+    set_rounding() {
+        kwriteconfig6 --file kwinrc --group Round-Corners --key "$1" "$2"
+        qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.reconfigureEffect kwin4_effect_shapecorners
+    }
+    # An asynchronous delegate added after entry must receive its mask too.
+    qdbus6 org.kde.kglobalaccel /component/kwin invokeShortcut Overview
+    sleep 1
+    python3 "$work/window.py" livetest '#83e345' &
+    live=$!
+    sleep 1
+    timeout 8 spectacle -b -n -f -o "$work/live.png"
+    kill "$live"
+    wait "$live" || true
+    qdbus6 org.kde.kglobalaccel /component/kwin invokeShortcut Overview
+    sleep 1
+    set_rounding RoundNormalWindows false
+    set_rounding RoundDuringAnimations false
+    capture_view Overview overview settled
+    set_rounding RoundOverviewPreviews false
+    capture_view Overview overview overview-off
+    capture_view ExposeAll windowview present-on
+    set_rounding RoundPresentWindows false
+    capture_view ExposeAll windowview present-off
+    capture_view 'Grid View' overview grid-on
+    set_rounding RoundDesktopGrid false
+    capture_view 'Grid View' overview grid-off
+fi
 SESSION
 python3 - "$work" "$scale" <<'PY'
 import sys
@@ -154,13 +182,16 @@ for name, expected in [("fullscreen", (52, 189, 225)), ("after", (131, 227, 69))
         for y in (0, full.height - 1):
             assert full.getpixel((x, y)) == expected, ("Clipped fullscreen corner", name, x, y)
 print("Fullscreen corners passed before and after window switching")
-for i in ("overview1", "overview2", "current", "all", "mixed"):
+views = ["overview1", "overview2", "current", "all", "mixed"]
+if scale == 1:
+    views += ["live", "settled", "overview-off", "present-on", "present-off", "grid-on", "grid-off"]
+for i in views:
     image = Image.open(f"{sys.argv[1]}/{i}.png").convert("RGB")
-    if i not in ("current", "all"):
+    if i not in ("current", "all") and not i.startswith(("present-", "grid-")):
         # Exclude the strip of miniature desktops at the top of Overview.
         image = image.crop((0, image.height // 4, image.width, image.height))
-    cases = [("#34bde1", True), ("#ef8329", False)]
-    if i in ("current", "all", "mixed"):
+    cases = [("#34bde1", not i.endswith("-off")), ("#ef8329", False)]
+    if i in ("current", "all", "mixed", "live"):
         cases.append(("#83e345", True))
     for color, rounded in cases:
         diff = ImageChops.difference(image, Image.new("RGB", image.size, color))
@@ -173,7 +204,7 @@ for i in ("overview1", "overview2", "current", "all", "mixed"):
         # A circular arc crosses the diagonal at r * (1 - 1/sqrt(2)).
         # Check both sides so a fixed-size mask that cuts into a reduced
         # window's own border fails even when all four corners look round.
-        source = (1280, 800) if color == "#83e345" else (740, 440)
+        source = (1280, 800) if color == "#83e345" and i != "live" else (740, 440)
         radius = 36 * min(scale, w / source[0], h / source[1]) if rounded else 0
         diagonal = radius * (1 - 2 ** -0.5)
         for x, dx in ((0, 1), (w - 1, -1)):

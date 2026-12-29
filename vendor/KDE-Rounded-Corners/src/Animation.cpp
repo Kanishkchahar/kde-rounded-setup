@@ -13,11 +13,13 @@ ShapeCorners::Animation::Animation() = default;
 
 void ShapeCorners::Animation::update(Window &window)
 {
+    if (!window.appearanceDirty && !window.transition.isRunning()) return;
+    window.appearanceDirty = false;
     const auto palette = window.outlinePalette();
     auto target = window.isActive() ? WindowConfig::activeWindowConfig(palette)
                                     : WindowConfig::inactiveWindowConfig(palette);
     if (window.rule.width >= 0) target.outline.size = window.rule.width;
-    window.currentConfig = window.transition.update(target, Config::animationDuration());
+    window.currentConfig = window.transition.update(target, Config::roundDuringAnimations() ? Config::animationDuration() : 0);
 }
 
 void ShapeCorners::Animation::setActiveWindowChanged(Window *window)

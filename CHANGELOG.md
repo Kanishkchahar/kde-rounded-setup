@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Sample KWin’s existing window thumbnails with a single corner shader. Skip desktop rounding behind opaque window pickers on KWin 6.8 Wayland.
+- Add separate controls for desktop windows, Overview, Present Windows, Desktop Grid and animations under **Advanced settings → Performance**.
+
+- Add opt-in Plasma-only blur for KWin 6.8 Wayland with OpenGL. Use `--plasma-blur` or choose panels and popups without application blur in Looks. Saved looks and schedules retain the choice.
+
 ## 1.1.0 · 2026-12-29
 
 - Retry incomplete installations, preserve Plasma style names with spaces and verify style changes before recording success. Report partial installs in diagnostics.

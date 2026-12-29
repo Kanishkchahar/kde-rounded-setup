@@ -50,8 +50,8 @@ jobs:
       - name: Install Plasma and native build dependencies
         run: |
           pacman -Syu --needed --noconfirm git cmake extra-cmake-modules qt6-tools qt6-wayland \
-            qt6-declarative kconfigwidgets ki18n kcmutils kwin plasma-workspace vulkan-headers \
-            libepoxy libxcb dbus pyside6 python-pillow spectacle kitty libkscreen mesa \
+            qt6-declarative qt6-shadertools kconfigwidgets ki18n kcmutils kwin plasma-workspace vulkan-headers \
+            libepoxy libxcb dbus kwayland kwindowsystem pkgconf pyside6 python-pillow spectacle kitty libkscreen mesa \
             ttf-dejavu noto-fonts
       - uses: actions/checkout@v6
         with:

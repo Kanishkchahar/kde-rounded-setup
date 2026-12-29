@@ -35,14 +35,21 @@ def thumbnail_support():
         return None
 
 
-def blur_radius_support():
-    """Older or unloaded plugins cannot confirm support for native blur clipping."""
+def blur_support(method):
+    """Ask the loaded effect which blur features it supports."""
     try:
         value = subprocess.check_output(
             [QDBUS, "org.kde.KWin", "/ShapeCornersEffect",
-             "org.kde.kwin.ShapeCorners.WindowManager.supportsBlurRadius"],
+             "org.kde.kwin.ShapeCorners.WindowManager." + method],
             stderr=subprocess.DEVNULL, timeout=3, text=True).strip()
         return {"true": True, "false": False}.get(value)
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def plasma_only_blur():
+    try:
+        return read(("kwinrc", "Round-Corners", "PlasmaOnlyBlur")) == "true"
     except (OSError, subprocess.SubprocessError):
         return None
 
@@ -66,7 +73,9 @@ def report():
     return {"Plasma": version("plasmashell"), "KWin": version("kwin_wayland"),
             "session": os.getenv("XDG_SESSION_TYPE","unknown"), "effect": status(),
             "thumbnailSupport": thumbnail_support(),
-            "blurRadiusSupport": blur_radius_support(),
+            "blurRadiusSupport": blur_support("supportsBlurRadius"),
+            "plasmaBlurSupport": blur_support("supportsPlasmaBlur"),
+            "plasmaOnlyBlur": plasma_only_blur(),
             "popupBlurRequested": popup_blur(),
             "blurLoaded": query("isEffectLoaded","blur"), "roundedTheme": active,
             "setupIncomplete": (STATE/"setup-incomplete").is_file(),

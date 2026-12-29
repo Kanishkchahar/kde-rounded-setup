@@ -288,19 +288,28 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
     fields->addRow(i18n("Transparency"), transparencyRow);
     connect(transparency, &QSlider::valueChanged, amount, &QSpinBox::setValue);
     connect(glass, &QCheckBox::toggled, transparency, &QSlider::setEnabled);
-    blur = new QCheckBox(i18n("Blur behind popups"), this);
+    blur = new QCheckBox(i18n("Blur Plasma panels and popups"), this);
     blur->setObjectName(u"popupBlur"_s);
-    blur->setToolTip(i18n("Turning this on also enables KDE’s blur effect. Leave it off if you see color outside popup corners."));
+#ifdef ROUNDED_PLASMA_BLUR
+    blur->setToolTip(i18n("Includes the launcher, system tray and notifications. Leave application blur off to use Rounded Setup’s built-in Plasma blur."));
+#else
+    blur->setToolTip(i18n("On this KWin version, popup blur also enables KDE’s global blur effect."));
+#endif
     fields->addRow(blur);
     windowBlur = new QCheckBox(i18n("Enable KWin blur for windows"), this);
     windowBlur->setObjectName(u"windowBlur"_s);
     fields->insertRow(fields->rowCount() - 1, windowBlur);
+#ifdef ROUNDED_PLASMA_BLUR
+    windowBlur->setText(i18n("Allow blur in applications"));
+    windowBlur->setToolTip(i18n("Enable KDE’s global Blur effect for apps that request it, including terminals."));
+#else
     connect(blur, &QCheckBox::toggled, windowBlur, [this](bool on) {
         if (on) windowBlur->setChecked(true);
     });
     connect(windowBlur, &QCheckBox::toggled, blur, [this](bool on) {
         if (!on) blur->setChecked(false);
     });
+#endif
     auto *behaviorGroup = new QGroupBox(i18n("Motion and performance"), this);
     auto *behavior = new QVBoxLayout(behaviorGroup);
     auto *performancePage = new QWidget(ui.tabWidget);
@@ -311,6 +320,27 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
     performanceIntro->setWordWrap(true);
     performanceLayout->addWidget(performanceIntro);
     performanceLayout->addWidget(behaviorGroup);
+    auto *rounding = new QGroupBox(i18n("Where to apply rounding"), performancePage);
+    auto *roundingLayout = new QVBoxLayout(rounding);
+    const auto addSwitch = [roundingLayout](const QString &name, const QString &label, bool preview = false) {
+        auto *box = new QCheckBox(label);
+        box->setObjectName(u"kcfg_"_s + name);
+#ifndef ROUNDED_OVERVIEW
+        if (preview) {
+            box->setEnabled(false);
+            box->setToolTip(i18n("Preview rounding requires KWin 6.8 or later on Wayland."));
+        }
+#else
+        Q_UNUSED(preview)
+#endif
+        roundingLayout->addWidget(box);
+    };
+    addSwitch(u"RoundNormalWindows"_s, i18n("Windows on the desktop"));
+    addSwitch(u"RoundOverviewPreviews"_s, i18n("Overview previews"), true);
+    addSwitch(u"RoundPresentWindows"_s, i18n("Present Windows previews"), true);
+    addSwitch(u"RoundDesktopGrid"_s, i18n("Desktop Grid previews"), true);
+    addSwitch(u"RoundDuringAnimations"_s, i18n("During window and preview animations"));
+    performanceLayout->addWidget(rounding);
     ui.tabWidget->addTab(performancePage, i18n("Performance"));
     motion = new QCheckBox(i18n("Make desktop animations quicker"), this);
     motion->setObjectName(u"desktopMotion"_s);
@@ -644,7 +674,11 @@ void SetupPage::reload()
                            + u"/plasma/desktoptheme/Default-Rounded-Popups/plasmarc"_s;
     const KConfig theme(themePath, KConfig::SimpleConfig);
     baseline[u"windowBlur"_s] = kwin->group(u"Plugins"_s).readEntry("blurEnabled", true);
-    baseline[u"blur"_s] = baseline.value(u"windowBlur"_s).toBool()
+    bool blurAvailable = baseline.value(u"windowBlur"_s).toBool();
+#ifdef ROUNDED_PLASMA_BLUR
+    blurAvailable |= kwin->group(u"Round-Corners"_s).readEntry("PlasmaOnlyBlur", false);
+#endif
+    baseline[u"blur"_s] = blurAvailable
                           && QFileInfo::exists(themePath) && theme.group(u"BlurBehindEffect"_s).readEntry("enabled", true);
     baselineWindows = windowValues();
     setPopup(baseline);
@@ -681,6 +715,8 @@ bool SetupPage::apply()
         if (blur->isChecked() == baseline.value(u"blur"_s).toBool() &&
             windowBlur->isChecked() == baseline.value(u"windowBlur"_s).toBool())
             args << u"--keep-blur"_s;
+        else if (blur->isChecked() && !windowBlur->isChecked())
+            args << u"--plasma-blur"_s;
         else
             args << (blur->isChecked() ? u"--blur"_s : windowBlur->isChecked() ? u"--window-blur"_s : u"--no-blur"_s);
         if (glass->isChecked())
@@ -708,6 +744,12 @@ bool SetupPage::apply()
 
 void SetupPage::selectLook(const QJsonObject &values)
 {
+#ifndef ROUNDED_PLASMA_BLUR
+    if (values.value(u"blur"_s).toBool() && !values.value(u"windowBlur"_s).toBool(true)) {
+        status->setText(i18n("This look requires Plasma-only blur on KWin 6.8 Wayland."));
+        return;
+    }
+#endif
     const auto advanced = values.value(u"advanced"_s).toObject();
     if (!advanced.isEmpty() &&
         !run(u"python3"_s, {root + u"/scripts/effect-controls.py"_s, u"validate"_s,

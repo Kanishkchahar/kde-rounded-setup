@@ -29,8 +29,6 @@ def validate(value):
     for key in ("motion", "sync", "blur", "windowBlur", "glass", "effect"):
         if key in value and type(value[key]) is not bool:
             raise ValueError("Invalid switch " + key)
-    if value.get("blur") and value.get("windowBlur") is False:
-        raise ValueError("Popup blur requires KWin blur")
     if "advanced" in value:
         if not isinstance(value["advanced"], dict):
             raise ValueError("Invalid window controls")
@@ -138,7 +136,7 @@ def tick():
     args += ["--transparency", str(look.get("transparency",16))] if look.get("glass") else ["--solid"]
     args.append("--keep-motion" if "motion" not in look else "--minimal-motion" if look["motion"] else "--normal-motion")
     if look.get("blur"):
-        args.append("--blur")
+        args.append("--plasma-blur" if look.get("windowBlur") is False else "--blur")
     elif look.get("windowBlur"):
         args.append("--window-blur")
     else:

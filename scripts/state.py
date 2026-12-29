@@ -33,6 +33,7 @@ def managed_keys(options, window_keys=()):
     keys = set()
     if "glass" in options:
         keys.add(("kwinrc", "Plugins", "blurEnabled"))
+        keys.add(("kwinrc", "Round-Corners", "PlasmaOnlyBlur"))
     if "effect" in options:
         keys.update(("kwinrc", "Round-Corners", key) for key in ("Size", "InactiveCornerRadius"))
         keys.add(("kwinrc", "Plugins", "kwin4_effect_shapecornersEnabled"))

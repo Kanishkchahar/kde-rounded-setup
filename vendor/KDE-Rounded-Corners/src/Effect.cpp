@@ -34,6 +34,14 @@
 #include <effect/effectwindow.h>
 #include <opengl/glutils.h>
 #include <ranges>
+#ifdef ROUNDED_PLASMA_BLUR
+#include "PlasmaBlur.h"
+#include <effect/quickeffect.h>
+#include <KConfigGroup>
+#endif
+#ifdef ROUNDED_PROFILE_PREVIEWS
+#include "PreviewProbe.h"
+#endif
 #include "Animation.h"
 #include "BreezeConfig.h"
 #include "Config.h"
@@ -106,6 +114,9 @@ ShapeCorners::Effect::Effect()
         });
         m_animation->setActiveWindowChanged(m_windowManager->findWindow(KWin::effects->activeWindow()));
 #ifdef ROUNDED_OVERVIEW
+#ifdef ROUNDED_PROFILE_PREVIEWS
+        new Probe::Session(this);
+#endif
         watchOverview(this, m_windowManager.get());
 #endif
         syncDesktopStyle(true);
@@ -129,6 +140,15 @@ void ShapeCorners::Effect::reconfigure(const ReconfigureFlags flags)
     // Reload configuration settings.
     Config::self()->config()->reparseConfiguration();
     Config::self()->read();
+#ifdef ROUNDED_PLASMA_BLUR
+    auto *config = Config::self()->config();
+    if (m_shaderManager.IsValid() && config->group(QStringLiteral("Round-Corners")).readEntry("PlasmaOnlyBlur", false)
+        && !config->group(QStringLiteral("Plugins")).readEntry("blurEnabled", true)) {
+        if (!m_plasmaBlur) m_plasmaBlur = std::make_unique<PlasmaBlur>();
+    } else {
+        m_plasmaBlur.reset();
+    }
+#endif
 
     if (!m_animation) {
         m_animation = std::make_unique<Animation>();
@@ -145,6 +165,7 @@ void ShapeCorners::Effect::reconfigure(const ReconfigureFlags flags)
             window->w->addRepaintFull();
         }
         m_windowManager->checkTiled();
+        Q_EMIT m_windowManager->renderingSettingsChanged();
     }
 }
 
@@ -162,7 +183,20 @@ void ShapeCorners::Effect::prePaintWindow(KWin::EffectWindow *kwindow, KWin::Win
 #endif // KWIN_EFFECT_API_VERSION >= 237
 {
     // Find the managed window structure.
+#ifdef ROUNDED_PLASMA_BLUR
+    if (m_pickerCoversOutput) {
+        OffscreenEffect::prePaintWindow(view, kwindow, data);
+        return;
+    }
+#endif
     auto *window = m_windowManager->findWindow(kwindow);
+
+    // Update even if the previous radius and outlines were zero.
+    if (window && Config::roundNormalWindows()) {
+        m_animation->update(*window);
+        if (window->transition.isRunning() && window->isEligible())
+            m_transitionRepaints.append(window);
+    }
 
     // If the shader is not valid or the window is not managed or doesn't need the effect, fall back to default.
     if (!m_shaderManager.IsValid() || window == nullptr || !window->hasEffect(true)) {
@@ -181,14 +215,9 @@ void ShapeCorners::Effect::prePaintWindow(KWin::EffectWindow *kwindow, KWin::Win
         return;
     }
 
-    // Animate window properties for smooth transitions.
-    m_animation->update(*window);
 #ifdef ROUNDED_BLUR_RADIUS
-    window->syncBlurRadius(window->hasRoundCorners());
+    window->syncBlurRadius(!m_plasmaBlur && window->hasRoundCorners());
 #endif
-    if (window->transition.isRunning()) {
-        kwindow->addRepaintFull();
-    }
 
     // If the window should have rounded corners, adjust the paint and opaque regions.
     if (window->hasRoundCorners()) {
@@ -238,15 +267,30 @@ void ShapeCorners::Effect::prePaintWindow(KWin::EffectWindow *kwindow, KWin::Win
 #endif // KWIN_EFFECT_API_VERSION >= 237
 }
 
+#ifdef ROUNDED_PLASMA_BLUR
+void ShapeCorners::Effect::prePaintScreen(KWin::ScreenPrePaintData &data)
+{
+    m_pickerCoversOutput = false;
+    if (auto *picker = qobject_cast<KWin::QuickSceneEffect *>(KWin::effects->activeFullScreenEffect());
+        data.screen && picker && (picker == KWin::effects->findEffect(QStringLiteral("overview")) ||
+                   picker == KWin::effects->findEffect(QStringLiteral("windowview")))) {
+        auto *view = picker->viewForScreen(data.screen);
+        m_pickerCoversOutput = view && view->isVisible() && !view->hasAlphaChannel() &&
+                               view->opacity() == 1 && view->geometry() == data.screen->geometry();
+    }
+    if (m_plasmaBlur) m_plasmaBlur->beginFrame(data.view);
+    KWin::effects->prePaintScreen(data);
+}
+#endif
+
 void ShapeCorners::Effect::postPaintScreen()
 {
     KWin::effects->postPaintScreen();
-    // Focus transitions continue without client content updates.
-    for (const auto &window: m_windowManager->getWindows() | std::views::values) {
-        if (window->transition.isRunning() && window->hasEffect(false)) {
-            window->w->addRepaintFull();
-        }
+    // Queue damage once after painting, only for ongoing focus transitions.
+    for (const auto &window : std::as_const(m_transitionRepaints)) {
+        if (window && window->transition.isRunning()) window->w->addRepaintFull();
     }
+    m_transitionRepaints.clear();
 }
 
 bool ShapeCorners::Effect::supported()
@@ -278,11 +322,21 @@ void ShapeCorners::Effect::drawWindow(
         KWin::WindowPaintData &data)
 {
     // Find the managed window structure.
+#ifdef ROUNDED_PLASMA_BLUR
+    // KWin already has the thumbnail texture, and this opaque view covers
+    // the desktop. Keep existing redirects warm without drawing them.
+    if (m_pickerCoversOutput)
+        return KWin::effects->drawWindow(renderTarget, viewport, kwindow, mask, region, data);
+    // Plasma panels aren't managed app windows. Paint their backdrop first.
+    if (m_plasmaBlur) m_plasmaBlur->paint(renderTarget, viewport, kwindow, mask, region, data);
+#endif
     const auto *window = m_windowManager->findWindow(kwindow);
 
+    const bool skipTransform = !Config::roundDuringAnimations() &&
+        ((mask & PAINT_WINDOW_TRANSFORMED) || data.scale() != QVector3D(1, 1, 1) || !data.translation().isNull());
     // If the shader is not valid or the window is not managed or doesn't need the effect, unredirect and use default
     // drawing.
-    if (!m_shaderManager.IsValid() || window == nullptr || !window->hasEffect(true)) {
+    if (skipTransform || !m_shaderManager.IsValid() || window == nullptr || !window->hasEffect(true)) {
         unredirect(kwindow);
 #if KWIN_EFFECT_API_VERSION >= 237 && KWIN_PLUGIN_VERSION_NUM >= QT_VERSION_CHECK(6, 8, 80)
         return OffscreenEffect::drawWindow(device, renderTarget, viewport, kwindow, mask, region, data);
@@ -299,6 +353,9 @@ void ShapeCorners::Effect::drawWindow(
     // which is not the scale of the output being painted.
     const auto scale = kwindow->screen()->scale();
 
+#ifdef ROUNDED_PROFILE_PREVIEWS
+    ++Probe::redirects;
+#endif
     // Redirect the window for offscreen rendering.
     redirect(kwindow);
     // Set the custom shader for the window.
@@ -325,10 +382,6 @@ void ShapeCorners::Effect::windowAdded(KWin::EffectWindow *kwindow)
 {
     // Add the new window to the manager.
     if (m_windowManager->addWindow(kwindow)) {
-        // Redirect the window and set the shader if it was successfully added.
-        redirect(kwindow);
-        setShader(kwindow, m_shaderManager.GetShader().get());
-
         // Windows that KWin activates before adding them start their focus transition here.
         auto *const window = m_windowManager->findWindow(kwindow);
         if (window->isActive()) {

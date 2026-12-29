@@ -20,6 +20,7 @@
 #pragma once
 
 #include <QObject>
+#include <QPointer>
 #include <chrono>
 #include <optional>
 #include <effect/offscreeneffect.h>
@@ -27,6 +28,7 @@
 
 namespace ShapeCorners
 {
+    class PlasmaBlur;
     class Animation;
     class WindowManager;
 
@@ -76,6 +78,9 @@ namespace ShapeCorners
          * @brief Schedules the next frame for windows with ongoing animations.
          */
         void postPaintScreen() override;
+#ifdef ROUNDED_PLASMA_BLUR
+        void prePaintScreen(KWin::ScreenPrePaintData &data) override;
+#endif
 
         /**
          * @brief Prepares a window for painting.
@@ -177,9 +182,14 @@ namespace ShapeCorners
         Shader m_shaderManager;
         /// Manages the windows affected by the effect.
         std::unique_ptr<WindowManager> m_windowManager;
+        QList<QPointer<Window>> m_transitionRepaints;
         /// Manages the animation state for window corner effects.
         std::unique_ptr<Animation> m_animation;
 
+#ifdef ROUNDED_PLASMA_BLUR
+        std::unique_ptr<PlasmaBlur> m_plasmaBlur;
+        bool m_pickerCoversOutput = false;
+#endif
         void setBreezeDecorationSuppressed(bool suppress);
     };
 } // namespace ShapeCorners

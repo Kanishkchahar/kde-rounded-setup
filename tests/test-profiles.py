@@ -26,7 +26,7 @@ with tempfile.TemporaryDirectory() as directory:
     assert demo["advanced"]["inactivePrimaryAlpha"] == 140
     assert not {"appRules", "inclusions", "exclusions"} & demo["advanced"].keys()
     file = Path(directory)/"untrusted.json"
-    for value in (dict(LOOKS["Glass"], blur=5), dict(demo, blur=True, windowBlur=False), dict(LOOKS["Soft"],tooltipRadius="invalid"),
+    for value in (dict(LOOKS["Glass"], blur=5), dict(demo, blur=True, windowBlur="false"), dict(LOOKS["Soft"],tooltipRadius="invalid"),
                   dict(LOOKS["Soft"],advanced={"appRules": '{"app":{"radius":101,"width":1}}'}),
                   dict(LOOKS["Glass"], advanced={"arbitrary":True})):
         file.write_text(json.dumps(value))
@@ -56,6 +56,14 @@ with tempfile.TemporaryDirectory() as directory:
             p.tick()
             assert "--window-blur" in run.call_args.args[0]
             run.reset_mock()
+            for switch, expected in ((False, "--plasma-blur"), (True, "--blur"), (None, "--blur")):
+                look = dict(demo, blur=True, windowBlur=switch)
+                if switch is None:
+                    del look["windowBlur"]
+                p.SCHEDULE.write_text(json.dumps(dict(dayStart="07:00", nightStart="19:00", day=look, night=look)))
+                p.tick()
+                assert expected in run.call_args.args[0]
+                run.reset_mock()
             p.PAUSED.touch()
             p.tick()
             run.assert_not_called()

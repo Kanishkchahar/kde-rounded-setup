@@ -13,8 +13,12 @@ ShapeCorners::Window::Window(KWin::EffectWindow *kwindow) :
     w(kwindow), currentConfig(WindowConfig::inactiveWindowConfig(outlinePalette()))
 {
     connect(Config::self(), &Config::configChanged, this, &Window::configChanged);
+    const auto invalidateGeometry = [this] { shaderGeometry.scale = 0; };
+    connect(w, &KWin::EffectWindow::windowFrameGeometryChanged, this, invalidateGeometry);
+    connect(w, &KWin::EffectWindow::windowExpandedGeometryChanged, this, invalidateGeometry);
     if (auto *native = w->window()) {
         connect(native, &KWin::Window::paletteChanged, this, [this] {
+            appearanceDirty = true;
             w->addRepaintFull();
         });
     }
@@ -90,7 +94,7 @@ bool ShapeCorners::Window::isEligible() const
 
 bool ShapeCorners::Window::hasEffect(const bool isPainting) const
 {
-    if (!isEligible() || (!hasRoundCorners() && !hasOutline())) {
+    if (!Config::roundNormalWindows() || !isEligible() || (!hasRoundCorners() && !hasOutline())) {
         return false;
     }
     // Paint passes keep windows KWin still draws while they animate out, such as a window being minimized.
@@ -108,7 +112,9 @@ bool ShapeCorners::Window::hasEffect(const bool isPainting) const
 // Keep per-app exceptions, independent of the real window's edge policy.
 float ShapeCorners::Window::thumbnailRadius() const
 {
-    return rule.radius >= 0 ? rule.radius : currentConfig.cornerRadius;
+    // A picker can cover the desktop before its last focus transition completes.
+    if (rule.radius >= 0) return rule.radius;
+    return isActive() ? Config::size() : Config::inactiveCornerRadius();
 }
 
 float ShapeCorners::Window::radius() const
@@ -118,7 +124,7 @@ float ShapeCorners::Window::radius() const
         if (isMaximized && Config::maximizedRadius() >= 0) return Config::maximizedRadius();
         if (!isMaximized && isTiled && Config::tiledRadius() >= 0) return Config::tiledRadius();
     }
-    return thumbnailRadius();
+    return rule.radius >= 0 ? rule.radius : currentConfig.cornerRadius;
 }
 
 bool ShapeCorners::Window::hasRoundCorners() const
@@ -140,6 +146,9 @@ bool ShapeCorners::Window::hasRoundCorners() const
 
 bool ShapeCorners::Window::hasOutline() const
 {
+    const auto visible = [](const OutlineConfig &line) { return line.size > 0 && line.color1.a > 0; };
+    if (!visible(currentConfig.outline) && !visible(currentConfig.secondOutline) &&
+        !visible(currentConfig.outerOutline)) return false;
     if (w->isFullScreen()) {
         return !Config::disableOutlineFullScreen();
     }
@@ -161,6 +170,7 @@ QDebug KWin::operator<<(const QDebug &debug, const EffectWindow &kwindow)
 
 void ShapeCorners::Window::configChanged()
 {
+    appearanceDirty = true;
     rule = AppRule::forClass(Config::appRules(), w->windowClass());
     isExcluded = false;
     isIncluded = false;

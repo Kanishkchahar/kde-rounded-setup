@@ -11,6 +11,7 @@
 #include <QObject>
 #include <QPointer>
 #include <QString>
+#include <QVector2D>
 #include "Transition.h"
 #include "AppRule.h"
 #include "WindowConfig.h"
@@ -72,6 +73,13 @@ namespace ShapeCorners
          * @brief Current window configuration that may be animated.
          */
         WindowConfig currentConfig;
+        bool appearanceDirty = true;
+
+        struct ShaderGeometry {
+            double scale = 0;
+            QVector2D frame, expanded, offset;
+        };
+        mutable ShaderGeometry shaderGeometry;
         AppRule rule;
         [[nodiscard]] QPalette outlinePalette() const;
         float radius() const;

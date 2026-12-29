@@ -22,10 +22,14 @@ The Fedora and Ubuntu checks used clean containers and package manager dry runs.
 
 At 100%, the Kitty test also verifies palette outline color, width and tile override removal. Tests used isolated displays. Real multi-monitor hardware, the optional notification applet and other GPU drivers remain separate checks.
 
+## Unreleased Plasma-only blur
+
+On Arch with KWin 6.8.4, the virtual Wayland pixel test passed at 100%, 125%, 150%, 175% and 200%. It used a real Kitty window requesting blur and test surfaces with Plasma panel, applet popup and notification roles. Only pixels inside the requested Plasma masks blurred. At 100% the test also toggled the filter off and back on with the surfaces open. GPU timings remain unmeasured.
+
 ## Feature boundaries
 
 - Use Wayland for the bundled plugin. The Plasma style can be installed separately.
-- Rounded Overview and Present Windows previews require KWin 6.8 or later with Qt Quick Effects. The native fractional-scale renderer and circular blur clipping are currently compiled for KWin 6.8 releases below 6.8.80.
+- Rounded Overview and Present Windows previews require KWin 6.8 or later on Wayland with Qt Shader Tools at build time. The native fractional-scale renderer and circular blur clipping are currently compiled for KWin 6.8 releases below 6.8.80.
 - After a KWin update, run the dependency check, rebuild, and sign out and back in. Use the [diagnostic report](setup.md#troubleshooting) to check what the running plugin supports.
 
 [Reproduce the checks](development.md) · [Install or remove](setup.md#distribution-packages)

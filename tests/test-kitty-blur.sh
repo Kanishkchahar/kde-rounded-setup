@@ -15,6 +15,8 @@ python3 -c 'import PySide6.QtGui, PIL.Image'
 export work
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
+c++ -std=c++20 "$(dirname -- "${BASH_SOURCE[0]}")/plasma-blur-client.cpp" \
+    $(pkg-config --cflags --libs KF6WindowSystem KWaylandClient Qt6Gui) -o "$work/blur-client"
 unset WAYLAND_DISPLAY DISPLAY DBUS_SESSION_BUS_ADDRESS
 export HOME="$work" XDG_RUNTIME_DIR="$work/run" QT_PLUGIN_PATH="$build/bin"
 export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_CACHE_HOME="$HOME/.cache" XDG_STATE_HOME="$HOME/.local/state"
@@ -126,7 +128,12 @@ kitty --config NONE -o linux_display_server=wayland -o background_opacity=0.84 -
 terminal=$!
 sleep 2
 timeout 8 spectacle -b -n -f -o "$work/after.png"
-for mode in square restored; do
+# Stationary windows still round with animation rounding disabled.
+kwriteconfig6 --file kwinrc --group Round-Corners --key RoundDuringAnimations false
+for mode in square disabled restored; do
+    normal=true
+    if [[ "$mode" == disabled ]]; then normal=false; fi
+    kwriteconfig6 --file kwinrc --group Round-Corners --key RoundNormalWindows "$normal"
     rules='{}'
     if [[ "$mode" == square ]]; then rules='{"kitty":{"radius":0}}'; fi
     kwriteconfig6 --file kwinrc --group Round-Corners --key AppRules "$rules"
@@ -156,6 +163,34 @@ qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect kwin4_effect_shap
 sleep 0.5
 timeout 8 spectacle -b -n -f -o "$work/unloaded.png"
 kill "$terminal"
+kwriteconfig6 --file kwinrc --group Plugins --key blurEnabled false
+kwriteconfig6 --file kwinrc --group Round-Corners --key PlasmaOnlyBlur true
+qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect blur
+qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect kwin4_effect_shapecorners | grep -Fx true
+qdbus6 org.kde.KWin /ShapeCornersEffect org.kde.kwin.ShapeCorners.WindowManager.supportsPlasmaBlur | grep -Fx true
+sleep 0.6
+kitty --config NONE -o linux_display_server=wayland -o background_opacity=0.84 -o background_blur=1 \
+    -o hide_window_decorations=yes -o background='#141414' -o remember_window_size=no \
+    -o initial_window_width=600 -o initial_window_height=380 /usr/bin/sleep 12 &
+terminal=$!
+sleep 1.5
+timeout 8 spectacle -b -n -f -o "$work/clear.png"
+kill "$terminal"
+sleep 0.6
+"$work/blur-client" &
+client=$!
+sleep 1.5
+qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.isEffectLoaded blur | grep -Fx false
+timeout 8 spectacle -b -n -f -o "$work/plasma.png"
+if [[ "$scale" == 1 ]]; then
+    for state in false true; do
+        kwriteconfig6 --file kwinrc --group Round-Corners --key PlasmaOnlyBlur "$state"
+        qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.reconfigureEffect kwin4_effect_shapecorners
+        sleep 0.6
+        timeout 8 spectacle -b -n -f -o "$work/toggle-$state.png"
+    done
+fi
+kill "$client"
 SESSION
 python3 - <<'PY'
 import os
@@ -176,7 +211,7 @@ if scale == 1:
                 difference = max(abs(a - b) for a, b in zip(pixel, background))
                 assert (difference < 12 if radius == -1 else difference > 45), (radius, x, y, pixel)
     print("Both tiles changed from square to the ordinary rounded style")
-for name in ("after", "square", "restored", "unloaded"):
+for name in ("after", "square", "disabled", "restored", "unloaded"):
     image = Image.open(base / f"{name}.png").convert("RGB")
     box = image.convert("L").point(lambda v: 255 if v < 120 else 0).getbbox()
     assert box, f"{name}: missing terminal"
@@ -214,4 +249,21 @@ for name in ("after", "square", "restored", "unloaded"):
                     # Both the red border and dark fill cover the bright striped background.
                     assert max(pixel[1:]) < 120, (name, pos, pixel)
     print(f"Kitty {name} at {scale:g}x passed with blur and all four corners checked")
+clear = Image.open(base / "clear.png").convert("RGB")
+x, y, r, b = clear.convert("L").point(lambda v: 255 if v < 120 else 0).getbbox()
+assert abs(r - x - 600 * scale) < 4 and contrast(clear) > 14, (x, r, contrast(clear))
+print("Plasma only: Kitty stays transparent with sharp stripes despite requesting blur")
+frames = [("plasma", True)]
+if scale == 1:
+    frames += [("toggle-false", False), ("toggle-true", True)]
+for frame, enabled in frames:
+    plasma = Image.open(base / f"{frame}.png").convert("RGB")
+    for index, role in enumerate(("panel", "applet", "notification")):
+        x, y = round((50 + 400 * index) * scale), round(110 * scale)
+        def stripes(offset):
+            start = x + round(offset * scale)
+            return median(abs(plasma.getpixel((i, y))[0] - plasma.getpixel((i + round(2 * scale), y))[0])
+                          for i in range(start, start + round(24 * scale)))
+        assert stripes(12) > 60 and (stripes(110) < 5 if enabled else stripes(110) > 60) and stripes(264) > 60, (role, stripes(12), stripes(110), stripes(264))
+        print(f"{frame}: checked {role} mask at {scale:g}x")
 PY

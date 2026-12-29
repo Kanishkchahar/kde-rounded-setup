@@ -49,6 +49,7 @@ private:
         if (m_texture && (QOpenGLContext::currentContext() || m_context->makeCurrent())) {
             if (m_ready) glDeleteSync(m_ready);
             m_ready = nullptr;
+            m_buffer.reset();
             m_texture.reset();
         }
     }
@@ -77,6 +78,7 @@ private:
         if (!m_context) m_context = renderer->context()->weak_from_this().lock();
         if (!m_context || m_context.get() != renderer->context() || !m_context->makeCurrent()) return false;
         if (!m_texture || m_texture->size() != size) {
+            m_buffer.reset();
             m_texture = KWin::GLTexture::allocate(GL_RGBA8, size);
             if (!m_texture) return false;
             m_newTexture = true;
@@ -84,9 +86,9 @@ private:
             m_texture->setFilter(GL_NEAREST);
             m_texture->setWrapMode(GL_CLAMP_TO_EDGE);
         }
-        KWin::GLFramebuffer buffer(m_texture.get());
-        if (!buffer.valid()) return false;
-        KWin::RenderTarget target(&buffer);
+        if (!m_buffer) m_buffer = std::make_unique<KWin::GLFramebuffer>(m_texture.get());
+        if (!m_buffer->valid()) return false;
+        KWin::RenderTarget target(m_buffer.get());
         KWin::RenderViewport viewport(frame, scale, target, {});
         if (!renderer->beginFrame(target, viewport)) return false;
         renderer->renderBackground(target, viewport, target.transformedRect());
@@ -131,6 +133,7 @@ private:
     QPointer<KWin::EffectWindow> m_window;
     std::shared_ptr<KWin::EglContext> m_context;
     std::unique_ptr<KWin::GLTexture> m_texture;
+    std::unique_ptr<KWin::GLFramebuffer> m_buffer;
     GLsync m_ready = nullptr;
     bool m_dirty = true;
     bool m_newTexture = true;
