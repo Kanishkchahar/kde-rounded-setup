@@ -1,7 +1,7 @@
 # Rounded Setup for KDE Plasma 6
 
 - **Category** — KWin effects
-- **Version** — 1.1.0
+- **Version** — 1.2.0
 - **Platform** — KDE Plasma 6 on Wayland
 
 Give your desktop rounded windows, clear focus borders and matching popups. Compare focused and unfocused windows in System Settings, set a square exception for an app, or choose **Match the demo** to try circular corners with a short focus fade.

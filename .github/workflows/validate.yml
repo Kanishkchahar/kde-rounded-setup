@@ -114,3 +114,39 @@ jobs:
           name: rounded-setup-${{ github.sha }}
           path: /tmp/release/
           if-no-files-found: error
+
+  release:
+    needs: [packages]
+    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          name: rounded-setup-${{ github.sha }}
+          path: /tmp/release
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          notes_file="/tmp/release-notes.md"
+          python3 - "$version" "$notes_file" <<'PY'
+          import pathlib, re, sys
+          version, out = sys.argv[1], sys.argv[2]
+          text = pathlib.Path("CHANGELOG.md").read_text(encoding="utf-8")
+          m = re.search(rf"^## {re.escape(version)}(?:\s+·\s+[^\n]*)?\n(.*?)(?=^## |\Z)", text, re.M | re.S)
+          if m:
+              pathlib.Path(out).write_text(m.group(1).strip() + "\n", encoding="utf-8")
+          PY
+          if [[ -s "$notes_file" ]]; then
+            gh release create "$GITHUB_REF_NAME" /tmp/release/* \
+              --title "Rounded Setup $version" \
+              --notes-file "$notes_file"
+          else
+            gh release create "$GITHUB_REF_NAME" /tmp/release/* \
+              --title "Rounded Setup $version" \
+              --generate-notes
+          fi

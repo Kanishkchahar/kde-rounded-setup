@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 · 2026-12-30
 
 - Add an experimental Performance switch to skip drawing app windows hidden behind full-screen previews on KWin 6.8 Wayland. It defaults to off.
 - Reuse detached corner masks across Overview, Grid View and Present Windows. Update changed window groups and avoid repeating layout scans when the opening animation settles.

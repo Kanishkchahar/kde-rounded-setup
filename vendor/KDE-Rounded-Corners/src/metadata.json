@@ -18,7 +18,7 @@
         "ServiceTypes": [
             "KWin/Effect"
         ],
-        "Version": "1.1.0"
+        "Version": "1.2.0"
     },
     "X-KDE-Ordering": 5,
     "X-KDE-ConfigModule": "kwin_shapecorners_config"

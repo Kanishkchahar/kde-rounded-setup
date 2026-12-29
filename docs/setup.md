@@ -29,9 +29,9 @@ The Arch, Fedora and Ubuntu packages include the source and a `kde-rounded-setup
 
 | Distribution | Local package command |
 | --- | --- |
-| Arch Linux | `sudo pacman -U ./kde-rounded-setup-1.1.0-1-any.pkg.tar.zst` |
-| Fedora 45 | `sudo dnf install ./kde-rounded-setup-1.1.0-1.noarch.rpm` |
-| Ubuntu 26.04 | `sudo apt install ./kde-rounded-setup_1.1.0-1_all.deb` |
+| Arch Linux | `sudo pacman -U ./kde-rounded-setup-1.2.0-1-any.pkg.tar.zst` |
+| Fedora 45 | `sudo dnf install ./kde-rounded-setup-1.2.0-1.noarch.rpm` |
+| Ubuntu 26.04 | `sudo apt install ./kde-rounded-setup_1.2.0-1_all.deb` |
 
 Run these commands **as your desktop user**. The first setup changes global blur and animation speed. Use `kde-rounded-setup --keep-blur --keep-motion` instead of the second command to preserve both.
 

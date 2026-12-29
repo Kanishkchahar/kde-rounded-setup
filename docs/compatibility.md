@@ -1,4 +1,4 @@
-# Rounded Setup 1.1.0 compatibility
+# Rounded Setup 1.2.0 compatibility
 
 Local checks on 29 December 2026 used a temporary home and private Wayland sessions. The package builds carry source. Each user compiles the effect locally to match the installed KWin.
 
@@ -22,7 +22,7 @@ The Fedora and Ubuntu checks used clean containers and package manager dry runs.
 
 At 100%, the Kitty test also verifies palette outline color, width and tile override removal. Tests used isolated displays. Real multi-monitor hardware, the optional notification applet and other GPU drivers remain separate checks.
 
-## Unreleased Plasma-only blur
+## Plasma-only blur
 
 On Arch with KWin 6.8.4, the virtual Wayland pixel test passed at 100%, 125%, 150%, 175% and 200%. It used a real Kitty window requesting blur and test surfaces with Plasma panel, applet popup and notification roles. Only pixels inside the requested Plasma masks blurred. At 100% the test also toggled the filter off and back on with the surfaces open. GPU timings remain unmeasured.
 
