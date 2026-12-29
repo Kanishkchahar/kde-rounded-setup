@@ -40,9 +40,13 @@ The Overview test uses the build from `scripts/build-effect.sh` or accepts a bui
 
 The QSB fragment shader reads KWin’s thumbnail texture directly and masks only the corners. A hidden, unsampled source suppresses the stock image while preserving input. KWin still creates its own thumbnail textures. On KWin 6.8 the normal window shader is bypassed only on outputs fully covered by a visible, opaque picker. An uncovered output keeps its normal paint path.
 
+A pool holds up to 64 detached QML masks. Preparation and trimming run in batches of four while no fullscreen effect is active. Closing a picker clears the source and highlight bindings and disconnects window callbacks. Masks with native captures are destroyed. An asynchronous heap change schedules a scan of the affected cells, including their separately parented content. The first scan, screen additions and desktop changes still visit the scene roots.
+
 The [GNOME extension discussion](https://www.reddit.com/r/gnome/comments/1ys39y6/rounded_window_corners_native_rounded_corners/) suggested testing fractional scales separately. [KWin 6.8.4’s thumbnail source](https://github.com/KDE/kwin/blob/v6.8.4/src/scripting/windowthumbnailitem.cpp#L103-L149) aligns the logical bounds before scaling. A fractional window can then have a thumbnail texture wider than its native frame. On the 6.8 OpenGL path, `NativePreview.cpp` snaps the frame edges to physical pixels first and uses KWin’s scene renderer. It updates on damage and releases the extra texture when the preview shrinks or the picker closes. Recheck the private renderer API and run the scale tests before enabling this path on later KWin releases.
 
 The Kitty test takes the same build and scale arguments. It also requires Kitty and `kwriteconfig6`. It places a translucent terminal over stripes in a private session, checks that blur removes the stripes inside the terminal and preserves them outside all four corners, then tests a square app rule, restoring rounding and unloading the effect. At 100% scale it also checks the outline width and color, then places two terminals side by side and verifies that removing a square tile override restores both sets of rounded corners.
+
+The Plasma-only blur test paints a small patch behind a panel and compares the result with a full redraw. The compositor limits each intermediate blur draw to the area sampled by the next pass. It includes the bilinear filter footprint and rounds outward on each texture’s texel grid. `test_blur_passes` checks these bounds at five scales, including odd dimensions and single-pixel damage.
 
 The benchmark in `scripts/benchmark.sh` requires a C++20 compiler, pkg-config, EGL and GLESv2 development libraries. It compares baseline and rounded draws offscreen, reporting median and 95th percentile times. GPU busy counters include the entire system during the synthetic load. They do not measure normal desktop utilization or Overview performance.
 
@@ -60,13 +64,22 @@ cmake --build "$build" --parallel 3
 bash tests/profile-previews.sh "$build" 12 3
 ```
 
-The last two arguments select the number of static windows and repetitions. The default matrix runs Overview, Present Windows across desktops and Grid View with both rendering paths, desktop windows only, previews only and neither. Pass `both`, `windows`, `previews` or `neither` as a fourth argument to start a fresh session for just one mode. Alternate modes in separate runs when comparing cold starts.
+The last two arguments select the number of static windows and repetitions. The default matrix runs Overview, Present Windows across desktops and Grid View with both rendering paths, desktop windows only, previews only and neither. Pass `both`, `windows`, `previews` or `neither` as a fourth argument to start a fresh session for just one mode. Alternate modes in separate runs when comparing cold starts. To test a four-desktop layout with all static windows on the initial desktop, run the following loop.
+
+```bash
+for count in 5 12 25 50; do
+  ROUNDED_PROFILE_DESKTOPS=4 bash tests/profile-previews.sh "$build" "$count" 4 both
+done
+```
 
 | Column | Measurement |
 | --- | --- |
 | `first_us` | Time from KWin activating the picker to the first scene frame callback |
 | `discovery_us` | Cumulative elapsed time in preview discovery and attachment over the open and close cycle |
-| `cards` | Number of mask delegates created |
+| `cards`, `pooled_cards` | Masks attached and the subset supplied by the idle pool |
+| `attach_us` | Time spent creating or reusing and binding masks, included in discovery |
+| `items_visited`, `unchanged_cards` | Items visited during discovery and existing cards skipped without new property writes |
+| `native_captures`, `native_allocations` | Fractional-scale captures and texture allocation attempts |
 | `redirected_draws` | Calls to the normal window shader path while the picker is active |
 | `frames_300ms`, `max_gap_us` | Scene frame callbacks in the first 300 ms and their longest interval, excluding initial latency |
 
@@ -86,6 +99,18 @@ The following ranges cover repeat Overview openings with both paths enabled. The
 These small samples varied with system load. One updated Grid View opening still took 74 ms. In three alternating pairs of new sessions, the first Overview callback took 145–151 ms with both paths disabled and 157–160 ms with both enabled. The virtual session logged missing QSG texture warnings in all four modes, including with both paths disabled. Pixel tests checked the cards separately.
 
 The synchronized 1280 × 720 shader test on an NVIDIA GeForce RTX 5060 Laptop GPU measured a median of 0.0175 ms for a baseline draw and 0.0185 ms for a rounded draw. This isolates the window shader. It excludes compositing, framebuffer redirection and the Qt Quick preview scene.
+
+### Preview mask reuse
+
+We compared `ca66619` with the mask pool and targeted heap scans on a 1280 × 800 virtual output. All windows were on the first of four desktops, with both rounding paths enabled. Each build ran four cycles per picker at 5, 12, 25 and 50 windows, then six more per picker at 25 and 50 windows in fresh sessions. The table shows medians in milliseconds after excluding each picker's first cycle per session. This gives 22 samples per picker per build, weighted toward the larger window counts.
+
+| Picker | Discovery before | Discovery after | First callback before | First callback after |
+| --- | ---: | ---: | ---: | ---: |
+| Overview | 2.55 | 1.83 | 50.75 | 54.78 |
+| Desktop Grid | 3.00 | 2.00 | 54.10 | 52.06 |
+| Present Windows | 2.08 | 1.28 | 45.30 | 39.08 |
+
+Across all 84 updated cycles, the pool supplied 2,370 of 2,454 masks. Every cycle attached the expected number of masks. Discovery excludes idle preparation. Both builds logged missing texture warnings, and the first callback varied between runs. The median number of callbacks within 300 ms stayed at 16 across all repeat samples. These runs show less work during discovery but do not establish smoother presentation or an improvement in Overview startup.
 
 ## Package
 

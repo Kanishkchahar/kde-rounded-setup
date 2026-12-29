@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "NativePreview.h"
+#ifdef ROUNDED_PROFILE_PREVIEWS
+#include "PreviewProbe.h"
+#endif
 #include <compositor.h>
 #include <core/pixelgrid.h>
 #include <core/renderviewport.h>
@@ -78,6 +81,9 @@ private:
         if (!m_context) m_context = renderer->context()->weak_from_this().lock();
         if (!m_context || m_context.get() != renderer->context() || !m_context->makeCurrent()) return false;
         if (!m_texture || m_texture->size() != size) {
+#ifdef ROUNDED_PROFILE_PREVIEWS
+            ++Probe::nativeAllocations;
+#endif
             m_buffer.reset();
             m_texture = KWin::GLTexture::allocate(GL_RGBA8, size);
             if (!m_texture) return false;
@@ -97,6 +103,9 @@ private:
         renderer->endFrame();
         if (!ok) return false;
         // Share the completed frame with Qt Quick without a CPU readback.
+#ifdef ROUNDED_PROFILE_PREVIEWS
+        ++Probe::nativeCaptures;
+#endif
         m_ready = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
         if (!m_ready) return false;
         glFlush();

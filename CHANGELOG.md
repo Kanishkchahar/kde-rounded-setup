@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Reuse detached corner masks across Overview, Grid View and Present Windows. Update changed window groups and avoid repeating layout scans when the opening animation settles.
+- Limit intermediate Plasma blur draws to the sampled area behind the damaged part of a panel or popup.
+
 - Redesign the main settings and all six advanced sections with palette-aware icons, visual presets and responsive previews. Keep the five rounding switches visible on the Performance page.
 
 - Sample KWin’s existing window thumbnails with a single corner shader. Skip desktop rounding behind opaque window pickers on KWin 6.8 Wayland.

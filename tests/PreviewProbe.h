@@ -12,6 +12,18 @@ namespace ShapeCorners::Probe
 inline int redirects = 0;
 inline int cards = 0;
 inline qint64 discovery = 0;
+inline qint64 creation = 0;
+inline int visited = 0;
+inline int pooled = 0;
+inline int unchanged = 0;
+inline int nativeCaptures = 0;
+inline int nativeAllocations = 0;
+
+struct Creation {
+    QElapsedTimer timer;
+    Creation() { timer.start(); }
+    ~Creation() { creation += timer.nsecsElapsed(); }
+};
 
 struct Discovery {
     QElapsedTimer timer;
@@ -27,12 +39,14 @@ public:
         connect(KWin::effects, &KWin::EffectsHandler::activeFullScreenEffectChanged, this, [this] {
             if (!KWin::effects->activeFullScreenEffect()) {
                 if (start.isValid()) {
-                    qInfo() << "RoundedProbe" << first << discovery / 1000 << cards << redirects << frames << longest;
+                    qInfo() << "RoundedProbe" << first << discovery / 1000 << cards << redirects << frames << longest
+                            << creation / 1000 << visited << pooled << unchanged << nativeCaptures << nativeAllocations;
                     start.invalidate();
                 }
                 return;
             }
             redirects = cards = frames = 0;
+            creation = visited = pooled = unchanged = nativeCaptures = nativeAllocations = 0;
             discovery = first = last = longest = 0;
             start.start();
         });

@@ -3,6 +3,7 @@
 // See KDE/kwin src/plugins/blur/blur.cpp (Fredrik Höglund, Philipp Knechtges,
 // Alex Nemeth) for the compositor's coordinate and repaint conventions.
 #include "PlasmaBlur.h"
+#include "BlurPasses.h"
 #include <core/rendertarget.h>
 #include <core/renderviewport.h>
 #include <effect/effecthandler.h>
@@ -209,23 +210,30 @@ void PlasmaBlur::paint(const RenderTarget &target, const RenderViewport &viewpor
                                                          rect.translated(-bounds.topLeft()))) return;
     }
 
-    // A single vertex upload for the full offscreen quad and the exact
-    // visible bands of Plasma's mask (including its rounded corners).
+    // Crop intermediate draws to the pixels needed by this output. Keep the
+    // exact visible bands of Plasma's rounded mask for the final composite.
+    const auto box = clip.boundingRect();
+    std::array<QSize, 4> sizes;
+    for (size_t i = 0; i < sizes.size(); ++i) sizes[i] = cache.levels[i].texture->size();
+    const auto draws = blurQuads(QRectF(box.x(), box.y(), box.width(), box.height()), pixels.size(), sizes);
+    const bool full = draws.back().size() == QSizeF(pixels.size());
+    const int firstClip = full ? 6 : 6 * int(draws.size());
     auto *vbo = GLVertexBuffer::streamingBuffer();
     vbo->reset();
     vbo->setAttribLayout(std::span(GLVertexBuffer::GLVertex2DLayout), sizeof(GLVertex2D));
     const int count = 6 * clip.rects().size();
-    auto vertices = vbo->map<GLVertex2D>(count + 6);
+    auto vertices = vbo->map<GLVertex2D>(count + firstClip);
     if (!vertices) return;
     auto out = vertices->begin();
-    auto quad = [&](const Rect &r) {
+    auto quad = [&](const auto &r) {
         auto point = [&](float x, float y) {
             *out++ = GLVertex2D{{x, y}, {x / pixels.width(), 1.f - y / pixels.height()}};
         };
         point(r.left(), r.top()); point(r.right(), r.bottom()); point(r.left(), r.bottom());
         point(r.left(), r.top()); point(r.right(), r.top()); point(r.right(), r.bottom());
     };
-    quad(Rect(0, 0, pixels.width(), pixels.height()));
+    if (full) quad(draws.back());
+    else for (const auto &rect : draws) quad(rect);
     for (const auto &rect : clip.rects()) quad(rect);
     vbo->unmap();
     vbo->bindArrays();
@@ -240,18 +248,14 @@ void PlasmaBlur::paint(const RenderTarget &target, const RenderViewport &viewpor
         source->bind();
         m_shader->setUniform(m_stepSize, QVector2D(offset / source->width(), offset / source->height()));
     };
-    auto pass = [&](int from, int to, float offset) {
-        sample(from, offset);
-        GLFramebuffer::pushFramebuffer(cache.levels[to].buffer.get());
-        vbo->draw(GL_TRIANGLES, 0, 6);
+    for (size_t i = 0; i < blurPasses.size(); ++i) {
+        const auto pass = blurPasses[i];
+        sample(pass.source, pass.offset);
+        GLFramebuffer::pushFramebuffer(cache.levels[pass.target].buffer.get());
+        vbo->draw(GL_TRIANGLES, full ? 0 : int(i) * 6, 6);
         GLFramebuffer::popFramebuffer();
-    };
-    pass(0, 1, .5f);
-    pass(1, 2, .5f);
-    pass(2, 3, 1.5f);
-    pass(3, 2, 1.f);
-    pass(2, 1, .75f);
-    sample(1, .5f);
+    }
+    sample(blurPasses.back().target, finalBlurOffset);
     projection = viewport.projectionMatrix();
     projection.translate(pixels.x(), pixels.y());
     m_shader->setUniform(GLShader::Mat4Uniform::ModelViewProjectionMatrix, projection);
@@ -261,7 +265,7 @@ void PlasmaBlur::paint(const RenderTarget &target, const RenderViewport &viewpor
         glEnable(GL_BLEND);
         glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     }
-    vbo->draw(GL_TRIANGLES, 6, count);
+    vbo->draw(GL_TRIANGLES, firstClip, count);
     if (opacity < 1.f) glDisable(GL_BLEND);
     vbo->unbindArrays();
 }

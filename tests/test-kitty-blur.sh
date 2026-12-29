@@ -78,21 +78,39 @@ CONFIG
 cat > "$work/window.py" <<'PY'
 import sys
 from PySide6.QtGui import QGuiApplication, QWindow, QBackingStore, QPainter, QColor
-from PySide6.QtCore import Qt, QRect
+from pathlib import Path
+from PySide6.QtCore import Qt, QRect, QTimer
 
 class Sample(QWindow):
+    stage = 0
+    patch = QRect(144, 89, 18, 23)
+
     def exposeEvent(self, _):
         if self.isExposed():
             self.store.resize(self.size())
-            rect = QRect(0, 0, self.width(), self.height())
-            self.store.beginPaint(rect)
-            painter = QPainter(self.store.paintDevice())
-            painter.fillRect(rect, QColor("#53d5fb"))
-            for x in range(0, self.width(), 4):
-                painter.fillRect(QRect(x, 0, 2, self.height()), QColor("#fe95a2"))
-            painter.end()
-            self.store.endPaint()
-            self.store.flush(rect)
+            self.draw(QRect(0, 0, self.width(), self.height()))
+
+    def draw(self, rect):
+        self.store.beginPaint(rect)
+        painter = QPainter(self.store.paintDevice())
+        painter.setClipRect(rect)
+        painter.fillRect(rect, QColor("#53d5fb"))
+        for x in range(0, self.width(), 4):
+            painter.fillRect(QRect(x, 0, 2, self.height()), QColor("#fe95a2"))
+        if self.stage:
+            painter.fillRect(self.patch, QColor("#101010"))
+        painter.end()
+        self.store.endPaint()
+        self.store.flush(rect)
+
+    def update_patch(self):
+        # Draw the same pixels with small damage, then force full damage.
+        if self.stage == 0 and Path("patch").exists():
+            self.stage = 1
+            self.draw(self.patch)
+        elif self.stage == 1 and Path("redraw").exists():
+            self.stage = 2
+            self.draw(QRect(0, 0, self.width(), self.height()))
 
 app = QGuiApplication(sys.argv)
 app.setDesktopFileName("stripedtest")
@@ -101,8 +119,12 @@ window.setTitle("stripedtest")
 window.setFlags(Qt.Window | Qt.FramelessWindowHint)
 window.store = QBackingStore(window)
 window.showFullScreen()
+timer = QTimer()
+timer.timeout.connect(window.update_patch)
+timer.start(50)
 app.exec()
 PY
+export readyCheck="$(realpath "$(dirname -- "$0")/wait-for-kwin.sh")"
 dbus-run-session --config-file="$(dirname -- "${BASH_SOURCE[0]}")/virtual-session.conf" -- bash -eu <<'SESSION'
 width=$(python3 -c "print(round(1280*$scale))")
 height=$(python3 -c "print(round(800*$scale))")
@@ -110,7 +132,7 @@ QT_FORCE_STDERR_LOGGING=1 kwin_wayland --virtual --width "$width" --height "$hei
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
 export WAYLAND_DISPLAY=rounded-test QT_QPA_PLATFORM=wayland XDG_SESSION_TYPE=wayland
-sleep 2
+source "$readyCheck"
 if [[ "$scale" != 1 ]]; then
     kscreen-doctor "output.1.scale.$scale"
     sleep 1
@@ -119,7 +141,7 @@ for effect in blur kwin4_effect_shapecorners; do
     qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.isEffectLoaded "$effect" | grep -Fx true
 done
 qdbus6 org.kde.KWin /ShapeCornersEffect org.kde.kwin.ShapeCorners.WindowManager.supportsBlurRadius | grep -Fx true
-python3 "$work/window.py" &
+(cd "$work" && exec python3 "$work/window.py") &
 sleep 1
 timeout 8 spectacle -b -n -f -o "$work/before.png"
 kitty --config NONE -o linux_display_server=wayland -o background_opacity=0.84 -o background_blur=1 \
@@ -190,6 +212,11 @@ if [[ "$scale" == 1 ]]; then
         timeout 8 spectacle -b -n -f -o "$work/toggle-$state.png"
     done
 fi
+for stage in patch redraw; do
+    touch "$work/$stage"
+    sleep 0.45
+    timeout 8 spectacle -b -n -f -o "$work/$stage.png"
+done
 kill "$client"
 SESSION
 python3 - <<'PY'
@@ -253,6 +280,19 @@ clear = Image.open(base / "clear.png").convert("RGB")
 x, y, r, b = clear.convert("L").point(lambda v: 255 if v < 120 else 0).getbbox()
 assert abs(r - x - 600 * scale) < 4 and contrast(clear) > 14, (x, r, contrast(clear))
 print("Plasma only: Kitty stays transparent with sharp stripes despite requesting blur")
+# Compare the entire panel, including the border around the small update.
+from PIL import ImageChops
+def panel(name):
+    image = Image.open(base / f"{name}.png").convert("RGB")
+    return image.crop(tuple(round(v * scale) for v in (103, 54, 296, 166)))
+patch = panel("patch")
+def difference(left, right):
+    return max(high for low, high in ImageChops.difference(left, right).getextrema())
+assert difference(patch, panel("plasma")) > 12, "Panel did not update after background damage"
+delta = difference(patch, panel("redraw"))
+assert delta <= 3, ("Partial blur differs from a full redraw", delta)
+print(f"Partial panel blur matches full redraw at {scale:g}x (max delta {delta})")
+
 frames = [("plasma", True)]
 if scale == 1:
     frames += [("toggle-false", False), ("toggle-true", True)]

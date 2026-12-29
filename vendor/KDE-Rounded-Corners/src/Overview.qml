@@ -5,14 +5,14 @@ import QtQuick
 // thumbnail intact. Destroying the source releases hideSource automatically.
 Item {
     id: overlay
-    required property Item thumbnail
-    required property real corner
-    required property size frameSize
+    property Item thumbnail: null
+    property real corner: 0
+    property size frameSize: Qt.size(0, 0)
     property Item highlight
     property Item nativeFrame
     readonly property bool useNative: !!nativeFrame && nativeFrame.width > 0 && nearNative && scale === 1
-    required property vector4d frameUV
-    required property size sourceSize
+    property vector4d frameUV: Qt.vector4d(0, 0, 1, 1)
+    property size sourceSize: Qt.size(0, 0)
     x: thumbnail?.x ?? 0
     y: thumbnail?.y ?? 0
     width: thumbnail?.width ?? 0

@@ -12,6 +12,8 @@ if [[ -n ${4:-} ]]; then
     esac
 fi
 [[ $count =~ ^[1-9][0-9]?$ && $repeats =~ ^[1-9][0-9]?$ ]] || exit 2
+desktops=${ROUNDED_PROFILE_DESKTOPS:-1}
+[[ $desktops =~ ^[1-9][0-9]?$ ]] || exit 2
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 unset WAYLAND_DISPLAY DISPLAY DBUS_SESSION_BUS_ADDRESS
@@ -21,7 +23,10 @@ export QT_NO_XDG_DESKTOP_PORTAL=1 QT_QPA_PLATFORMTHEME=generic QSG_RHI_BACKEND=o
 mkdir -p "$XDG_DATA_HOME/kwin" "$XDG_CONFIG_HOME"
 mkdir -m700 "$XDG_RUNTIME_DIR"
 ln -s "$build/src/shaders" "$XDG_DATA_HOME/kwin/shaders"
-cat > "$XDG_CONFIG_HOME/kwinrc" <<'CONFIG'
+cat > "$XDG_CONFIG_HOME/kwinrc" <<CONFIG
+[Desktops]
+Number=$desktops
+Rows=1
 [Plugins]
 kwin4_effect_shapecornersEnabled=true
 blurEnabled=false
@@ -44,15 +49,18 @@ for i in range(int(os.environ['count'])):
     windows.append(window)
 app.exec()
 PY
+export readyCheck="$(realpath "$(dirname -- "$0")/wait-for-kwin.sh")"
 dbus-run-session --config-file="$(dirname -- "$0")/virtual-session.conf" -- bash -eu <<'SESSION'
 QT_FORCE_STDERR_LOGGING=1 kwin_wayland --virtual --width 1280 --height 800 --no-lockscreen --socket preview-bench >"$HOME/log" 2>&1 &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
 export WAYLAND_DISPLAY=preview-bench QT_QPA_PLATFORM=wayland
+# Keep the pre-sample settling interval identical across benchmark builds.
 sleep 2
+source "$readyCheck"
 python3 "$HOME/samples.py" &
 sleep 1
-echo 'mode shortcut trial first_us discovery_us cards redirected_draws frames_300ms max_gap_us'
+echo 'mode shortcut trial first_us discovery_us cards redirected_draws frames_300ms max_gap_us attach_us items_visited pooled_cards unchanged_cards native_captures native_allocations'
 n=0
 for mode in $modes; do
     normal=false
@@ -74,7 +82,7 @@ for mode in $modes; do
                 sleep 0.65
             done
             n=$((n+1))
-            row=$(awk -v n="$n" '/^RoundedProbe / && ++i == n {print $2,$3,$4,$5,$6,$7}' "$HOME/log")
+            row=$(awk -v n="$n" '/^RoundedProbe / && ++i == n {print $2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13}' "$HOME/log")
             if [[ -z $row ]]; then tail -30 "$HOME/log" >&2; exit 1; fi
             echo "$mode ${shortcut// /} $i $row"
         done

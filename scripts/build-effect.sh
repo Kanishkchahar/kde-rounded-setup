@@ -55,6 +55,7 @@ if [[ -f "$ROOT/VERSION" ]]; then
 fi
 if [[ "$TESTS" == ON ]]; then
   "$BUILD/bin/test_transition"
+  "$BUILD/bin/test_blur_passes"
   "$BUILD/bin/test_breeze_config"
   "$BUILD/bin/test_preview"
   "$BUILD/bin/test_surfaces"

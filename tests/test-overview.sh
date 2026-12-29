@@ -85,6 +85,7 @@ if sys.argv[1] == "detailtest":
     timer.start(40)
 app.exec()
 PY
+export readyCheck="$(realpath "$(dirname -- "$0")/wait-for-kwin.sh")"
 dbus-run-session --config-file="$(dirname -- "${BASH_SOURCE[0]}")/virtual-session.conf" -- bash -eu <<'SESSION'
 # Hold logical dimensions constant so KWin selects the same layouts.
 width=$(python3 -c "print(round(1280*$scale))")
@@ -107,7 +108,7 @@ capture_view() {
     qdbus6 org.kde.kglobalaccel /component/kwin invokeShortcut "$shortcut"
     sleep 1
 }
-sleep 2
+source "$readyCheck"
 if [[ "$scale" != 1 ]]; then
     kscreen-doctor "output.1.scale.$scale"
     sleep 1
