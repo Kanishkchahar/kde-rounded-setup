@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QImage>
 #include <QJsonObject>
 #include <QVariantAnimation>
 #include <QWidget>
@@ -27,6 +28,8 @@ protected:
     void paintEvent(QPaintEvent *) override;
 private:
     QJsonObject windows, popups;
+    QImage backdrop, blurred;
+    bool darkBackdrop = false;
     QString application;
     int state = 0, type = 0;
     double zoom = 1, focus = 0, motion = 1;

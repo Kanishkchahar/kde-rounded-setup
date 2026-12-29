@@ -189,51 +189,94 @@ QString Preview::explanation() const
     return notes.join(u" · "_s);
 }
 
-// A scalable dusk landscape makes changes to glass and window edges visible.
+// Resolution-independent wallpaper shared by both preview sizes.
 void ShapeCorners::paintLandscape(QPainter &p, const QRectF &bounds, bool dark)
 {
     p.save();
     p.translate(bounds.topLeft());
     const double w = bounds.width(), h = bounds.height();
-    QLinearGradient sky(0, 0, 0, h * .72);
-    sky.setColorAt(0, QColor(dark ? "#282953" : "#70b4eb"));
-    sky.setColorAt(.58, QColor(dark ? "#9069b8" : "#c3c9f8"));
-    sky.setColorAt(1, QColor(dark ? "#ffad94" : "#ffe0bf"));
-    p.fillRect(QRectF(0, 0, w, h), sky);
+    const bool panorama = w > 3*h;
+    const QPointF sun(w * (panorama ? .5 : .156), h * (panorama ? .23 : .185));
+    const double r = qMin(w,h) * .051;
+    QLinearGradient sky(0,0,panorama ? 0 : .19*w,.74*h);
+    sky.setColorAt(0, QColor(dark ? "#242047" : "#6aa9ec"));
+    sky.setColorAt(.36, QColor(dark ? "#574798" : "#a6bff6"));
+    sky.setColorAt(.73, QColor(dark ? "#ca78ab" : "#fabcd2"));
+    sky.setColorAt(1, QColor("#ffbc91"));
+    p.fillRect(QRectF(0,0,w,h),sky);
     p.setPen(Qt::NoPen);
-    const QPointF sun(w > 3*h ? .5*w : .74*w, .17*h);
-    const double r = qMin(w, h) * .049;
-    QRadialGradient halo(sun, 4*r);
-    halo.setColorAt(0, QColor(255,228,190,92));
-    halo.setColorAt(1, Qt::transparent);
+    QRadialGradient halo(sun,r*6);
+    halo.setColorAt(0,QColor(255,214,159,178));
+    halo.setColorAt(.38,QColor(255,160,140,74));
+    halo.setColorAt(1,Qt::transparent);
     p.setBrush(halo);
-    p.drawEllipse(sun, 4*r, 4*r);
-    p.setBrush(QColor("#fff2d8"));
-    p.drawEllipse(sun, r, r);
+    p.drawEllipse(sun,r*6,r*6);
+    p.setBrush(QColor("#fff6db"));
+    p.drawEllipse(sun,r,r);
     if (dark) {
-        for (int i=1; i<=76; ++i) {
-            p.setBrush(QColor(255,255,255,70+i*23%155));
-            const double size = i%7 == 1 ? 1.05 : .58;
-            p.drawEllipse(QPointF(w*(i*73%97)/97., h*(i*i*7%103)/234.), size, size);
+        for (int i=1; i<=125; ++i) {
+            const double x = w * (i*107%137)/137.;
+            const double y = h * (i*i*13%151)/360.;
+            const double a = i%11 == 1 ? 1.05 : .55;
+            p.setBrush(QColor(255,255,255,60+i*37%161));
+            p.drawEllipse(QPointF(x,y),a,a);
         }
     }
-    const auto ridge = [&](const QPolygonF &points, const QColor &top, const QColor &bottom) {
-        QLinearGradient slope(0, .38*h, 0, h);
-        slope.setColorAt(0, top);
-        slope.setColorAt(1, bottom);
-        p.setBrush(slope);
-        p.drawPolygon(points);
+    // Vary the contour at four scales to keep the far ridges fine and the
+    // nearer silhouettes distinct even in a short, wide preview.
+    auto ridge = [&](double base, double phase, QColor high, QColor low) {
+        QPainterPath path;
+        path.moveTo(0,h);
+        for (int i=0; i<=280; ++i) {
+            const double x = i/280.;
+            const double slope = .082 * std::sin(5*x+phase) + .034 * std::cos(15*x+phase)
+                               + .009 * std::sin(49*x+phase*4) + .004 * std::cos(177*x+phase);
+            path.lineTo(w*x,h*(base+slope));
+        }
+        path.lineTo(w,h);
+        path.closeSubpath();
+        QLinearGradient tone(0, h*(base-.13), w*.22, h);
+        tone.setColorAt(0, high);
+        tone.setColorAt(1, low);
+        p.fillPath(path,tone);
     };
-    ridge({{0,.35*h},{.1*w,.42*h},{.22*w,.37*h},{.61*w,.56*h},{.92*w,.38*h},
-           {w,.32*h},{w,h},{0,h}}, "#8273bb", "#f0afad");
-    ridge({{0,.5*h},{.16*w,.6*h},{.32*w,.52*h},{.59*w,.67*h},{.82*w,.57*h},
-           {w,.46*h},{w,h},{0,h}}, "#52539a", "#baa3d7");
-    ridge({{0,.54*h},{.32*w,.71*h},{.68*w,.82*h},{w,.68*h},{w,h},{0,h}},
-          "#343d78", "#737bb3");
-    ridge({{0,.87*h},{.22*w,.8*h},{.4*w,.84*h},{.76*w,.74*h},{w,.62*h},{w,h},{0,h}},
-          "#162954", "#4d5990");
-    ridge({{0,.72*h},{.18*w,.84*h},{.52*w,.93*h},{.72*w,.91*h},{w,.79*h},{w,h},{0,h}},
-          "#121d3d", "#23355d");
+    ridge(.39, 3.2, QColor(dark ? "#9872b5" : "#c497d0"), QColor("#ffd5ab"));
+    ridge(.47, 4.6, QColor(dark ? "#615599" : "#a484c9"), QColor("#ff9f9d"));
+    ridge(.56, 2.2, QColor("#4e478c"), QColor("#dfa0c6"));
+    ridge(.67, 1.1, QColor("#373778"), QColor("#877abe"));
+    ridge(.79, -.8, QColor("#22285b"), QColor("#54589c"));
+    ridge(.89, 2.4, QColor("#171d45"), QColor("#2f366c"));
+    if (!panorama) {
+        // Root every tree on the same curved foreground, even on tall previews.
+        const auto ground = [h](double edge) { return h*(.895 + .16*edge); };
+        QPainterPath forest;
+        forest.moveTo(0,ground(0));
+        forest.lineTo(w*.5,ground(1));
+        forest.lineTo(w,ground(0));
+        forest.lineTo(w,h);
+        forest.lineTo(0,h);
+        forest.closeSubpath();
+        p.fillPath(forest, QColor("#151b3d"));
+        for (int i = 0; i < 160; ++i) {
+            const double edge = i/160.;
+            const double x = w * (i%2 ? 1-.5*edge : .5*edge);
+            const double size = h*(.035 + .16*(1-edge))*(.36+(i*53%83)/114.);
+            const double y = ground(edge);
+            QPolygonF tree;
+            tree << QPointF(x,y-size);
+            for (int j=1; j<=6; ++j) {
+                const double t = j/6.;
+                const double branch = size*(.018+.116*t);
+                const double level = y-size*(1-t);
+                tree << QPointF(x+branch,level) << QPointF(x+branch*.36,level-size*.043);
+                tree.prepend(QPointF(x-branch,level));
+                tree.prepend(QPointF(x-branch*.36,level-size*.043));
+            }
+            tree << QPointF(x,y+size*.07);
+            p.setBrush(QColor("#151b3d"));
+            p.drawPolygon(tree);
+        }
+    }
     p.restore();
 }
 
@@ -247,17 +290,25 @@ void Preview::paintEvent(QPaintEvent *)
     else if (accentName == u"lavender"_s) accent = QColor(u"#c4a7e7"_s);
     else if (accentName == u"blue"_s) accent = QColor(u"#64a0eb"_s);
     else if (accentName == u"neutral"_s) accent = QColor(u"#969696"_s);
-    QImage backdrop(size(), QImage::Format_ARGB32_Premultiplied);
-    backdrop.fill(palette().alternateBase().color());
-    {
+    const bool dark = palette().window().color().lightness() < 128;
+    const auto dpr = devicePixelRatioF();
+    if (backdrop.size() != size()*dpr || backdrop.devicePixelRatio() != dpr || dark != darkBackdrop) {
+        darkBackdrop = dark;
+        backdrop = QImage(size()*dpr, QImage::Format_ARGB32_Premultiplied);
+        backdrop.setDevicePixelRatio(dpr);
+        blurred = {};
         QPainter b(&backdrop); b.setRenderHint(QPainter::Antialiasing);
-        paintLandscape(b, rect(), palette().window().color().lightness() < 128);
+        paintLandscape(b, rect(), dark);
     }
     p.setClipPath(previewCornerPath(rect(), 14, 0));
     p.drawImage(0, 0, backdrop);
     const double cardWidth = (width()-84)/2.0;
-    const QRectF card(28+(1-motion)*40, 18, cardWidth, height()-36);
-    const QRectF popup(width()/2.0+14, 23, cardWidth, height()-46);
+    const bool compact = height() < 126;
+    const double inset = compact ? 10 : 18;
+    const QRectF card(28+(1-motion)*40, inset, cardWidth, height()-2*inset);
+    const QRectF popup(width()/2.0+14, inset+3, cardWidth, height()-2*inset-6);
+    const int top = compact ? 10 : 14;
+    const int info = compact ? 32 : 42;
     const bool enabled = eligible();
     const double radius = enabled && !skipRound() ? number(u"activeRadius"_s,u"inactiveRadius"_s)*zoom : 0;
     const double blend = windows.value(u"squircle"_s).toBool() ? windows.value(u"squircleness"_s).toDouble() : 0;
@@ -272,21 +323,35 @@ void Preview::paintEvent(QPaintEvent *)
     auto heading = font();
     heading.setBold(true);
     p.setFont(heading);
-    p.drawText(card.adjusted(18,14,-18,-12),Qt::AlignLeft|Qt::AlignTop,title);
+    p.drawText(card.adjusted(18,top,-18,-6),Qt::AlignLeft|Qt::AlignTop,title);
     p.setFont(font());
     p.setPen(mix(palette().text().color(),palette().base().color(),0.35));
-    p.drawText(card.adjusted(18,42,-18,-12),Qt::AlignLeft|Qt::AlignTop,
+    p.drawText(card.adjusted(18,info,-18,-6),Qt::AlignLeft|Qt::AlignTop,
                i18n("%1 · %2 px",focus > 0.5 ? i18n("Unfocused") : i18n("Focused"),qRound(radius/zoom)));
-    QColor bar(accent); bar.setAlpha(100); p.setPen(Qt::NoPen); p.setBrush(bar);
-    p.drawRoundedRect(card.adjusted(18,card.height()-31,-18,-24),3,3);
+    p.setPen(QPen(palette().text().color(),1.3,Qt::SolidLine,Qt::RoundCap));
+    const double x = card.right()-24, y = card.top()+23;
+    if (card.width() > 240) {
+        p.drawLine(QPointF(x-54,y+4),QPointF(x-46,y+4));
+        p.drawRoundedRect(QRectF(x-29,y-4,8,8),1,1);
+        p.drawLine(QPointF(x-4,y-4),QPointF(x+4,y+4));
+        p.drawLine(QPointF(x-4,y+4),QPointF(x+4,y-4));
+    }
+    p.setPen(Qt::NoPen);
+    QColor bar(palette().text().color());
+    bar.setAlpha(40);
+    p.setBrush(bar);
+    if (!compact) {
+        p.drawRoundedRect(card.adjusted(18,card.height()-28,-card.width()*.46,-23),2.5,2.5);
+        p.drawRoundedRect(card.adjusted(18,card.height()-17,-card.width()*.64,-12),2.5,2.5);
+    }
     p.restore();
 
     const int popupRadius = popups.value(u"radius"_s)==u"square"_s ? 0 : (QStringList{u"small"_s,u"medium"_s,u"large"_s}.indexOf(popups.value(u"radius"_s).toString())+2)*6;
     const auto popupPath = previewCornerPath(popup,popupRadius*zoom,0);
     p.save(); p.setClipPath(popupPath,Qt::IntersectClip);
     if (popups.value(u"blur"_s).toBool() && popups.value(u"glass"_s).toBool()) {
-        const auto blurred = backdrop.scaled(qMax(1,width()/16),qMax(1,height()/16),Qt::IgnoreAspectRatio,Qt::SmoothTransformation)
-                                      .scaled(size(),Qt::IgnoreAspectRatio,Qt::SmoothTransformation);
+        if (blurred.isNull()) blurred = backdrop.scaled(qMax(1,width()/16),qMax(1,height()/16),Qt::IgnoreAspectRatio,Qt::SmoothTransformation)
+                                      .scaled(backdrop.size(),Qt::IgnoreAspectRatio,Qt::SmoothTransformation);
         p.drawImage(0,0,blurred);
     }
     auto fill = palette().base().color();
@@ -294,11 +359,20 @@ void Preview::paintEvent(QPaintEvent *)
     p.fillPath(popupPath,fill);
     p.setPen(palette().text().color());
     p.setFont(heading);
-    p.drawText(popup.adjusted(18,14,-18,-12),Qt::AlignLeft|Qt::AlignTop,i18n("Plasma popup"));
+    p.drawText(popup.adjusted(18,top,-18,-6),Qt::AlignLeft|Qt::AlignTop,i18n("Plasma popup"));
     p.setFont(font());
-    p.drawText(popup.adjusted(18,42,-18,-12),Qt::AlignLeft|Qt::AlignTop,i18n("%1 px · %2% transparent",popupRadius,
+    p.drawText(popup.adjusted(18,info,-18,-6),Qt::AlignLeft|Qt::AlignTop,i18n("%1 px · %2% transparent",popupRadius,
         popups.value(u"glass"_s).toBool() ? popups.value(u"transparency"_s).toInt(16):0));
-    p.setPen(QPen(accent,4,Qt::SolidLine,Qt::RoundCap));
-    p.drawLine(popup.bottomLeft()+QPointF(18,-23),popup.bottomRight()+QPointF(-18,-23));
+    if (!compact) {
+        const auto start = popup.bottomLeft()+QPointF(18,-21);
+        const auto end = popup.bottomRight()+QPointF(-18,-21);
+        const auto handle = start + (end-start)*.67;
+        p.setPen(QPen(bar,4,Qt::SolidLine,Qt::RoundCap));
+        p.drawLine(start,end);
+        p.setPen(QPen(accent,4,Qt::SolidLine,Qt::RoundCap));
+        p.drawLine(start,handle);
+        p.setBrush(accent);
+        p.drawEllipse(handle,4,4);
+    }
     p.restore();
 }

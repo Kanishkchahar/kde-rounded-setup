@@ -6,6 +6,8 @@
 #include <QPointer>
 class QButtonGroup;
 class QBoxLayout;
+class QGridLayout;
+class QScrollArea;
 class QCheckBox;
 class QSlider;
 class QSpinBox;
@@ -15,7 +17,7 @@ class QLabel;
 class QPushButton;
 class QProcess;
 namespace ShapeCorners {
-QString advancedStyle(const QPalette &palette);
+
 class SurfacePreview;
 class SurfacePage final : public QWidget {
     Q_OBJECT
@@ -39,11 +41,14 @@ private:
     std::array<QString,3> messages;
     std::array<bool,3> pending{};
     QCheckBox *master, *live, *maximized, *tiled, *fullscreen;
-    QLabel *masterInfo;
+    QLabel *masterInfo, *previewSummary, *stateTitle;
     std::array<EditHistory, 3> history;
     QPushButton *undo, *redo;
-    QFrame *controls;
-    QBoxLayout *workspace;
+    QFrame *controls, *card, *stateDivider;
+    QScrollArea *scroll;
+    QBoxLayout *workspace, *column;
+    QGridLayout *cornerGrid;
+    int cornerColumns = 2;
     bool enabled = true;
     bool switching = false;
     QString switchError;
@@ -60,7 +65,7 @@ private:
     void drain();
     void completed(bool success, const QString &message);
     QButtonGroup *tabs,*corners,*finish,*comparison;
-    QLabel *powerState,*detail,*changes,*scope,*custom;
+    QLabel *powerState,*changes,*scope,*custom;
     QPushButton *apply,*reset,*more,*repair;
     SurfacePreview *preview;
     QProcess *process;

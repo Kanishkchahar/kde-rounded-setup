@@ -110,11 +110,11 @@ For a first install, omit `--upgrade`. Sign out and back in to load the applet. 
 
 ## Advanced settings
 
-Open **Desktop Effects → Rounded Setup → Advanced settings**. Search in the wide layout or use the section picker in the [compact layout](screenshots/compact.png). **Expand** opens the larger preview. Choose **Apply** to commit appearance edits.
+Open **Desktop Effects → Rounded Setup → Advanced settings**. Search in the wide layout or use the section picker in the [compact layout](screenshots/compact.png). Use **Preview** to show or hide the preview, or **Expand** to see it at full size. Choose **Apply** to commit appearance edits.
 
 ### Windows and Overview
 
-**Performance → Where to apply rounding** has five switches. All are on by default and saved with your looks.
+Open **Performance → Where to apply rounding** to see all five switches. All are on by default and saved with your looks.
 
 | Switch | What turning it off does |
 | --- | --- |
@@ -166,7 +166,7 @@ Open **Advanced settings → Saved looks → Advanced options → Diagnostic rep
 | --- | --- |
 | No Rounded Setup row | Sign out and back in. Check that `QT_PLUGIN_PATH` includes `~/.local/lib/qt6/plugins` and run `bash install.sh --check`. |
 | Only the old settings tabs appear | Close System Settings completely. Check for another copy of the same KWin effect installed by a package manager. |
-| Fullscreen video has rounded edges | Turn off **App windows → Round fullscreen windows**. This also covers browser video. Maximized windows have a separate setting. |
+| Fullscreen video has rounded edges | Turn off **App windows → Window states → Fullscreen windows**. This also covers browser video. Maximized windows have a separate setting. |
 | A window stays square | Try a floating window. Check maximized and tiled options and app exclusions. Check whether KWin loaded the effect with `python3 scripts/compatibility.py`. |
 | Overview thumbnails stay square | After installing, start a fresh session. Check KWin 6.8+, the Performance switches, the normal radius, app rules and exclusions. Test a floating app first. |
 | Corners have dark wedges | Enable **Repaint behind rounded corners** in Advanced settings. |

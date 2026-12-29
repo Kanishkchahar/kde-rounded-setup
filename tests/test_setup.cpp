@@ -132,6 +132,31 @@ fi
         for (int i = 0; i < sections->count(); ++i) {
             sections->setCurrentRow(i);
             if (!fits(u"-details"_s + QString::number(i)) || picker->currentIndex() != i) return 74;
+            if (i == 2) {
+                auto *moreBorders = dialog.findChild<QToolButton *>(u"advanced_outlineTab"_s);
+                auto *layers = dialog.findChild<QToolButton *>(u"extraOutlineLayers"_s);
+                if (!moreBorders || !layers) return 99;
+                moreBorders->click();
+                layers->click();
+                auto *tabs = dialog.findChild<QTabWidget *>(u"tabWidget"_s);
+                auto *area = qobject_cast<QScrollArea *>(tabs->currentWidget());
+                if (!area || !fits(u"-borders"_s)) return 100;
+                area->ensureWidgetVisible(layers, 0, area->viewport()->height() / 2);
+                if (!fits(u"-outlines"_s) || layers->visibleRegion().isEmpty()) return 101;
+                const auto wideSize = dialog.size();
+                dialog.resize(610, 760);
+                if (!fits(u"-compact-borders"_s)) return 102;
+                layers->click();
+                moreBorders->click();
+                dialog.resize(wideSize);
+            }
+            if (i == 4) {
+                for (auto key : {u"RoundNormalWindows"_s, u"RoundOverviewPreviews"_s, u"RoundPresentWindows"_s,
+                                 u"RoundDesktopGrid"_s, u"RoundDuringAnimations"_s}) {
+                    auto *toggle = dialog.findChild<QCheckBox *>(u"kcfg_"_s + key);
+                    if (!toggle || !toggle->isVisible()) return 96;
+                }
+            }
         }
         dialog.resize(610, 760);
         picker->setCurrentIndex(0);
@@ -151,6 +176,13 @@ fi
         if (viewport->isVisible()) return 76;
         dialog.findChild<QPushButton *>(u"backToSimple"_s)->click();
         if (!fits(u"-stacked"_s) || dialog.width() != 610) return 77;
+        auto *card = dialog.findChild<QWidget *>(u"previewCard"_s);
+        auto *controls = dialog.findChild<QWidget *>(u"controlCard"_s);
+        if (!card || !controls || card->mapTo(&dialog, QPoint(0, card->height())).y() >
+                controls->mapTo(&dialog, QPoint()).y()) return 97;
+        dialog.resize(1024, 760);
+        if (!fits(u"-wide-again"_s) || !card->isVisible() ||
+            card->mapTo(&dialog, QPoint()).x() < controls->mapTo(&dialog, QPoint(controls->width(), 0)).x()) return 98;
     }
     QWidget parent;
     auto *module = KCModuleLoader::loadModule(meta, &parent);

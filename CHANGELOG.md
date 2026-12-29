@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Redesign the main settings and all six advanced sections with palette-aware icons, visual presets and responsive previews. Keep the five rounding switches visible on the Performance page.
+
 - Sample KWin’s existing window thumbnails with a single corner shader. Skip desktop rounding behind opaque window pickers on KWin 6.8 Wayland.
 - Add separate controls for desktop windows, Overview, Present Windows, Desktop Grid and animations under **Advanced settings → Performance**.
 

@@ -32,13 +32,14 @@ class SetupPage final : public QWidget
     bool changed() const;
     bool atDefaults() const;
     QWidget *previewWidget() const { return previewPanel; }
+    QWidget *previewScene() const;
     void watchControls();
     QJsonObject currentWindows() const { return windowValues(); }
 
   Q_SIGNALS:
     void edited();
     void restored();
-    void previewHeightChanged(int height);
+    void previewOptionsChanged(bool expanded);
 
   private:
     void resizeEvent(QResizeEvent *event) override;

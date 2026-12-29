@@ -3,6 +3,7 @@
 #include "ui_KCM.h"
 #include <QLineEdit>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QTabBar>
 #include <QFrame>
 #include <QLabel>
@@ -19,6 +20,7 @@
 #include "SetupPage.h"
 #include "EasyControls.h"
 #include "SurfacePage.h"
+#include "SettingsStyle.h"
 
 namespace {
 class AdvancedPage final : public QWidget
@@ -36,7 +38,21 @@ public:
         connect(navigation, &QListWidget::currentRowChanged, chooser, &QComboBox::setCurrentIndex);
     }
 
+    QScrollArea *previewArea = nullptr;
+    QWidget *scene = nullptr;
+    QList<QBoxLayout *> outlinePairs;
     QLineEdit *search = nullptr;
+    bool optionsOpen = false;
+
+    void sizePreview()
+    {
+        if (!previewArea) return;
+        const int sceneHeight = qBound(86, height()/4, 134);
+        scene->setFixedHeight(sceneHeight);
+        const int panelHeight = sceneHeight + 70;
+        previewArea->setFixedHeight(optionsOpen ? qBound(panelHeight, height()-180, 430) : panelHeight);
+    }
+
     QListWidget *navigation;
     QComboBox *chooser;
 
@@ -45,6 +61,17 @@ protected:
     {
         QWidget::resizeEvent(event);
         const bool compact = width() < 860;
+        layout()->setSpacing(height() < 530 ? 8 : 18);
+        const int margin = height() < 530 ? 10 : 18;
+        layout()->setContentsMargins(margin,margin,margin,margin);
+        const int itemHeight = qBound(31, (height()-110)/6, 46);
+        for (int i=0; i<navigation->count(); ++i)
+            navigation->item(i)->setSizeHint(QSize(160,itemHeight));
+        sizePreview();
+        // Allow each focus state a full row when two color editors won't fit.
+        const int contentWidth = width() - 2 * margin - (compact ? 0 : navigation->width() + layout()->spacing());
+        for (auto *pair : outlinePairs)
+            pair->setDirection(contentWidth < 810 ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
         navigation->setVisible(!compact);
         if (search) search->setVisible(!compact);
         chooser->setVisible(compact);
@@ -110,13 +137,18 @@ ShapeCorners::KCM::KCM(QObject *parent, const KPluginMetaData &args) : KCModule(
     connect(layers, &QToolButton::toggled, layers, [layers](bool open) {
         layers->setArrowType(open ? Qt::DownArrow : Qt::RightArrow);
     });
+    // The combined editor scrolls the entire Borders page, including its
+    // basic controls. Keep the inner scroll area only for the standalone UI.
+    ui->outlinesScrollArea->takeWidget();
+    ui->outlinesScrollArea->hide();
+    ui->outlineTabLayout->addWidget(ui->outlinesScrollContents);
+    ui->outlinesScrollContents->show();
     easy = new EasyControls(*ui,this);
     // Stop proxy callbacks before the form's models emit reset signals during teardown.
     connect(widget(),&QObject::destroyed,this,[this] { delete easy; easy=nullptr; });
     // Each detailed page can scroll independently on smaller displays.
     for (int i = 1; i < ui->tabWidget->count(); ++i) {
         auto *page = ui->tabWidget->widget(i);
-        if (page == ui->outlineTab) continue;
         const auto title = ui->tabWidget->tabText(i);
         ui->tabWidget->removeTab(i);
         auto *scroll = new QScrollArea(ui->tabWidget);
@@ -129,38 +161,41 @@ ShapeCorners::KCM::KCM(QObject *parent, const KPluginMetaData &args) : KCModule(
     ui->tabWidget->setDocumentMode(true);
     ui->tabWidget->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
     auto *advanced = new AdvancedPage(widget());
+    advanced->outlinePairs = {ui->horizontalLayout_11, ui->horizontalLayout_10, ui->horizontalLayout_14};
     details = advanced;
     auto *navigation = advanced->navigation;
     navigation->setObjectName(QStringLiteral("settingsNavigation"));
     navigation->setAccessibleName(i18n("Settings sections"));
-    navigation->setFixedWidth(178);
+    navigation->setFixedWidth(174);
     navigation->setIconSize(QSize(18, 18));
     navigation->setFrameShape(QFrame::NoFrame);
-    navigation->setSpacing(4);
+    navigation->setSpacing(3);
     navigation->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    const QStringList icons{QStringLiteral("preferences-desktop-theme"), QStringLiteral("preferences-system-windows"),
-                            QStringLiteral("draw-rectangle"),
-                            QStringLiteral("view-list-details"), QStringLiteral("speedometer"),
-                            QStringLiteral("document-save")};
+    using ShapeCorners::Symbol;
+    const std::array icons{Symbol::Looks,Symbol::Corners,Symbol::Borders,
+                           Symbol::Rules,Symbol::Speed,Symbol::Saved};
     const QStringList hints{i18n("Presets, popups and transparency"), i18n("Focused and unfocused window shape"),
                             i18n("Border colors and layers"),
                             i18n("Per-application exceptions"), i18n("Motion and rendering cost"),
                             i18n("Save, load and restore looks")};
     for (int i = 0; i < ui->tabWidget->count(); ++i) {
-        auto *item = new QListWidgetItem(QIcon::fromTheme(icons.value(i)), ui->tabWidget->tabText(i), navigation);
-        item->setSizeHint(QSize(160, 42));
+        auto *item = new QListWidgetItem(symbol(icons.at(i)), ui->tabWidget->tabText(i), navigation);
+        item->setSizeHint(QSize(162, 46));
         advanced->chooser->addItem(item->icon(), item->text());
         item->setToolTip(hints.value(i));
     }
     ui->verticalLayout_4->removeWidget(ui->tabWidget);
     auto *detailsLayout = new QVBoxLayout(details);
-    detailsLayout->setContentsMargins(16, 14, 16, 16);
-    detailsLayout->setSpacing(12);
+    detailsLayout->setContentsMargins(18, 18, 18, 18);
+    detailsLayout->setSpacing(18);
     auto *header = new QHBoxLayout;
     header->setSpacing(14);
-    auto *back = new QPushButton(QIcon::fromTheme(QStringLiteral("go-previous")), i18n("Back"), details);
+    auto *back = new QPushButton(symbol(Symbol::Back), QString(), details);
     back->setToolTip(i18n("Return to simple settings"));
     back->setObjectName(QStringLiteral("backToSimple"));
+    back->setAccessibleName(back->toolTip());
+    back->setFixedSize(36,36);
+    back->setIconSize(QSize(18,18));
     header->addWidget(back);
     auto *title = new QLabel(i18n("Advanced settings"), details);
     auto titleFont = title->font();
@@ -168,10 +203,14 @@ ShapeCorners::KCM::KCM(QObject *parent, const KPluginMetaData &args) : KCModule(
     titleFont.setBold(true);
     title->setFont(titleFont);
     header->addWidget(title);
+    header->addStretch();
     auto *search = new QLineEdit(details);
     search->setObjectName(QStringLiteral("advancedSearch"));
     search->setPlaceholderText(i18n("Find a setting…"));
     search->setClearButtonEnabled(true);
+    search->addAction(symbol(Symbol::Search), QLineEdit::LeadingPosition);
+    search->setMaximumWidth(360);
+    search->setMinimumHeight(34);
     search->setAccessibleName(i18n("Find a setting"));
     advanced->search = search;
     QStringList terms;
@@ -225,9 +264,10 @@ ShapeCorners::KCM::KCM(QObject *parent, const KPluginMetaData &args) : KCModule(
     });
     header->addWidget(search, 1);
     header->addWidget(advanced->chooser);
-    auto *showPreview = new QCheckBox(i18n("Preview"), details);
+    auto *showPreview = new SettingSwitch(i18n("Preview"), details);
     showPreview->setObjectName(QStringLiteral("showAdvancedPreview"));
     showPreview->setChecked(true);
+    showPreview->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     header->addWidget(showPreview);
     detailsLayout->addLayout(header);
 
@@ -242,8 +282,13 @@ ShapeCorners::KCM::KCM(QObject *parent, const KPluginMetaData &args) : KCModule(
     previewArea->setWidgetResizable(true);
     previewArea->setWidget(setup->previewWidget());
     connect(showPreview, &QCheckBox::toggled, previewArea, &QWidget::setVisible);
-    previewArea->setFixedHeight(220);
-    connect(setup, &SetupPage::previewHeightChanged, previewArea, &QWidget::setFixedHeight);
+    advanced->scene = setup->previewScene();
+    advanced->previewArea = previewArea;
+    connect(setup, &SetupPage::previewOptionsChanged, advanced, [advanced](bool expanded) {
+        advanced->optionsOpen = expanded;
+        advanced->sizePreview();
+        advanced->previewArea->verticalScrollBar()->setValue(0);
+    });
     right->addWidget(previewArea);
     auto *editor = new QFrame(details);
     editor->setObjectName(QStringLiteral("advancedEditor"));
@@ -253,7 +298,7 @@ ShapeCorners::KCM::KCM(QObject *parent, const KPluginMetaData &args) : KCModule(
     right->addWidget(editor, 1);
     body->addLayout(right, 1);
     detailsLayout->addLayout(body, 1);
-    details->setStyleSheet(advancedStyle(details->palette()));
+    details->setStyleSheet(settingsStyle(details->palette()));
     connect(widget(), &QObject::destroyed, this, [this] { qApp->removeEventFilter(this); });
     qApp->installEventFilter(this);
     ui->verticalLayout_4->addWidget(details);
@@ -470,7 +515,7 @@ ShapeCorners::KCM::KCM(QObject *parent, const KPluginMetaData &args) : KCModule(
 bool ShapeCorners::KCM::eventFilter(QObject *object, QEvent *event)
 {
     if (object == qApp && event->type() == QEvent::ApplicationPaletteChange) {
-        QTimer::singleShot(0, details, [page = details] { page->setStyleSheet(advancedStyle(qApp->palette())); });
+        QTimer::singleShot(0, details, [page = details] { page->setStyleSheet(settingsStyle(qApp->palette())); });
     }
     if (event->type() == QEvent::Show && object == widget()) {
 

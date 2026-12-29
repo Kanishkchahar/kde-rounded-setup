@@ -1,3 +1,4 @@
+#include "SettingsStyle.h"
 #include "SurfacePage.h"
 #include "SetupRoot.h"
 #include "Preview.h"
@@ -23,6 +24,7 @@
 #include <QJsonDocument>
 #include <QSignalBlocker>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QDir>
 #include <QFile>
 #include <QShowEvent>
@@ -65,28 +67,25 @@ QColor mix(const QColor &base, const QColor &tint, double amount)
                             std::lerp(base.blueF(), tint.blueF(), amount));
 }
 
-// Keep keyboard navigation and accessibility from the native checkbox.
-class PowerSwitch final : public QCheckBox {
+class BrandMark final : public QWidget {
 public:
-    using QCheckBox::QCheckBox;
-    QSize sizeHint() const override { return QSize(54, 34); }
-    bool hitButton(const QPoint &pos) const override { return rect().contains(pos); }
+    using QWidget::QWidget;
     void paintEvent(QPaintEvent *) override
     {
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing);
-        const auto color = isChecked() ? palette().highlight() : palette().mid();
-        const QRectF track(4, (height() - 26) / 2., 46, 26);
+        const auto accent = accentInk(palette());
+        auto tint = accent;
+        tint.setAlpha(42);
         p.setPen(Qt::NoPen);
-        p.setBrush(color);
-        p.drawRoundedRect(track, 13, 13);
-        p.setBrush(isChecked() ? palette().highlightedText() : palette().window());
-        p.drawEllipse(track.center() + QPointF(isChecked() ? 10 : -10, 0), 10, 10);
-        if (hasFocus() || underMouse()) {
-            p.setPen(QPen(color, 1.5));
-            p.setBrush(Qt::NoBrush);
-            p.drawRoundedRect(track.adjusted(-3,-3,3,3),16,16);
-        }
+        p.setBrush(tint);
+        p.drawRoundedRect(rect(), 13, 13);
+        p.setPen(QPen(accent,2));
+        p.drawRoundedRect(QRectF(10,10,19,19),6,6);
+        p.setBrush(accent);
+        p.drawRoundedRect(QRectF(16,16,18,18),6,6);
+        p.setPen(QPen(palette().window().color(),1.8,Qt::SolidLine,Qt::RoundCap));
+        p.drawArc(QRectF(20,20,10,10),90*16,90*16);
     }
 };
 
@@ -95,12 +94,12 @@ public:
     CornerChoice(int index, const QString &text, QWidget *owner)
         : QPushButton(text, owner), index(index)
     {
-        setMinimumHeight(84);
+        setMinimumHeight(82);
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     }
     QSize sizeHint() const override
     {
-        return QSize(fontMetrics().size(Qt::TextHideMnemonic, text()).width() + 24, 66 + fontMetrics().height());
+        return QSize(fontMetrics().size(Qt::TextHideMnemonic, text()).width() + 24, 60 + fontMetrics().height());
     }
     void paintEvent(QPaintEvent *) override
     {
@@ -110,14 +109,14 @@ public:
         option.text.clear();
         p.drawControl(QStyle::CE_PushButton, option);
         p.setRenderHint(QPainter::Antialiasing);
-        const QColor color = isChecked() ? palette().highlight().color() : palette().buttonText().color();
+        const QColor color = isChecked() ? accentInk(palette()) : mix(palette().window().color(), palette().windowText().color(), .81);
         const double x = width() / 2.;
         const double y = (height() - fontMetrics().height()) / 2. - 1;
-        const QRectF sample(x - 24, y - 17, 48, 34);
+        const QRectF sample(x - 23, y - 15, 46, 30);
         const bool window = property("windowShape").toBool();
         const double radius = window ? std::array{0, 6, 14, 16}[index] : std::array{0, 6, 10, 16}[index];
         auto tint = color;
-        tint.setAlpha(isChecked() ? 45 : 16);
+        tint.setAlpha(isChecked() ? 48 : 14);
         p.setBrush(tint);
         p.setPen(QPen(color, 1.6));
         p.drawPath(previewCornerPath(sample, radius, window && index < 3 ? 0.55 : 0.0));
@@ -125,7 +124,7 @@ public:
             p.setPen(QPen(color, 2.2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
             p.drawPolyline(QPolygonF{{x-6,y}, {x-2,y+4}, {x+6,y-5}});
         }
-        p.setPen(palette().buttonText().color());
+        p.setPen(isChecked() ? color : palette().windowText().color());
         p.drawText(rect().adjusted(2,0,-2,-9), Qt::AlignHCenter | Qt::AlignBottom | Qt::TextHideMnemonic, text());
     }
 private:
@@ -150,64 +149,6 @@ QButtonGroup *segments(QLayout *layout,const QStringList &labels,const QString &
             static_cast<QHBoxLayout *>(layout)->addWidget(button, 1);
     }
     return group;
-}
-
-QString surfaceStyle(const QPalette &palette)
-{
-    const auto window = palette.window().color();
-    const auto text = palette.windowText().color();
-    const bool dark = window.lightness() < 128;
-    const auto background = mix(window, Qt::black, dark ? .17 : .015).name();
-    const auto panel = mix(window, Qt::white, dark ? .028 : .90).name();
-    const auto border = mix(window, text, .16).name();
-    const auto ink = text.name();
-    const auto muted = mix(window, text, .84).name();
-    const auto highlight = palette.highlight().color();
-    const auto accent = mix(highlight, text, dark ? .30 : .40).name();
-    const auto selected = mix(QColor(panel), highlight, dark ? .17 : .11).name();
-    const auto onAccent = dark ? QStringLiteral("#12151c") : QStringLiteral("#ffffff");
-    return QString::fromLatin1(R"(
-        #surfaceSettings { background: %1; }
-        #surfaceBody { background: %1; }
-        #surfaceSettings QLabel, #surfaceSettings QCheckBox { color: %4; }
-        #surfaceSettings QCheckBox { spacing: 8px; }
-        #surfaceSettings QCheckBox::indicator:unchecked {
-            background: %2; border: 1px solid %5; border-radius: 3px;
-        }
-        #surfaceSettings QCheckBox::indicator:unchecked:hover,
-        #surfaceSettings QCheckBox::indicator:unchecked:focus { border-color: %6; background: %7; }
-        #surfaceSettings QCheckBox#surfaceLive, #surfaceSettings QCheckBox#surfaceMaster { font-weight: bold; }
-        #surfaceSettings QSlider::groove:horizontal { background: %3; height: 5px; border-radius: 2px; }
-        #surfaceSettings QSlider::sub-page:horizontal { background: %6; border-radius: 2px; }
-        #surfaceSettings QSlider::handle:horizontal { background: %6; width: 15px; margin: -5px 0; border-radius: 7px; }
-        #surfaceSettings QLabel[secondary="true"] { color: %5; }
-        #surfaceSettings QSlider::handle:horizontal:focus { border: 2px solid %4; }
-        #surfaceSettings #surfaceNavigation {
-            background: %2; border: 1px solid %3; border-radius: 10px;
-        }
-        #surfaceSettings QFrame#previewCard, #surfaceSettings QFrame#controlCard {
-            background: %2; border: 1px solid %3; border-radius: 12px;
-        }
-        #surfaceSettings QPushButton {
-            color: %4; background: %2; border: 1px solid %3; border-radius: 7px;
-            padding: 7px 10px;
-        }
-        #surfaceSettings QPushButton:hover, #surfaceSettings QPushButton:focus { border-color: %6; }
-        #surfaceSettings QPushButton:checked { color: %6; background: %7; border-color: %6; font-weight: bold; }
-        #surfaceSettings QPushButton[section="true"] { border-color: transparent; }
-        #surfaceSettings QPushButton[section="true"]:checked, #surfaceSettings QPushButton[section="true"]:focus {
-            border-color: %6;
-        }
-        #surfaceSettings QPushButton#surfaceDefaults { border: none; color: %6; padding: 3px 5px; }
-        #surfaceSettings QPushButton#surfaceDefaults:hover, #surfaceSettings QPushButton#surfaceDefaults:focus { background: %7; }
-        #surfaceSettings QPushButton[cornerChoice="true"] { border-radius: 10px; }
-        #surfaceSettings QPushButton[cornerChoice="true"]:checked { border-width: 2px; }
-        #surfaceSettings QFrame#surfaceLine { background: %3; border: none; }
-        #surfaceSettings QPushButton#surfaceApply { background: %6; color: %8; border-color: %6; font-weight: bold; }
-        #surfaceSettings QPushButton:disabled, #surfaceSettings QPushButton#surfaceApply:disabled {
-            background: %1; color: %5; border-color: %3;
-        }
-    )").arg(background, panel, border, ink, muted, accent, selected, onAccent);
 }
 
 void select(QButtonGroup *group,int id)
@@ -236,45 +177,14 @@ int cornerIndex(const QJsonObject &v,bool window)
 }
 }
 
-QString ShapeCorners::advancedStyle(const QPalette &palette)
-{
-    const auto window = palette.window().color();
-    const auto text = palette.windowText().color();
-    const auto accent = palette.highlight().color();
-    const bool dark = window.lightness() < 128;
-    return QString::fromLatin1(R"(
-        #detailedSettings { background: %1; }
-        #settingsNavigation, #advancedEditor, #previewPanel {
-            background: %2; border: 1px solid %3; border-radius: 12px;
-        }
-        #settingsNavigation { padding: 4px; outline: none; }
-        #settingsNavigation::item { border: 1px solid transparent; border-radius: 7px; padding-left: 6px; }
-        #settingsNavigation::item:hover { background: %4; }
-        #settingsNavigation::item:selected { background: %4; color: %5; border-color: %6; }
-        #settingsNavigation::item:focus { border-color: %6; }
-        #advancedEditor QScrollArea, #advancedEditor QScrollArea > QWidget > QWidget,
-        #sharedPreviewViewport, #advancedEditor QTabWidget::pane { background: transparent; border: none; }
-        #detailedSettings QPushButton, #detailedSettings QToolButton {
-            background: %2; border: 1px solid %3; border-radius: 7px; padding: 6px 10px;
-        }
-        #detailedSettings QPushButton:hover, #detailedSettings QToolButton:hover,
-        #detailedSettings QPushButton:focus, #detailedSettings QToolButton:focus { border-color: %6; }
-        #detailedSettings QPushButton:pressed, #detailedSettings QToolButton:checked { background: %4; }
-        #detailedSettings QPushButton:disabled { color: %7; }
-        #detailedSettings QLabel[secondary="true"] { color: %8; }
-    )").arg(mix(window, Qt::black, dark ? .17 : .015).name(),
-            mix(window, Qt::white, dark ? .028 : .90).name(), mix(window, text, .16).name(),
-            mix(window, accent, dark ? .22 : .14).name(), text.name(),
-            mix(accent, text, dark ? .30 : .40).name(), mix(window, text, .48).name(),
-            mix(window, text, .84).name());
-}
-
 // A category-specific illustration. It never reads or writes desktop state.
 class ShapeCorners::SurfacePreview : public QWidget {
 public:
+    QPixmap backdrop;
+    bool darkBackdrop = false;
     int category=0;
     QJsonObject value;
-    explicit SurfacePreview(QWidget *parent):QWidget(parent) {setObjectName(u"surfacePreview"_s);setMinimumHeight(245);setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);}
+    explicit SurfacePreview(QWidget *parent):QWidget(parent) {setObjectName(u"surfacePreview"_s);setMinimumHeight(95);setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);}
     void paintEvent(QPaintEvent *) override {
         QPainter p(this);p.setRenderHint(QPainter::Antialiasing);
         const bool dark = palette().window().color().lightness() < 128;
@@ -284,7 +194,17 @@ public:
         QPainterPath clip;
         clip.addRoundedRect(bounds, 10, 10);
         p.setClipPath(clip);
-        paintLandscape(p, bounds, dark);
+        const auto dpr = devicePixelRatioF();
+        if (backdrop.size() != size()*dpr || backdrop.devicePixelRatio() != dpr || dark != darkBackdrop) {
+            darkBackdrop = dark;
+            backdrop = QPixmap(size()*dpr);
+            backdrop.setDevicePixelRatio(dpr);
+            backdrop.fill(Qt::transparent);
+            QPainter layer(&backdrop);
+            layer.setRenderHint(QPainter::Antialiasing);
+            paintLandscape(layer, rect(), dark);
+        }
+        p.drawPixmap(0,0,backdrop);
 
         // Keep the sample at the same proportions at different panel sizes.
         constexpr double canvasWidth = 530;
@@ -315,7 +235,14 @@ public:
                 p.setPen(Qt::NoPen);
             p.drawPath(shape);
         };
-        auto text=[&](QRectF box,const QString &label,int size,bool bold=false) {QFont f=font();f.setPointSize(size);f.setBold(bold);p.setFont(f);p.setPen(ink);p.drawText(box,Qt::AlignVCenter|Qt::AlignLeft,label);};
+        auto text = [&](QRectF box,const QString &label, int size, bool bold=false) {
+            QFont f=font();
+            f.setPixelSize(qRound(size*1.32));
+            f.setBold(bold);
+            p.setFont(f);
+            p.setPen(ink);
+            p.drawText(box,Qt::AlignVCenter|Qt::AlignLeft,p.fontMetrics().elidedText(label,Qt::ElideRight,int(box.width())));
+        };
         const double r=category==0?value.value(u"activeRadius"_s).toDouble():value.value(u"radius"_s)==u"square"_s?0:value.value(u"radius"_s)==u"small"_s?12:value.value(u"radius"_s)==u"medium"_s?18:24;
         setProperty("effectiveRadius",r);
         setProperty("category",category);
@@ -330,55 +257,73 @@ public:
                 p.save();
                 p.setClipPath(previewCornerPath(box, radius, blend), Qt::IntersectClip);
                 p.translate(box.topLeft());
-                const QString title = inactive ? i18n("Unfocused") : i18n("Focused");
-                text(QRectF(24, 10, 240, 30), title, 12, true);
-                p.setPen(QPen(ink, 1.5));
-                const int x = int(box.width()) - 34;
-                p.drawLine(x-65, 29, x-55, 29);
-                p.drawRect(QRectF(x-36, 20, 10, 10));
-                p.drawLine(x-4, 20, x+5, 29);
-                p.drawLine(x-4, 29, x+5, 20);
-                p.setPen(QPen(separator, 1));
-                p.drawLine(0, 50, int(box.width()), 50);
-                p.drawLine(113, 50, 113, 220);
+                const auto titleColor = mix(palette().base().color(), ink, inactive ? .035 : .062);
+                p.fillRect(QRectF(0,0,box.width(),44),titleColor);
+                p.fillRect(QRectF(0,44,116,box.height()),mix(palette().base().color(),ink,.027));
+                const auto title = inactive ? i18n("Unfocused") : i18n("Focused");
+                symbol(inactive ? Symbol::Photo : Symbol::Folder).paint(&p,QRect(18,14,16,16));
+                text(QRectF(42,7,190,30),title,10,true);
+                const int x = int(box.width()) - 24;
+                p.setPen(QPen(ink,1.25,Qt::SolidLine,Qt::RoundCap));
+                p.drawLine(x-61,26,x-53,26);
+                p.drawRoundedRect(QRectF(x-32,18,8,8),1,1);
+                p.drawLine(x-4,18,x+4,26);
+                p.drawLine(x-4,26,x+4,18);
+                p.setPen(QPen(separator,1));
+                p.drawLine(0,44,int(box.width()),44);
+                p.drawLine(116,44,116,int(box.height()));
                 p.setPen(Qt::NoPen);
-                p.setBrush(mix(palette().base().color(), accent, .22));
-                p.drawRoundedRect(QRectF(12, 64, 89, 29), 6, 6);
-                text(QRectF(21, 64, 85, 29), i18n("Home"), 10, true);
-                text(QRectF(21, 101, 90, 29), i18n("Recent"), 10);
-                text(QRectF(21, 138, 90, 29), i18n("Trash"), 10);
-                const QStringList names{i18n("Documents"), i18n("Pictures"), i18n("Music")};
-                for (int i = 0; i < names.size(); ++i) {
-                    const double center = 165 + i * 93;
+                p.setBrush(mix(palette().base().color(),accent,.24));
+                p.drawRoundedRect(QRectF(9,58,98,28),6,6);
+                const std::array icons{Symbol::Home,Symbol::Recent,Symbol::Trash};
+                const QStringList links{i18n("Home"),i18n("Recent"),i18n("Trash")};
+                const QStringList names{i18n("Documents"),i18n("Pictures"),i18n("Music")};
+                const std::array colors{accent,QColor("#5199e5"),QColor("#e59476")};
+                if (inactive) {
+                    p.save();
+                    const QRectF picture(128,55,240,113);
+                    p.setClipPath(previewCornerPath(picture,8,0),Qt::IntersectClip);
+                    p.drawPixmap(picture,backdrop,backdrop.rect());
+                    p.restore();
+                }
+                for (int i = 0; i < 3; ++i) {
+                    symbol(icons[i]).paint(&p,QRect(18,65+i*33,14,14));
+                    text(QRectF(39,58+i*33,66,28),links[i],9,i==0);
+                    if (inactive) continue;
+                    const double center = 161+i*86;
+                    const auto folderColor = colors[i];
                     p.setPen(Qt::NoPen);
-                    p.setBrush(accent.darker(130));
-                    p.drawRoundedRect(QRectF(center-24, 89, 23, 14), 4, 4);
-                    p.drawRoundedRect(QRectF(center-24, 94, 48, 33), 5, 5);
+                    p.setBrush(folderColor.darker(128));
+                    p.drawRoundedRect(QRectF(center-23,82,22,14),4,4);
+                    p.drawRoundedRect(QRectF(center-23,87,46,31),5,5);
                     p.setBrush(QColor("#f4f6fc"));
-                    p.drawRoundedRect(QRectF(center-20, 97, 40, 16), 2, 2);
-                    QLinearGradient folder(0, 99, 0, 131);
-                    folder.setColorAt(0, accent.lighter(121));
-                    folder.setColorAt(1, accent);
+                    p.drawRoundedRect(QRectF(center-20,90,40,15),2,2);
+                    QLinearGradient folder(0,94,0,123);
+                    folder.setColorAt(0,folderColor.lighter(125));
+                    folder.setColorAt(1,folderColor);
                     p.setBrush(folder);
-                    p.drawRoundedRect(QRectF(center-24, 101, 48, 30), 5, 5);
+                    p.drawRoundedRect(QRectF(center-23,94,46,28),5,5);
+                    auto caption = p.font();
+                    caption.setBold(false);
+                    p.setFont(caption);
                     p.setPen(ink);
-                    p.drawText(QRectF(center-46, 139, 92, 25), Qt::AlignCenter,
-                               p.fontMetrics().elidedText(names[i], Qt::ElideRight, 90));
+                    p.drawText(QRectF(center-42,129,84,22),Qt::AlignCenter,
+                               p.fontMetrics().elidedText(names[i],Qt::ElideRight,82));
                 }
                 p.restore();
                 paintPreviewOutlines(p, box, radius, blend, value, palette(), inactive ? 1 : 0);
             };
-            window(QRectF(105, 20, 404, 201), true);
-            window(QRectF(22, 80, 404, 201), false);
+            window(QRectF(109, 25, 380, 184), true);
+            window(QRectF(39, 88, 380, 184), false);
         } else if(category==1) {
             QRectF box(canvasWidth*0.13,canvasHeight/2.0-65,canvasWidth*0.74,130);card(box,r,glass);
             p.setBrush(accent);p.setPen(Qt::NoPen);p.drawRoundedRect(QRectF(box.x()+18,box.y()+24,44,44),12,12);
-            text(QRectF(box.x()+31,box.y()+27,25,38),u"↓"_s,22,true);
+            symbol(Symbol::Download).paint(&p,QRect(int(box.x())+28,int(box.y())+34,24,24));
             text(QRectF(box.x()+78,box.y()+18,box.width()-110,32),i18n("Download complete"),12,true);
             text(QRectF(box.x()+78,box.y()+52,box.width()-100,26),i18n("Your file is ready."),10);
             text(QRectF(box.right()-29,box.y()+10,20,25),u"×"_s,14);
             p.setPen(Qt::NoPen);p.setBrush(palette().mid());p.drawRoundedRect(QRectF(box.x()+78,box.y()+99,box.width()-103,5),2,2);
-            p.setBrush(accent);p.drawRoundedRect(QRectF(box.x()+78,box.y()+99,(box.width()-103)*0.6,5),2,2);
+            p.setBrush(accent);p.drawRoundedRect(QRectF(box.x()+78,box.y()+99,(box.width()-103),5),2,2);
         } else {
             QRectF cal(canvasWidth*0.54,22,canvasWidth*0.40,canvasHeight-44);card(cal,r,glass);
             text(QRectF(cal.x()+18,cal.y()+12,cal.width()-30,26),i18n("Calendar"),11,true);
@@ -405,16 +350,21 @@ SurfacePage::SurfacePage(QWidget *parent):QWidget(parent)
 {
     setObjectName(u"surfaceSettings"_s);
     setAttribute(Qt::WA_StyledBackground);
-    setStyleSheet(surfaceStyle(palette()));
+    setStyleSheet(settingsStyle(palette()));
     qApp->installEventFilter(this);
     auto *outer = new QVBoxLayout(this);
-    outer->setContentsMargins(20, 18, 20, 16);
+    outer->setContentsMargins(22, 18, 22, 16);
     outer->setSpacing(16);
 
     auto *power = new QHBoxLayout;
+    auto *mark = new BrandMark(this);
+    mark->setFixedSize(44,44);
+    mark->setObjectName(u"brandMark"_s);
+    power->addWidget(mark);
+    power->addSpacing(5);
     auto *intro = new QVBoxLayout;
     intro->setSpacing(3);
-    auto *title = new QLabel(i18n("Rounded Setup"), this);
+    auto *title = new QLabel(i18n("Appearance"), this);
     auto titleFont = font();
     titleFont.setPointSizeF(titleFont.pointSizeF() + 6);
     titleFont.setBold(true);
@@ -427,13 +377,15 @@ SurfacePage::SurfacePage(QWidget *parent):QWidget(parent)
     masterInfo->setWordWrap(true);
     intro->addWidget(masterInfo);
     power->addLayout(intro, 1);
-    undo = new QPushButton(QIcon::fromTheme(u"edit-undo"_s), QString(), this);
-    redo = new QPushButton(QIcon::fromTheme(u"edit-redo"_s), QString(), this);
+    undo = new QPushButton(symbol(Symbol::Undo), QString(), this);
+    redo = new QPushButton(symbol(Symbol::Redo), QString(), this);
     for (auto *button : {undo, redo}) {
         const bool backwards = button == undo;
         button->setToolTip(backwards ? i18n("Undo") : i18n("Redo"));
         button->setAccessibleName(button->toolTip());
-        button->setText(button->toolTip());
+        button->setProperty("iconOnly", true);
+        button->setFixedSize(34,34);
+        button->setIconSize(QSize(19,19));
         button->setObjectName(backwards ? u"surfaceUndo"_s : u"surfaceRedo"_s);
         button->setShortcut(backwards ? QKeySequence::Undo : QKeySequence::Redo);
         connect(button, &QPushButton::clicked, this, [this, backwards] {
@@ -442,10 +394,16 @@ SurfacePage::SurfacePage(QWidget *parent):QWidget(parent)
         });
         power->addWidget(button);
     }
-    power->addSpacing(10);
+    power->addSpacing(8);
+    auto *separator = new QFrame(this);
+    separator->setFixedSize(1,22);
+    separator->setObjectName(u"surfaceLine"_s);
+    power->addWidget(separator);
+    power->addSpacing(8);
     powerState = new QLabel(this);
+    powerState->setProperty("secondary",true);
     power->addWidget(powerState);
-    master = new PowerSwitch(this);
+    master = new SettingSwitch({}, this);
     master->setFixedSize(master->sizeHint());
     master->setObjectName(u"surfaceMaster"_s);
     master->setAccessibleName(i18n("Enable Rounded Setup"));
@@ -456,12 +414,15 @@ SurfacePage::SurfacePage(QWidget *parent):QWidget(parent)
     auto *navigation = new QFrame(this);
     navigation->setObjectName(u"surfaceNavigation"_s);
     auto *nav = new QHBoxLayout(navigation);
-    nav->setContentsMargins(5, 5, 5, 5);
+    nav->setContentsMargins(0, 0, 0, 0);
+    nav->setSpacing(0);
     tabs = segments(nav, titles, u"surfaceTab"_s, navigation);
-    const QStringList icons{u"window"_s, u"preferences-desktop-notification"_s, u"application-menu"_s};
+    const std::array icons{Symbol::Windows, Symbol::Notification, Symbol::Menu};
     for (auto *button : tabs->buttons()) {
         button->setProperty("section", true);
-        button->setIcon(QIcon::fromTheme(icons[tabs->id(button)]));
+        button->setIcon(symbol(icons[tabs->id(button)]));
+        button->setIconSize(QSize(19,19));
+        button->setMinimumHeight(44);
     }
     outer->addWidget(navigation);
     for (int i = 0; i < tabs->buttons().size(); ++i) {
@@ -469,34 +430,37 @@ SurfacePage::SurfacePage(QWidget *parent):QWidget(parent)
         button->setToolTip(i18n("%1 (%2)", titles[i], QKeySequence(QStringLiteral("Alt+%1").arg(i + 1)).toString(QKeySequence::NativeText)));
     }
 
-    auto *scroll = new QScrollArea(this);
+    scroll = new QScrollArea(this);
     scroll->setObjectName(u"surfaceScroll"_s);
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
     auto *body = new QWidget;
     body->setObjectName(u"surfaceBody"_s);
     body->setAttribute(Qt::WA_StyledBackground);
-    auto *layout = new QVBoxLayout(body);
-    layout->setContentsMargins(0, 4, 0, 0);
-    layout->setSpacing(10);
+    column = new QVBoxLayout(body);
+    column->setContentsMargins(0, 0, 0, 0);
+    column->setSpacing(12);
     scroll->setWidget(body);
-    outer->addWidget(scroll, 1);
+    scroll->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+    scroll->setMinimumWidth(295);
 
     workspace = new QHBoxLayout;
     workspace->setSpacing(14);
-    layout->addLayout(workspace, 1);
+    outer->addLayout(workspace, 1);
+    workspace->addWidget(scroll, 4);
 
     controls = new QFrame(body);
     controls->setObjectName(u"controlCard"_s);
     controls->setMinimumWidth(285);
-    controls->setMaximumWidth(360);
     auto *rows = new QVBoxLayout(controls);
-    rows->setContentsMargins(16, 16, 16, 16);
-    rows->setSpacing(10);
+    rows->setContentsMargins(20, 18, 20, 18);
+    rows->setSpacing(9);
     QFont bold = font();
     bold.setBold(true);
     auto *cornerLabel = new QLabel(i18n("Corner style"), controls);
-    cornerLabel->setFont(bold);
+    auto subheading = bold;
+    subheading.setPointSizeF(font().pointSizeF()+2);
+    cornerLabel->setFont(subheading);
     auto *cornerHeader = new QHBoxLayout;
     cornerHeader->addWidget(cornerLabel, 1);
     auto *defaultsButton = new QPushButton(i18n("Defaults"), controls);
@@ -505,7 +469,7 @@ SurfacePage::SurfacePage(QWidget *parent):QWidget(parent)
     connect(defaultsButton, &QPushButton::clicked, this, &SurfacePage::defaults);
     cornerHeader->addWidget(defaultsButton);
     rows->addLayout(cornerHeader);
-    auto *cornerGrid = new QGridLayout;
+    cornerGrid = new QGridLayout;
     cornerGrid->setColumnStretch(0, 1);
     cornerGrid->setColumnStretch(1, 1);
     corners = segments(cornerGrid, windowCorners, u"surfaceCorner"_s, controls);
@@ -514,10 +478,6 @@ SurfacePage::SurfacePage(QWidget *parent):QWidget(parent)
     }
     cornerGrid->setSpacing(9);
     rows->addLayout(cornerGrid);
-    detail = new QLabel(controls);
-    detail->setProperty("secondary", true);
-    detail->setWordWrap(true);
-    rows->addWidget(detail);
     auto *line = new QFrame(controls);
     line->setObjectName(u"surfaceLine"_s);
     line->setFixedHeight(1);
@@ -540,24 +500,32 @@ SurfacePage::SurfacePage(QWidget *parent):QWidget(parent)
     amount = new QSpinBox(controls);
     amount->setObjectName(u"surfaceAmount"_s);
     amount->setRange(0, 100);
+    amount->setMinimumWidth(88);
     amount->setKeyboardTracking(false);
     adjust->addWidget(slider, 1);
     adjust->addWidget(amount);
     rows->addLayout(adjust);
-    maximized = new QCheckBox(i18n("Round maximized windows"), controls);
-    tiled = new QCheckBox(i18n("Round tiled windows"), controls);
+    maximized = new SettingSwitch(i18n("Maximized windows"), controls);
+    tiled = new SettingSwitch(i18n("Tiled windows"), controls);
     maximized->setObjectName(u"surfaceMaximized"_s);
     tiled->setObjectName(u"surfaceTiled"_s);
+    stateDivider = new QFrame(controls);
+    stateDivider->setObjectName(u"surfaceLine"_s);
+    stateDivider->setFixedHeight(1);
+    stateTitle = new QLabel(i18n("Window states"), controls);
+    stateTitle->setFont(bold);
+    rows->addWidget(stateDivider);
+    rows->addWidget(stateTitle);
     rows->addWidget(maximized);
     rows->addWidget(tiled);
-    fullscreen = new QCheckBox(i18n("Round fullscreen windows"), controls);
+    fullscreen = new SettingSwitch(i18n("Fullscreen windows"), controls);
     fullscreen->setObjectName(u"surfaceFullscreen"_s);
     fullscreen->setToolTip(i18n("Leave this off for edge-to-edge video and games."));
     rows->addWidget(fullscreen);
     custom = new QLabel(controls);
     custom->setWordWrap(true);
     custom->setProperty("secondary", true);
-    rows->addWidget(custom);
+    cornerHeader->insertWidget(1,custom);
     changes = new QLabel(controls);
     changes->setObjectName(u"surfaceChanges"_s);
     changes->setWordWrap(true);
@@ -570,29 +538,42 @@ SurfacePage::SurfacePage(QWidget *parent):QWidget(parent)
     repair->setToolTip(i18n("Activate Default Rounded Popups and turn off its blur. KWin blur stays unchanged."));
     rows->addWidget(repair);
     rows->addStretch();
-    more = new QPushButton(i18n("Advanced settings…"), controls);
+    more = new QPushButton(i18n("Advanced settings"), controls);
     more->setObjectName(u"surfaceMore"_s);
     more->setMinimumHeight(38);
-    more->setIcon(QIcon::fromTheme(u"configure"_s));
+    more->setIcon(symbol(Symbol::Adjust));
+    more->setIconSize(QSize(18,18));
     more->setToolTip(i18n("Outlines, app rules, saved looks and desktop settings"));
     connect(more, &QPushButton::clicked, this, &SurfacePage::advancedRequested);
     rows->addWidget(more);
-    workspace->addWidget(controls, 4);
+    column->addWidget(controls,1);
 
-    auto *card = new QFrame(body);
+    card = new QFrame(this);
     card->setObjectName(u"previewCard"_s);
     auto *previewLayout = new QVBoxLayout(card);
-    previewLayout->setContentsMargins(14, 14, 14, 14);
+    previewLayout->setContentsMargins(16, 14, 16, 14);
+    previewLayout->setSpacing(12);
     auto *previewHeader = new QHBoxLayout;
     auto *previewTitle = new QLabel(i18n("Preview"), card);
-    previewTitle->setFont(bold);
+    previewTitle->setFont(subheading);
     previewHeader->addWidget(previewTitle, 1);
-    comparison = segments(previewHeader, {i18n("Before"), i18n("After")}, u"surfaceCompare"_s, card);
+    auto *compare = new QFrame(card);
+    compare->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+    compare->setObjectName(u"comparison"_s);
+    auto *choiceRow = new QHBoxLayout(compare);
+    choiceRow->setContentsMargins(3,3,3,3);
+    choiceRow->setSpacing(2);
+    previewHeader->addWidget(compare);
+    comparison = segments(choiceRow, {i18n("Before"), i18n("After")}, u"surfaceCompare"_s, compare);
     for (auto *button : comparison->buttons())
-        button->setMaximumWidth(86);
+        button->setMinimumSize(76,28);
     previewLayout->addLayout(previewHeader);
     preview = new SurfacePreview(card);
     previewLayout->addWidget(preview, 1);
+    previewSummary = new QLabel(card);
+    previewSummary->setWordWrap(true);
+    previewSummary->setProperty("secondary", true);
+    previewLayout->addWidget(previewSummary);
     workspace->addWidget(card, 6);
 
     auto *actionBar = new QFrame(this);
@@ -600,7 +581,8 @@ SurfacePage::SurfacePage(QWidget *parent):QWidget(parent)
     auto *footer = new QHBoxLayout(actionBar);
     footer->setContentsMargins(0, 0, 0, 0);
     footer->setSpacing(12);
-    live = new QCheckBox(i18n("Apply live"), actionBar);
+    live = new SettingSwitch(i18n("Apply live"), actionBar);
+    live->setSizePolicy(QSizePolicy::Fixed,QSizePolicy::Fixed);
     live->setObjectName(u"surfaceLive"_s);
     live->setToolTip(i18n("Save edits automatically after a short pause."));
     live->setChecked(QSettings(u"kde-rounded-setup"_s, u"panel"_s).value(u"live"_s, true).toBool());
@@ -633,7 +615,12 @@ SurfacePage::SurfacePage(QWidget *parent):QWidget(parent)
         else refresh();
     });
     connect(tabs, &QButtonGroup::idClicked, this, [this](int id) {
+        if (id != selected)
+            scroll->verticalScrollBar()->setValue(0);
         selected = id;
+        // A keyboard shortcut can change tabs without moving focus.
+        if (auto *current = qobject_cast<QAbstractButton *>(focusWidget()); current && tabs->id(current) >= 0)
+            tabs->button(id)->setFocus(Qt::ShortcutFocusReason);
         QSettings(u"kde-rounded-setup"_s, u"panel"_s).setValue(u"tab"_s, id);
         select(comparison, 1);
         refresh();
@@ -789,11 +776,37 @@ void SurfacePage::completed(bool success, const QString &message)
 void SurfacePage::resizeEvent(QResizeEvent *event)
 {
     QWidget::resizeEvent(event);
-    const bool stacked = width() < 710;
-    layout()->setContentsMargins(stacked ? 12 : 20, stacked ? 10 : 18, stacked ? 12 : 20, stacked ? 10 : 16);
-    layout()->setSpacing(stacked ? 10 : 16);
-    workspace->setDirection(stacked ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
-    controls->setMaximumWidth(stacked ? QWIDGETSIZE_MAX : 360);
+    const bool stacked = width() < 730;
+    const bool shortPanel = height() < 540;
+    const int margin = stacked || shortPanel ? 12 : 22;
+    layout()->setContentsMargins(margin, shortPanel ? 8 : 16, margin, shortPanel ? 8 : 14);
+    layout()->setSpacing(shortPanel ? 6 : 14);
+    // Keep the preview anchored alongside the scrollable controls. A narrow
+    // host shares one scroll area, with the preview above its controls.
+    if (stacked != (column->indexOf(card) >= 0)) {
+        if (stacked) {
+            workspace->removeWidget(card);
+            column->insertWidget(0, card);
+        } else {
+            column->removeWidget(card);
+            workspace->addWidget(card, 6);
+        }
+        card->show();
+        scroll->verticalScrollBar()->setValue(0);
+    }
+    preview->setMinimumHeight(stacked ? 175 : 95);
+    int widest = 0;
+    for (auto *button : corners->buttons()) widest = qMax(widest, button->sizeHint().width());
+    const int columns = stacked && width() >= 4*widest + 110 ? 4 : 2;
+    if (columns != cornerColumns) {
+        cornerColumns = columns;
+        for (int i=0; i<4; ++i) {
+            auto *button = corners->button(i);
+            cornerGrid->removeWidget(button);
+            cornerGrid->addWidget(button,i/columns,i%columns);
+            cornerGrid->setColumnStretch(i,i<columns ? 1 : 0);
+        }
+    }
 }
 
 void SurfacePage::showEvent(QShowEvent *event)
@@ -804,7 +817,7 @@ void SurfacePage::showEvent(QShowEvent *event)
 bool SurfacePage::eventFilter(QObject *watched,QEvent *event)
 {
     if (watched == qApp && event->type() == QEvent::ApplicationPaletteChange)
-        QTimer::singleShot(0, this, [this] { setStyleSheet(surfaceStyle(qApp->palette())); });
+        QTimer::singleShot(0, this, [this] { setStyleSheet(settingsStyle(qApp->palette())); });
     if(watched==host && event->type()==QEvent::Close && (busy() || changed())) {
         auto *close=static_cast<QCloseEvent *>(event);
         if(busy()){close->ignore();return true;}
@@ -918,18 +931,16 @@ void SurfacePage::refresh()
 {
     if (!switching) master->setChecked(enabled);
     master->setEnabled(!busy());
-    powerState->setText(master->isChecked() ? i18n("On") : i18n("Off"));
+    powerState->setText(master->isChecked() ? i18n("Enabled") : i18n("Disabled"));
     masterInfo->setText(switching ? i18n("Switching appearance…") :
         !switchError.isEmpty() ? switchError :
         enabled && needsRelogin ? i18n("Sign out and back in to update window previews in Overview and Present Windows.") :
-        enabled ? i18n("Customize your windows and Plasma popups.") :
+        enabled ? i18n("Customize window corners and Plasma popups.") :
                   i18n("Your previous appearance is active. Your settings are saved."));
     controls->setEnabled(enabled && !switching);
     undo->setEnabled(enabled && !busy() && history[selected].canUndo());
     redo->setEnabled(enabled && !busy() && history[selected].canRedo());
     const auto &v=draft[selected];const bool dirty=v!=saved[selected];
-    corners->button(launcherStyle)->setToolTip(selected == 0 ?
-        i18n("24 px circular corners with a 3 px outline.") : i18n("24 px circular corners."));
     const auto &styles = selected == 0 ? windowCorners : popupCorners;
     for (int index = 0; index < styles.size(); ++index) {
         corners->button(index)->setProperty("windowShape", selected == 0);
@@ -937,10 +948,9 @@ void SurfacePage::refresh()
     }
     select(corners,cornerIndex(v,selected==0));
     const QStringList windowDescriptions{i18n("Straight edges and square corners."), i18n("A compact 12 px curve."),
-        i18n("24 px squircle corners with flatter sides."), i18n("24 px circular corners with a thin rim.")};
+        i18n("24 px squircle corners with flatter sides."), i18n("24 px circular corners with a 3 px outline.")};
     const QStringList popupDescriptions{i18n("Straight edges and square corners."), i18n("12 px circular corners."), i18n("18 px circular corners."), i18n("24 px circular corners.")};
-    detail->setText((selected == 0 ? windowDescriptions : popupDescriptions).value(corners->checkedId()));
-    detail->setVisible(corners->checkedId() >= 0);
+    for (int i = 0; i < 4; ++i) corners->button(i)->setToolTip((selected == 0 ? windowDescriptions : popupDescriptions)[i]);
     const bool backgrounds = selected != 0;
     findChild<QLabel *>(u"surfaceFinishLabel"_s)->setVisible(backgrounds);
     for (auto *button : finish->buttons())
@@ -958,6 +968,8 @@ void SurfacePage::refresh()
     const int value = backgrounds ? v.value(u"transparency"_s).toInt(16) : v.value(u"activeRadius"_s).toInt();
     slider->setValue(value);
     amount->setValue(value);
+    stateTitle->setVisible(!backgrounds);
+    stateDivider->setVisible(!backgrounds);
     maximized->setVisible(!backgrounds);
     tiled->setVisible(!backgrounds);
     fullscreen->setVisible(!backgrounds);
@@ -965,7 +977,7 @@ void SurfacePage::refresh()
     maximized->setChecked(!v.value(u"skipMaximized"_s).toBool(true));
     tiled->setChecked(!v.value(u"skipTiled"_s).toBool(true));
     custom->setVisible(corners->checkedId() < 0);
-    custom->setText(i18n("Custom shape. Choose a preset or adjust the radius above."));
+    custom->setText(i18n("Custom"));
     QStringList lines;
     if(cornerName(v)!=cornerName(saved[selected]))lines<<i18n("Corners: %1 → %2",cornerName(saved[selected]),cornerName(v));
     if (backgrounds && finishName(v) != finishName(saved[selected]))
@@ -1019,6 +1031,19 @@ void SurfacePage::refresh()
     preview->setAccessibleName(selected == 0 ? i18n("Focused and unfocused windows") : titles[selected]);
     preview->category = selected;
     preview->value = comparison->checkedId() == 0 ? (saveLive ? original[selected] : saved[selected]) : v;
+    const auto &shown = preview->value;
+    const auto px = shown.value(u"activeRadius"_s).toInt();
+    const auto inactive = shown.value(u"inactiveRadius"_s).toInt(px);
+    const auto shape = shown.value(u"squircle"_s).toBool() ? i18n("Soft square") : i18n("Circular");
+    if (backgrounds) {
+        auto caption = i18n("%1  ·  %2",cornerName(shown),finishName(shown));
+        if (shown.value(u"glass"_s).toBool())
+            caption += i18n("  ·  %1% transparent", shown.value(u"transparency"_s).toInt(16));
+        previewSummary->setText(caption);
+    } else {
+        previewSummary->setText(i18n("%1  ·  Focused %2 px  ·  Unfocused %3 px",
+                                     px == 0 ? i18n("Square") : shape, px, inactive));
+    }
     preview->update();
     setProperty("selectedCategory",selected);setProperty("pendingChanges",changed());
 }

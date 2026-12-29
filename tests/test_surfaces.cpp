@@ -106,7 +106,10 @@ fi
         !button(u"surfaceTab1"_s)->toolTip().contains(u"optional"_s) ||
         button(u"surfaceTab1"_s)->shortcut() != QKeySequence(u"Alt+2"_s)) return 78;
     click(u"surfaceCorner2"_s);
-    if (argc>1) page.grab().save(QString::fromLocal8Bit(argv[1])+u"-shared.png"_s);
+    if (argc > 1) {
+        if (auto *focused = page.focusWidget()) focused->clearFocus();
+        page.grab().save(QString::fromLocal8Bit(argv[1]) + u"-shared.png"_s);
+    }
     QElapsedTimer debounce;
     debounce.start();
     while (debounce.elapsed() < 450) { app.processEvents(); QThread::msleep(5); }
@@ -239,6 +242,9 @@ fi
         QFile::exists(state+u"paused.json"_s) || amount->value()!=24) return 41;
     if(argc>1){
         const auto prefix = QString::fromLocal8Bit(argv[1]);
+        if (auto *focused = page.focusWidget()) focused->clearFocus();
+        page.resize(1040, 780);
+        app.processEvents();
         live->setChecked(false);
         click(u"surfaceCorner0"_s);
         page.grab().save(prefix+u"-before.png"_s);

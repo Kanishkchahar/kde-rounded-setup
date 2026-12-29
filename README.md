@@ -98,7 +98,7 @@ Rounded Setup leaves Kitty’s configuration alone. [Check terminal blur support
 
 ### Windows and app rules
 
-The preview shows focused and unfocused windows together. Use **Alt+1**, **Alt+2** and **Alt+3** to switch between App windows, Notifications and Menus & popups.
+The **Appearance** page shows focused and unfocused windows together. On wide screens, the preview stays in view while you scroll the controls. On narrow screens, it appears above them. Use **Alt+1**, **Alt+2** and **Alt+3** to switch between App windows, Notifications and Menus & popups.
 
 | [App windows](docs/screenshots/combined-settings.png) | [Advanced settings](docs/screenshots/compact.png) |
 | --- | --- |
@@ -152,7 +152,7 @@ Run `bash install.sh --diagnose` to see the loaded effect, active style and supp
 | Colored patches outside the launcher or clipboard | Run `bash install.sh --repair-popups`. It activates **Default Rounded Popups** and clears the popup blur request while keeping KWin blur and saved radii. |
 | Terminal blur spills past the corners | Check for `blurRadiusSupport: true` and a loaded Blur effect. Sign out and back in if you just upgraded. |
 | Window previews stay square | Look for `overview` and `windowview` in `thumbnailSupport`. Check the app’s rule and any exclusions. |
-| Video has rounded corners in fullscreen | Turn off **Round fullscreen windows**. Maximized windows have a separate setting. |
+| Video has rounded corners in fullscreen | Turn off **Window states → Fullscreen windows**. Maximized windows have a separate setting. |
 
 [Full troubleshooting guide](docs/setup.md#troubleshooting) · [Build, test and benchmark](docs/development.md) · [CI results](https://github.com/Kanishkchahar/kde-rounded-setup/actions/workflows/validate.yml)
 
