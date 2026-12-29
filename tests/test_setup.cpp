@@ -151,6 +151,10 @@ fi
                 dialog.resize(wideSize);
             }
             if (i == 4) {
+#ifdef ROUNDED_PLASMA_BLUR
+                auto *covered = dialog.findChild<QCheckBox *>(u"kcfg_SkipCoveredWindows"_s);
+                if (!covered || !covered->isVisible() || covered->isChecked()) return 103;
+#endif
                 for (auto key : {u"RoundNormalWindows"_s, u"RoundOverviewPreviews"_s, u"RoundPresentWindows"_s,
                                  u"RoundDesktopGrid"_s, u"RoundDuringAnimations"_s}) {
                     auto *toggle = dialog.findChild<QCheckBox *>(u"kcfg_"_s + key);
@@ -159,6 +163,17 @@ fi
             }
         }
         dialog.resize(610, 760);
+        for (int i = 0; i < picker->count(); ++i) {
+            picker->setCurrentIndex(i);
+            if (!fits(u"-narrow"_s+QString::number(i))) return 108;
+            auto *tabs = dialog.findChild<QTabWidget *>(u"tabWidget"_s);
+            for (auto *toggle : tabs->currentWidget()->findChildren<QToolButton *>()) {
+                if (!toggle->property("disclosure").toBool()) continue;
+                toggle->click();
+                if (!fits(u"-expanded"_s+QString::number(i))) return 109;
+                toggle->click();
+            }
+        }
         picker->setCurrentIndex(0);
         if (!fits(u"-narrow"_s) || sections->isVisible() || !picker->isVisible() ||
             sections->currentRow() != 0) return 75;
@@ -181,8 +196,16 @@ fi
         if (!card || !controls || card->mapTo(&dialog, QPoint(0, card->height())).y() >
                 controls->mapTo(&dialog, QPoint()).y()) return 97;
         dialog.resize(1024, 760);
-        if (!fits(u"-wide-again"_s) || !card->isVisible() ||
-            card->mapTo(&dialog, QPoint()).x() < controls->mapTo(&dialog, QPoint(controls->width(), 0)).x()) return 98;
+        auto *links = dialog.findChild<QWidget *>(u"surfaceNavigation"_s);
+        if (!fits(u"-wide-again"_s) || !card->isVisible() || !links ||
+            card->mapTo(&dialog, QPoint()).x() < links->mapTo(&dialog, QPoint(links->width(),0)).x() ||
+            card->mapTo(&dialog, QPoint(0,card->height())).y() > controls->mapTo(&dialog, QPoint()).y()) return 98;
+        auto *blurLink = dialog.findChild<QPushButton *>(u"surfaceBlur"_s);
+        if (!blurLink || !blurLink->isVisible()) return 106;
+        blurLink->click();
+        if (!fits(u"-blur"_s) || !dialog.findChild<QCheckBox *>(u"popupBlur"_s)->isVisible() ||
+            !dialog.findChild<QCheckBox *>(u"windowBlur"_s)->isVisible()) return 107;
+        sections->setCurrentRow(0);
     }
     QWidget parent;
     auto *module = KCModuleLoader::loadModule(meta, &parent);
@@ -225,7 +248,7 @@ fi
     auto *match = form->findChild<QPushButton *>(u"matchInactiveCorners"_s);
     auto *inactiveRadius = form->findChild<QDoubleSpinBox *>(u"kcfg_InactiveCornerRadius"_s);
     auto *previewState = form->findChild<QComboBox *>(u"previewWindowState"_s);
-    if (!navigation || navigation->count() != 6 || !search || !windows || !match || !previewState)
+    if (!navigation || navigation->count() != 7 || !search || !windows || !match || !previewState)
         return 25;
     navigation->setCurrentRow(1);
     if (tabs->currentIndex() != 1) return 26;
@@ -273,6 +296,10 @@ fi
     if(!activate(u"easyBorderStyle"_s,3) || form->findChild<QDoubleSpinBox *>(u"kcfg_OutlineThickness"_s)->value()!=4) return 48;
     if(!activate(u"easyBorderStyle"_s,0) || form->findChild<QDoubleSpinBox *>(u"kcfg_OutlineThickness"_s)->value()!=0) return 49;
     if(!activate(u"easyFocusAnimation"_s,2) || duration->value()!=300) return 50;
+    if(!activate(u"easyFocusAnimation"_s,3) ||
+       !form->findChild<QToolButton *>(u"advanced_performancePage"_s)->isChecked() ||
+       !duration->isVisibleTo(tabs->widget(4))) return 110;
+    form->findChild<QToolButton *>(u"advanced_performancePage"_s)->setChecked(false);
     if(!activate(u"easyCornerStyle"_s,4) || !advancedCorners->isChecked()) return 51;
     advancedCorners->setChecked(false);
     radius->setValue(29); app.processEvents();
@@ -482,12 +509,27 @@ esac
         if (!box || !box->isChecked()) return 93;
         rendering.append(box);
     }
+#ifdef ROUNDED_PLASMA_BLUR
+    auto *covered = form->findChild<QCheckBox *>(u"kcfg_SkipCoveredWindows"_s);
+    if (!covered || covered->isChecked()) return 104;
+    covered->click();
+    if (!module->needsSave()) return 105;
+    module->save();
+    module->load();
+    if (!covered->isChecked() || module->needsSave()) return 106;
+    for (const auto *toggle : rendering)
+        if (!toggle->isChecked()) return 107;
+    covered->click();
+#endif
     for (int i = 0; i < rendering.size(); i += 2) rendering[i]->setChecked(false);
     if (!module->needsSave()) return 94;
     module->save();
     module->load();
     for (int i = 0; i < rendering.size(); ++i)
         if (rendering[i]->isChecked() != bool(i % 2)) return 95;
+#ifdef ROUNDED_PLASMA_BLUR
+    if (covered->isChecked()) return 108;
+#endif
     delete form; // Exercise the real host teardown order, including model reset signals.
     qInfo() << "Combined settings passed";
     return 0;

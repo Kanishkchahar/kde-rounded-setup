@@ -7,8 +7,9 @@ export count=${2:-12} repeats=${3:-2}
 export modes="both windows previews neither"
 if [[ -n ${4:-} ]]; then
     case "$4" in
-        both|windows|previews|neither) modes=$4 ;;
-        *) echo 'Expected both, windows, previews or neither.' >&2; exit 2 ;;
+        both|windows|previews|neither|covered) modes=$4 ;;
+        compare) modes="both covered both" ;;
+        *) echo 'Expected both, windows, previews, neither, covered or compare.' >&2; exit 2 ;;
     esac
 fi
 [[ $count =~ ^[1-9][0-9]?$ && $repeats =~ ^[1-9][0-9]?$ ]] || exit 2
@@ -60,11 +61,13 @@ sleep 2
 source "$readyCheck"
 python3 "$HOME/samples.py" &
 sleep 1
-echo 'mode shortcut trial first_us discovery_us cards redirected_draws frames_300ms max_gap_us attach_us items_visited pooled_cards unchanged_cards native_captures native_allocations'
+echo 'mode shortcut trial first_us discovery_us cards redirected_draws frames_300ms max_gap_us attach_us items_visited pooled_cards unchanged_cards native_captures native_allocations clipped_draws'
 n=0
 for mode in $modes; do
     normal=false
     previews=false
+    covered=false
+    if [[ $mode == covered ]]; then normal=true; previews=true; covered=true; fi
     if [[ $mode == both || $mode == windows ]]; then normal=true; fi
     if [[ $mode == both || $mode == previews ]]; then previews=true; fi
     set_key() { kwriteconfig6 --file kwinrc --group Round-Corners --key "$1" "$2"; }
@@ -72,6 +75,7 @@ for mode in $modes; do
     set_key RoundOverviewPreviews "$previews"
     set_key RoundDesktopGrid "$previews"
     set_key RoundPresentWindows "$previews"
+    set_key SkipCoveredWindows "$covered"
     qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.reconfigureEffect kwin4_effect_shapecorners
     sleep 0.25
     before=$(grep -c "No QSGTexture" "$HOME/log" || true)
@@ -82,9 +86,14 @@ for mode in $modes; do
                 sleep 0.65
             done
             n=$((n+1))
-            row=$(awk -v n="$n" '/^RoundedProbe / && ++i == n {print $2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13}' "$HOME/log")
+            row=$(awk -v n="$n" '/^RoundedProbe / && ++i == n {print $2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14}' "$HOME/log")
             if [[ -z $row ]]; then tail -30 "$HOME/log" >&2; exit 1; fi
             echo "$mode ${shortcut// /} $i $row"
+            clipped=${row##* }
+            if [[ ! $clipped =~ ^[0-9]+$ || ($covered == true && $clipped == 0) || ($covered == false && $clipped != 0) ]]; then
+                echo "Unexpected clipped draw count for $mode / $shortcut: $clipped" >&2
+                exit 1
+            fi
         done
     done
     after=$(grep -c "No QSGTexture" "$HOME/log" || true)

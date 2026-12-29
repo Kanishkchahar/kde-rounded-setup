@@ -1,4 +1,5 @@
 #include "SettingsStyle.h"
+#include <QPainterPath>
 #include "SetupPage.h"
 #include "SetupRoot.h"
 #include "Preview.h"
@@ -63,11 +64,11 @@ public:
         : QPushButton(name, parent), description(description), index(index)
     {
         setAccessibleDescription(description);
-        setMinimumHeight(72);
+        setMinimumHeight(108);
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         setCursor(Qt::PointingHandCursor);
     }
-    QSize sizeHint() const override { return QSize(154, qMax(72,fontMetrics().height()*2+24)); }
+    QSize sizeHint() const override { return QSize(154,fontMetrics().height()*2+84); }
     void paintEvent(QPaintEvent *) override
     {
         QStylePainter painter(this);
@@ -76,35 +77,49 @@ public:
         option.text.clear();
         painter.drawControl(QStyle::CE_PushButton,option);
         painter.setRenderHint(QPainter::Antialiasing);
-        const bool rtl = layoutDirection() == Qt::RightToLeft;
-        const int side = qMin(46,width()/3);
-        const QRectF swatch(rtl ? width()-side-10 : 10,(height()-side)/2.,side,side);
-        const QColor hue(std::array{"#79859a","#319bcc","#9b72d7","#e68b6c"}[index]);
+        const int caption = 2*fontMetrics().height()+14;
+        const QRectF swatch(5,5,width()-10,height()-caption-5);
+        const QColor hue(std::array{"#526981","#047ca2","#8559c7","#ce514f"}[index]);
         QLinearGradient tint(swatch.topLeft(),swatch.bottomRight());
-        tint.setColorAt(0,hue.lighter(142));
-        tint.setColorAt(1,hue.darker(150));
+        tint.setColorAt(0,hue.lighter(176));
+        tint.setColorAt(1,hue.darker(136));
+        QPainterPath clip;
+        clip.addRoundedRect(swatch,7,7);
+        painter.save();
+        painter.setClipPath(clip);
+        painter.fillPath(clip,tint);
         painter.setPen(Qt::NoPen);
-        painter.setBrush(tint);
-        painter.drawRoundedRect(swatch,9,9);
-        auto sample = swatch.adjusted(6,9,-6,-9);
-        painter.setBrush(QColor(255,255,255,index==1 ? 90 : 230));
-        painter.setPen(QPen(QColor(255,255,255,215),1));
-        const double radius = std::array{3,9,6,12}[index];
+        painter.setBrush(QColor(255,255,255,48));
+        painter.drawEllipse(swatch.topRight()-QPointF(18,6),52,52);
+        painter.drawEllipse(swatch.bottomLeft()+QPointF(14,9),44,44);
+        const double radius = std::array{5,16,11,18}[index];
+        const double x = swatch.center().x();
+        const QRectF sample(x-45,swatch.top()+14,90,66);
+        painter.setBrush(QColor(255,255,255,88));
+        painter.drawRoundedRect(sample.translated(21,-7),radius,radius);
+        painter.setBrush(QColor(255,255,255,index==1 ? 112 : 245));
+        painter.setPen(QPen(QColor(255,255,255,210),1));
         painter.drawRoundedRect(sample,radius,radius);
-        painter.setPen(QPen(hue.darker(130),1.6,Qt::SolidLine,Qt::RoundCap));
-        painter.drawLine(sample.topLeft()+QPointF(7,8),sample.topRight()+QPointF(-7,8));
-        const auto area = rect().adjusted(rtl ? 8 : side+20,0,rtl ? -side-20 : -8,0);
+        painter.setPen(QPen(hue.darker(130),2.5,Qt::SolidLine,Qt::RoundCap));
+        painter.drawLine(QPointF(x-32,32),QPointF(x-6,32));
+        painter.drawPoint(QPointF(x+22,32));
+        painter.drawPoint(QPointF(x+30,32));
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(hue.lighter(136));
+        painter.drawRoundedRect(QRectF(x-33,43,66,23),4,4);
+        painter.restore();
+        const auto area = rect().adjusted(12,height()-caption,-12,-4);
         auto label = font();
         label.setBold(true);
         painter.setFont(label);
         painter.setPen(palette().windowText().color());
-        painter.drawText(area.adjusted(0,0,0,-height()/2-1),Qt::AlignLeading|Qt::AlignBottom,
+        painter.drawText(area.adjusted(0,0,0,-area.height()/2-1),Qt::AlignLeading|Qt::AlignBottom,
                          painter.fontMetrics().elidedText(text(),Qt::ElideRight,area.width()));
         painter.setFont(font());
         auto muted = palette().windowText().color();
         muted.setAlpha(185);
         painter.setPen(muted);
-        painter.drawText(area.adjusted(0,height()/2+2,0,0),Qt::AlignLeading|Qt::AlignTop,
+        painter.drawText(area.adjusted(0,area.height()/2+2,0,0),Qt::AlignLeading|Qt::AlignTop,
                          fontMetrics().elidedText(description,Qt::ElideRight,area.width()));
     }
 private:
@@ -146,7 +161,7 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
     scroll->setWidget(content);
     outer->addWidget(scroll);
     auto *layout = new QVBoxLayout(content);
-    layout->setContentsMargins(16, 12, 16, 12);
+    layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(8);
     auto *heading = new QLabel(i18n("Style presets"), content);
     auto headingFont = heading->font();
@@ -285,10 +300,15 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
     connect(refreshTimer,&QTimer::timeout,this,&SetupPage::updatePreview);
     layout->addLayout(looks);
 
+    auto *popupPanel = new QFrame(content);
+    popupPanel->setObjectName(u"settingsGroup"_s);
+    auto *popupLayout = new QVBoxLayout(popupPanel);
+    popupLayout->setContentsMargins(18,16,18,16);
     auto *popupTitle = new QLabel(i18n("Menus and popups"), content);
     popupTitle->setFont(headingFont);
     layout->addSpacing(4);
-    layout->addWidget(popupTitle);
+    layout->addWidget(popupPanel);
+    popupLayout->addWidget(popupTitle);
     auto *popupGroup = new QWidget(content);
     auto *fields = new QFormLayout(popupGroup);
     fields->setContentsMargins(0, 0, 0, 0);
@@ -297,7 +317,7 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
     fields->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
     fields->setLabelAlignment(Qt::AlignLeft|Qt::AlignVCenter);
     fields->setRowWrapPolicy(QFormLayout::WrapLongRows);
-    layout->addWidget(popupGroup);
+    popupLayout->addWidget(popupGroup);
     radius = new QComboBox(this);
     radius->setObjectName(u"popupRadius"_s);
     radius->addItems({i18n("Small (12 px)"), i18n("Medium (18 px)"), i18n("Large (24 px)"), i18n("Square")});
@@ -333,7 +353,16 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
     transparency->setValue(16);
     transparency->setEnabled(false);
     transparency->setToolTip(i18n("0% = solid background; 100% = transparent background. Text stays visible."));
-    fields->addRow(glass);
+    auto *blurPage = new QWidget(ui.tabWidget);
+    blurPage->setObjectName(u"blurPage"_s);
+    auto *blurLayout = new QVBoxLayout(blurPage);
+    blurLayout->setContentsMargins(0,0,0,0);
+    auto *materials = new SettingsPair;
+    blurLayout->addWidget(materials);
+    blurLayout->addStretch();
+    auto *sources = materials->addGroup(Symbol::Blur,i18n("Background blur"));
+    auto *opacity = materials->addGroup(Symbol::Looks,i18n("Popup transparency"));
+    opacity->addWidget(glass);
     auto *amount = new QSpinBox(this);
     amount->setObjectName(u"transparencyPercent"_s);
     amount->setRange(0, 100);
@@ -348,7 +377,14 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
     transparencyRow->setSpacing(10);
     transparencyRow->addWidget(transparency, 1);
     transparencyRow->addWidget(amount);
-    fields->addRow(i18n("Transparency"), transparencyRow);
+    opacity->addLayout(transparencyRow);
+    auto explain = [](QVBoxLayout *group, const QString &text) {
+        auto *note = new QLabel(text);
+        note->setProperty("secondary",true);
+        note->setWordWrap(true);
+        group->addWidget(note);
+    };
+    explain(opacity,i18n("At 0% the background is solid. Increase transparency to see more of the desktop through Plasma popups."));
     connect(transparency, &QSlider::valueChanged, amount, &QSpinBox::setValue);
     connect(glass, &QCheckBox::toggled, transparency, &QSlider::setEnabled);
     blur = new SettingSwitch(i18n("Blur Plasma panels and popups"), this);
@@ -361,11 +397,9 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
 
     windowBlur = new SettingSwitch(i18n("Enable KWin blur for windows"), this);
     windowBlur->setObjectName(u"windowBlur"_s);
-    auto *blurControls = new QHBoxLayout;
-    blurControls->setSpacing(24);
-    blurControls->addWidget(blur,1);
-    blurControls->addWidget(windowBlur,1);
-    fields->addRow(blurControls);
+    sources->addWidget(blur);
+    explain(sources,blur->toolTip());
+    sources->addWidget(windowBlur);
 #ifdef ROUNDED_PLASMA_BLUR
     windowBlur->setText(i18n("Allow blur in applications"));
     windowBlur->setToolTip(i18n("Enable KDE’s global Blur effect for apps that request it, including terminals."));
@@ -377,16 +411,18 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
         if (!on) blur->setChecked(false);
     });
 #endif
-    auto *behaviorGroup = new QGroupBox(i18n("Motion and performance"), this);
-    auto *behavior = new QVBoxLayout(behaviorGroup);
+    explain(sources,windowBlur->toolTip());
     auto *performancePage = new QWidget(ui.tabWidget);
     performancePage->setObjectName(u"performancePage"_s);
     auto *performanceLayout = new QVBoxLayout(performancePage);
-    performanceLayout->setContentsMargins(18, 16, 18, 16);
-    auto *performanceIntro = new QLabel(i18n("Keep the shape you like, with less rendering work."), performancePage);
-    performanceIntro->setWordWrap(true);
-    performanceLayout->addWidget(performanceIntro);
-    performanceLayout->addWidget(behaviorGroup);
+    performanceLayout->setContentsMargins(8,6,8,6);
+    auto *behavior = new QVBoxLayout;
+    behavior->setSpacing(12);
+    performanceLayout->addLayout(behavior);
+    // Custom timing belongs under the same disclosure opened by Focus transition.
+    ui.verticalLayout_4->removeItem(ui.formLayout);
+    behavior->addLayout(ui.formLayout);
+    behavior->addWidget(ui.kcfg_MarkWindowsTranslucent);
     auto *rounding = new QGroupBox(i18n("Where to apply rounding"), performancePage);
     rounding->setObjectName(u"roundingTargets"_s);
     auto *roundingLayout = new QVBoxLayout(rounding);
@@ -411,17 +447,23 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
     addSwitch(u"RoundDuringAnimations"_s, i18n("During window and preview animations"));
     performanceLayout->addWidget(rounding);
     ui.tabWidget->addTab(performancePage, i18n("Performance"));
-    motion = new QCheckBox(i18n("Make desktop animations quicker"), this);
+    motion = new SettingSwitch(i18n("Make desktop animations quicker"), this);
     motion->setObjectName(u"desktopMotion"_s);
-    sync = new QCheckBox(i18n("Sync KDE colors and check compatibility after updates"), this);
+    sync = new SettingSwitch(i18n("Sync KDE colors and check compatibility after updates"), this);
     sync->setToolTip(i18n("Restore rounded popups if a Global Theme resets the Plasma style to Breeze. Manual style choices are preserved."));
-    auto *popups = new QCheckBox(i18n("Round menus, tooltips and notifications (bundled effect)"), this);
+    QCheckBox *popups = new SettingSwitch(i18n("Round menus, tooltips and notifications (bundled effect)"), this);
     popups->setObjectName(u"kcfg_IncludePopups"_s);
     for (auto *box : {motion, sync, popups})
         behavior->addWidget(box);
-    auto *lightweight = new QPushButton(i18n("Use lightweight window rendering"), this);
+#ifdef ROUNDED_PLASMA_BLUR
+    auto *skipCovered = new SettingSwitch(i18n("Skip windows hidden behind previews (experimental)"));
+    skipCovered->setObjectName(u"kcfg_SkipCoveredWindows"_s);
+    skipCovered->setToolTip(i18n("Avoid drawing app windows when Overview, Desktop Grid or Present Windows fully covers the screen. Turn this off if you see flickering."));
+    behavior->addWidget(skipCovered);
+#endif
+    auto *lightweight = new QPushButton(symbol(Symbol::Speed),i18n("Use lightweight rendering"), this);
     lightweight->setObjectName(u"lightweightWindows"_s);
-    lightweight->setToolTip(i18n("Keep your corners and popup appearance; disable extra outlines and focus animations."));
+    lightweight->setToolTip(i18n("Keep corners and popup appearance while turning off extra outlines and focus animations."));
     behavior->addWidget(lightweight);
     connect(lightweight, &QPushButton::clicked, this, [this] {
         auto values = popupValues();
@@ -435,46 +477,38 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
         selectLook(values);
         status->setText(i18n("Lightweight window settings selected. Click Apply to save."));
     });
-    auto *profileGroup = new QWidget(this);
-    auto *profileLayout = new QVBoxLayout(profileGroup);
     auto *profilesPage = new QWidget(ui.tabWidget);
     profilesPage->setObjectName(u"profilesPage"_s);
     auto *profilesLayout = new QVBoxLayout(profilesPage);
-    profilesLayout->setContentsMargins(18, 16, 18, 16);
-    auto *profileIntro = new QLabel(i18n("Saved looks"), profilesPage);
-    profileIntro->setFont(headingFont);
-    profileIntro->setWordWrap(true);
-    profilesLayout->addWidget(profileIntro);
+    profilesLayout->setContentsMargins(0,0,0,0);
     profilesLayout->setSpacing(14);
-    auto *profileHint = new QLabel(i18n("Saving creates a copy. Select a look and choose Apply to keep your changes."), profilesPage);
-    profileHint->setWordWrap(true);
-    profileHint->setProperty("secondary", true);
-    profilesLayout->addWidget(profileHint);
-    profilesLayout->addWidget(profileGroup);
+    auto *library = new SettingsPair;
+    profilesLayout->addWidget(library);
+    auto *profileLayout = library->addGroup(Symbol::Saved,i18n("Saved looks"));
+    explain(profileLayout,i18n("Preview a saved look, then choose Apply to keep it."));
+    auto *tools = library->addGroup(Symbol::Recent,i18n("Transfer and scheduling"));
     ui.tabWidget->addTab(profilesPage, i18n("Saved looks"));
+    ui.tabWidget->addTab(blurPage, i18n("Blur"));
     auto *row = new QHBoxLayout;
     profiles = new QComboBox(this);
     profiles->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     profiles->setPlaceholderText(i18n("Choose a saved look"));
-    row->addWidget(profiles, 1);
+    profileLayout->addWidget(profiles);
     auto *load = new QPushButton(i18n("Use this look"), this);
     auto *save = new QPushButton(i18n("Save this look…"), this);
     auto *remove = new QPushButton(i18n("Delete"), this);
     for (auto *button : {load, save})
         row->addWidget(button);
-    profileLayout->setContentsMargins(0, 0, 0, 0);
     profileLayout->addLayout(row);
-    auto *tools = new QHBoxLayout;
-    profilesLayout->addSpacing(12);
-    auto *toolsTitle = new QLabel(i18n("Transfer and scheduling"), profilesPage);
-    toolsTitle->setFont(headingFont);
-    profilesLayout->addWidget(toolsTitle);
-    profilesLayout->addLayout(tools);
+    explain(tools,i18n("Move looks between desktops or switch them by time of day."));
+    auto *transfer = new QHBoxLayout;
+    tools->addLayout(transfer);
     auto *importLook = new QPushButton(symbol(Symbol::Download),i18n("Import…"));
     auto *exportLook = new QPushButton(symbol(Symbol::Upload),i18n("Export current…"));
     auto *schedule = new QPushButton(symbol(Symbol::Recent),i18n("Day and night…"));
-    for (auto *button : {importLook, exportLook, schedule}) tools->addWidget(button);
-    tools->addStretch();
+    transfer->addWidget(importLook);
+    transfer->addWidget(exportLook);
+    tools->addWidget(schedule);
     connect(schedule, &QPushButton::clicked, this, &SetupPage::scheduleLooks);
     connect(exportLook, &QPushButton::clicked, this, [this] {
         const auto path = QFileDialog::getSaveFileName(this, i18n("Export current appearance"),
@@ -497,12 +531,14 @@ SetupPage::SetupPage(Ui::Form &form) : QWidget(form.tabWidget), ui(form)
         status->setText(i18n("Imported for review. Choose Apply to use it or save a copy under Saved looks."));
     });
     auto *moreSaved = new QToolButton(profilesPage);
-    moreSaved->setText(i18n("Advanced options"));
+    moreSaved->setText(i18n("Manage looks and diagnose problems"));
+    moreSaved->setProperty("disclosure",true);
     moreSaved->setCheckable(true);
     moreSaved->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     moreSaved->setArrowType(Qt::RightArrow);
-    profilesLayout->addWidget(moreSaved,0,Qt::AlignLeft);
-    auto *savedTools = new QWidget(profilesPage);
+    profilesLayout->addWidget(moreSaved);
+    auto *savedTools = new QFrame(profilesPage);
+    savedTools->setObjectName(u"settingsGroup"_s);
     auto *actions = new QVBoxLayout(savedTools);
     savedTools->hide();
     connect(moreSaved,&QToolButton::toggled,savedTools,[savedTools,moreSaved](bool open) {

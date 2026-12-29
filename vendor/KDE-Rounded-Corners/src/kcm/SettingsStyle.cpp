@@ -5,6 +5,8 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QStyle>
+#include <QLabel>
+#include <QFrame>
 #include <cmath>
 
 namespace ShapeCorners {
@@ -51,6 +53,13 @@ public:
         };
         auto circle = [p](int x, int y, int radius) { p->drawEllipse(QPointF(x, y), radius, radius); };
         switch (id) {
+        case Symbol::Blur:
+            circle(12,12,9);
+            for (int x : {5,8,11,14,17})
+                for (int y = 12; y <= 19; y += 3)
+                    if ((x-12)*(x-12)+(y-12)*(y-12) < 60)
+                        p->drawPoint(QPointF(x,y));
+            break;
         case Symbol::Windows:
             box(3, 4, 18, 16);
             line({ { 3, 9 }, { 21, 9 } });
@@ -189,6 +198,57 @@ QColor accentInk(const QPalette &palette)
     return mix(palette.highlight().color(), ink, palette.window().color().lightness() < 128 ? .38 : .44);
 }
 
+SettingsPair::SettingsPair(QWidget *parent)
+    : QWidget(parent), groups(new QBoxLayout(QBoxLayout::TopToBottom, this))
+{
+    groups->setContentsMargins(0,0,0,0);
+    groups->setSpacing(14);
+}
+
+QVBoxLayout *SettingsPair::addGroup(Symbol icon, const QString &title, QHBoxLayout **headingRow)
+{
+    auto *panel = new QFrame(this);
+    panel->setObjectName(QStringLiteral("settingsGroup"));
+    auto *box = new QVBoxLayout(panel);
+    box->setContentsMargins(18,16,18,16);
+    box->setSpacing(12);
+    box->setAlignment(Qt::AlignTop);
+    auto *header = new QHBoxLayout;
+    if (headingRow) *headingRow = header;
+    auto *marker = new QLabel(panel);
+    marker->setPixmap(symbol(icon).pixmap(QSize(20,20), devicePixelRatioF(), QIcon::Selected));
+    header->addWidget(marker);
+    auto *label = new QLabel(title, panel);
+    auto heading = font();
+    heading.setBold(true);
+    heading.setPointSizeF(heading.pointSizeF()+2);
+    label->setFont(heading);
+    label->setWordWrap(true);
+    header->addWidget(label,1);
+    box->addLayout(header);
+    groups->addWidget(panel,1);
+    return box;
+}
+
+QSize SettingsPair::minimumSizeHint() const
+{
+    // Let QScrollArea shrink the row before reflowing to one column.
+    auto hint = QWidget::minimumSizeHint();
+    int minimum = 0;
+    for (int i=0; i<groups->count(); ++i)
+        minimum = qMax(minimum, groups->itemAt(i)->minimumSize().width());
+    hint.setWidth(minimum);
+    return hint;
+}
+
+void SettingsPair::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    const int pane = qMax(310, minimumSizeHint().width());
+    groups->setDirection(width() >= pane*2 + groups->spacing()
+        ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
+}
+
 SettingSwitch::SettingSwitch(const QString &label, QWidget *parent)
     : QCheckBox(label, parent)
 {
@@ -242,13 +302,17 @@ QString settingsStyle(const QPalette &palette)
     const auto panel = mix(window, Qt::white, dark ? .035 : .95);
     return QString::fromLatin1(R"(
         #surfaceSettings, #detailedSettings, #surfaceBody { background: %1; }
-        #controlCard, #previewCard, #previewPanel, #advancedEditor {
+        #settingsGroup, #previewPanel, #surfaceNavigation {
             background: %2; border: 1px solid %3; border-radius: 15px;
         }
         QLabel, QCheckBox, QRadioButton, QGroupBox { color: %4; }
         QLabel[secondary="true"] { color: %5; }
         QFrame#surfaceLine { background: %3; border: none; }
-        QFrame#surfaceNavigation { border: none; border-bottom: 1px solid %3; }
+        QFrame#surfaceFooter { border: none; border-top: 1px solid %3; }
+        #surfaceNavigation QPushButton { text-align: left; padding: 9px 10px; }
+        QLabel[eyebrow="true"] { color: %5; font-weight: bold; }
+        QToolButton[disclosure="true"] { background: %2; border-radius: 10px; padding: 10px; }
+        #settingsGroup QGroupBox#roundingTargets { padding: 0; margin: 0; border: 0; }
         QPushButton, QToolButton {
             color: %4; background: %9; border: 1px solid %3; border-radius: 8px;
             padding: 7px 11px;
@@ -258,18 +322,17 @@ QString settingsStyle(const QPalette &palette)
         QPushButton:focus, QToolButton:focus, QCheckBox:focus { border-color: %6; }
         QPushButton:pressed, QPushButton:checked, QToolButton:checked { background: %7; color: %6; border-color: %6; }
         QPushButton[section="true"] {
-            background: transparent; border: none; border-bottom: 2px solid transparent;
-            padding: 9px 7px; border-radius: 0; color: %5;
+            background: transparent; border: 1px solid transparent; color: %4;
         }
         QPushButton[section="true"]:hover, QPushButton[section="true"]:focus { color: %4; background: %7; }
-        QPushButton[section="true"]:checked { color: %6; border-bottom-color: %6; font-weight: bold; }
-        QPushButton[cornerChoice="true"] { border-radius: 11px; background: %2; }
-        QPushButton[cornerChoice="true"]:checked { background: %7; border-color: %6; }
-        QPushButton#surfaceMore, QPushButton#matchDemo, QPushButton#easyLightweight {
+        QPushButton[section="true"]:checked { background: %7; color: %6; font-weight: bold; }
+        QPushButton[cornerChoice="true"] { border-radius: 11px; background: %9; }
+        QPushButton[cornerChoice="true"]:hover, QPushButton[cornerChoice="true"]:checked { background: %7; border-color: %6; }
+        QPushButton#surfaceMore, QPushButton#matchDemo, QPushButton#lightweightWindows {
             background: %7; border-color: transparent; color: %6; font-weight: bold;
         }
-        QPushButton#surfaceMore:hover, QPushButton#matchDemo:hover, QPushButton#easyLightweight:hover,
-        QPushButton#surfaceMore:focus, QPushButton#matchDemo:focus, QPushButton#easyLightweight:focus {
+        QPushButton#surfaceMore:hover, QPushButton#matchDemo:hover, QPushButton#lightweightWindows:hover,
+        QPushButton#surfaceMore:focus, QPushButton#matchDemo:focus, QPushButton#lightweightWindows:focus {
             border-color: %6;
         }
         QPushButton#surfaceApply, QPushButton#setAppRule, QPushButton#loadProfile {
@@ -289,14 +352,14 @@ QString settingsStyle(const QPalette &palette)
         QPushButton#setAppRule:disabled, QPushButton#loadProfile:disabled {
             color: %8; background: transparent; border-color: %3;
         }
-        QLabel#surfaceChanges { color: %5; padding: 7px 9px; background: %9; border-radius: 7px; }
-        QFrame#comparison { background: %1; border-radius: 9px; }
+        QLabel#surfaceChanges { color: %4; padding: 9px 12px; background: %7; border-radius: 7px; }
+        QFrame#comparison { background: %2; border-radius: 9px; }
         #comparison QPushButton { padding: 5px 10px; border-radius: 7px; background: transparent; border-color: transparent; color: %5; }
         #comparison QPushButton:checked { background: %7; color: %6; font-weight: bold; }
         #comparison QPushButton:focus, #comparison QPushButton:hover { border-color: %6; }
-        #settingsNavigation { border: none; outline: none; background: transparent; color: %5; }
+        #settingsNavigation { border: 1px solid %3; border-radius: 12px; outline: none; background: %2; color: %4; }
         #settingsNavigation::item { padding-left: 10px; border: 1px solid transparent; border-radius: 9px; }
-        #settingsNavigation::item:hover { background: %2; color: %4; }
+        #settingsNavigation::item:hover { background: %9; color: %4; }
         #settingsNavigation::item:selected { background: %7; color: %6; }
         #settingsNavigation::item:focus { border-color: %6; }
         QScrollArea, QScrollArea > QWidget > QWidget, QTabWidget::pane { background: transparent; border: none; }
@@ -325,10 +388,14 @@ QString settingsStyle(const QPalette &palette)
         QComboBox QLineEdit, QAbstractSpinBox QLineEdit { background: transparent; padding: 0; min-height: 0; border: none; }
         QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus { border-color: %6; }
         QLineEdit:disabled, QComboBox:disabled, QAbstractSpinBox:disabled, QCheckBox:disabled { color: %8; }
-        QGroupBox { border: 1px solid %3; border-radius: 10px; margin-top: 10px; padding: 14px 6px 6px; }
+        QGroupBox { border: none; border-radius: 10px; margin-top: 10px; padding: 14px 6px 6px; }
+        QGroupBox QGroupBox { background: %9; border: 1px solid %3; }
+        QTableWidget, QListWidget#InclusionList, QListWidget#ExclusionList { background: %9; border: 1px solid %3; border-radius: 8px; }
+        QHeaderView::section { background: %9; color: %5; padding: 5px; border: none; }
+        QToolButton[disclosure="true"]:hover, QToolButton[disclosure="true"]:focus { border-color: %6; }
         QGroupBox::title { subcontrol-origin: margin; left: 12px; padding: 0 5px; }
     )")
-        .arg(mix(window, Qt::black, dark ? .24 : .015).name(), panel.name(), mix(panel, ink, .13).name(), ink.name(),
+        .arg(mix(window, dark ? QColor("#080914") : QColor("#eef3fb"), dark ? .42 : .62).name(), panel.name(), mix(panel, ink, .13).name(), ink.name(),
             mix(panel, ink, .74).name(), accentInk(palette).name(), mix(panel, accent, dark ? .21 : .12).name(),
             mix(panel, ink, .48).name(), mix(panel, ink, dark ? .04 : .028).name());
 }

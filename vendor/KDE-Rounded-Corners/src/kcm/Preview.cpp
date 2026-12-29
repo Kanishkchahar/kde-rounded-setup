@@ -190,93 +190,42 @@ QString Preview::explanation() const
 }
 
 // Resolution-independent wallpaper shared by both preview sizes.
-void ShapeCorners::paintLandscape(QPainter &p, const QRectF &bounds, bool dark)
+void ShapeCorners::paintWallpaper(QPainter &p, const QRectF &bounds, bool dark)
 {
     p.save();
     p.translate(bounds.topLeft());
-    const double w = bounds.width(), h = bounds.height();
-    const bool panorama = w > 3*h;
-    const QPointF sun(w * (panorama ? .5 : .156), h * (panorama ? .23 : .185));
-    const double r = qMin(w,h) * .051;
-    QLinearGradient sky(0,0,panorama ? 0 : .19*w,.74*h);
-    sky.setColorAt(0, QColor(dark ? "#242047" : "#6aa9ec"));
-    sky.setColorAt(.36, QColor(dark ? "#574798" : "#a6bff6"));
-    sky.setColorAt(.73, QColor(dark ? "#ca78ab" : "#fabcd2"));
-    sky.setColorAt(1, QColor("#ffbc91"));
-    p.fillRect(QRectF(0,0,w,h),sky);
-    p.setPen(Qt::NoPen);
-    QRadialGradient halo(sun,r*6);
-    halo.setColorAt(0,QColor(255,214,159,178));
-    halo.setColorAt(.38,QColor(255,160,140,74));
-    halo.setColorAt(1,Qt::transparent);
-    p.setBrush(halo);
-    p.drawEllipse(sun,r*6,r*6);
-    p.setBrush(QColor("#fff6db"));
-    p.drawEllipse(sun,r,r);
-    if (dark) {
-        for (int i=1; i<=125; ++i) {
-            const double x = w * (i*107%137)/137.;
-            const double y = h * (i*i*13%151)/360.;
-            const double a = i%11 == 1 ? 1.05 : .55;
-            p.setBrush(QColor(255,255,255,60+i*37%161));
-            p.drawEllipse(QPointF(x,y),a,a);
-        }
-    }
-    // Vary the contour at four scales to keep the far ridges fine and the
-    // nearer silhouettes distinct even in a short, wide preview.
-    auto ridge = [&](double base, double phase, QColor high, QColor low) {
+    // Normalized curves keep the folds visible even in the short advanced preview.
+    p.scale(bounds.width(),bounds.height());
+    QLinearGradient sky(0,0,1,.4);
+    sky.setColorAt(0,QColor(dark ? "#12284c" : "#7fcbec"));
+    sky.setColorAt(.48,QColor(dark ? "#51378a" : "#9392f5"));
+    sky.setColorAt(1,QColor(dark ? "#d57798" : "#ffba9c"));
+    p.fillRect(QRectF(0,0,1,1),sky);
+    auto fold = [&](double from, QPointF a, QPointF b, double to,
+                    const char *left, const char *middle, const char *right) {
         QPainterPath path;
-        path.moveTo(0,h);
-        for (int i=0; i<=280; ++i) {
-            const double x = i/280.;
-            const double slope = .082 * std::sin(5*x+phase) + .034 * std::cos(15*x+phase)
-                               + .009 * std::sin(49*x+phase*4) + .004 * std::cos(177*x+phase);
-            path.lineTo(w*x,h*(base+slope));
-        }
-        path.lineTo(w,h);
+        path.moveTo(0,from);
+        path.cubicTo(a,b,QPointF(1,to));
+        path.lineTo(1,1);
+        path.lineTo(0,1);
         path.closeSubpath();
-        QLinearGradient tone(0, h*(base-.13), w*.22, h);
-        tone.setColorAt(0, high);
-        tone.setColorAt(1, low);
-        p.fillPath(path,tone);
+        QLinearGradient gradient(0,.25,1,.75);
+        gradient.setColorAt(0,QColor(left));
+        gradient.setColorAt(.56,QColor(middle));
+        gradient.setColorAt(1,QColor(right));
+        p.fillPath(path,gradient);
+        QPen rim(QColor(255,255,255,55),0);
+        p.strokePath(path,rim);
     };
-    ridge(.39, 3.2, QColor(dark ? "#9872b5" : "#c497d0"), QColor("#ffd5ab"));
-    ridge(.47, 4.6, QColor(dark ? "#615599" : "#a484c9"), QColor("#ff9f9d"));
-    ridge(.56, 2.2, QColor("#4e478c"), QColor("#dfa0c6"));
-    ridge(.67, 1.1, QColor("#373778"), QColor("#877abe"));
-    ridge(.79, -.8, QColor("#22285b"), QColor("#54589c"));
-    ridge(.89, 2.4, QColor("#171d45"), QColor("#2f366c"));
-    if (!panorama) {
-        // Root every tree on the same curved foreground, even on tall previews.
-        const auto ground = [h](double edge) { return h*(.895 + .16*edge); };
-        QPainterPath forest;
-        forest.moveTo(0,ground(0));
-        forest.lineTo(w*.5,ground(1));
-        forest.lineTo(w,ground(0));
-        forest.lineTo(w,h);
-        forest.lineTo(0,h);
-        forest.closeSubpath();
-        p.fillPath(forest, QColor("#151b3d"));
-        for (int i = 0; i < 160; ++i) {
-            const double edge = i/160.;
-            const double x = w * (i%2 ? 1-.5*edge : .5*edge);
-            const double size = h*(.035 + .16*(1-edge))*(.36+(i*53%83)/114.);
-            const double y = ground(edge);
-            QPolygonF tree;
-            tree << QPointF(x,y-size);
-            for (int j=1; j<=6; ++j) {
-                const double t = j/6.;
-                const double branch = size*(.018+.116*t);
-                const double level = y-size*(1-t);
-                tree << QPointF(x+branch,level) << QPointF(x+branch*.36,level-size*.043);
-                tree.prepend(QPointF(x-branch,level));
-                tree.prepend(QPointF(x-branch*.36,level-size*.043));
-            }
-            tree << QPointF(x,y+size*.07);
-            p.setBrush(QColor("#151b3d"));
-            p.drawPolygon(tree);
-        }
-    }
+    fold(.63,{.26,.83},{.56,-.45},.22,"#33b9dd","#6962ec","#f88fa8");
+    fold(.36,{.32,-.40},{.55,1.26},.12,"#a8f0f6","#6c90f8","#a971ee");
+    fold(.16,{.27,.41},{.5,1.45},.33,"#22aace","#5042bd","#bf59ab");
+    fold(.84,{.37,-.23},{.76,.20},.92,"#057499","#3b54c1","#ff97ab");
+    fold(.96,{.22,.75},{.60,-.08},.85,"#144179","#6555e4","#de77c1");
+    fold(.51,{.32,1.16},{.72,1.15},.43,"#18467e","#211d70","#713da0");
+    fold(.76,{.20,.35},{.44,1.15},1.08,"#06849e","#262177","#421961");
+    if (dark)
+        p.fillRect(QRectF(0,0,1,1),QColor(12,8,42,48));
     p.restore();
 }
 
@@ -298,7 +247,7 @@ void Preview::paintEvent(QPaintEvent *)
         backdrop.setDevicePixelRatio(dpr);
         blurred = {};
         QPainter b(&backdrop); b.setRenderHint(QPainter::Antialiasing);
-        paintLandscape(b, rect(), dark);
+        paintWallpaper(b, rect(), dark);
     }
     p.setClipPath(previewCornerPath(rect(), 14, 0));
     p.drawImage(0, 0, backdrop);

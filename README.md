@@ -98,7 +98,7 @@ Rounded Setup leaves Kitty’s configuration alone. [Check terminal blur support
 
 ### Windows and app rules
 
-The **Appearance** page shows focused and unfocused windows together. On wide screens, the preview stays in view while you scroll the controls. On narrow screens, it appears above them. Use **Alt+1**, **Alt+2** and **Alt+3** to switch between App windows, Notifications and Menus & popups.
+Choose **App windows**, **Notifications** or **Menus & popups** in the sidebar or the compact menu. The preview above the controls updates as you edit. Use **Alt+1**, **Alt+2** and **Alt+3** to switch between surfaces.
 
 | [App windows](docs/screenshots/combined-settings.png) | [Advanced settings](docs/screenshots/compact.png) |
 | --- | --- |
@@ -122,13 +122,15 @@ For solid notifications alongside translucent menus, build the [optional notific
 
 ### Blur only Plasma
 
-On **KWin 6.8 Wayland with OpenGL**, open **Advanced settings → Looks**. Check **Blur Plasma panels and popups**, clear **Allow blur in applications**, then click **Apply**. The panel, launcher, system tray popups and notifications can show frosted backgrounds while Kitty stays transparent and sharp.
+On **KWin 6.8 Wayland with OpenGL**, open [**Blur settings**](docs/screenshots/blur.png) on the main page or choose **Advanced settings → Blur**. Check **Blur Plasma panels and popups**, clear **Allow blur in applications**, then click **Apply**. The panel, launcher, system tray popups and notifications can show frosted backgrounds while Kitty stays transparent and sharp.
 
 This mode switches off KDE’s global Blur effect and uses Rounded Setup’s built-in filter. For a fresh install, use `bash install.sh --plasma-blur --keep-motion`. [See the blur options and upgrade steps](docs/setup.md#plasma-only-blur).
 
 ### Window previews
 
-Rounded previews require **KWin 6.8 or newer on Wayland**. In **Advanced settings → Performance**, choose which views to round. You can keep the desktop rounded and switch off just Overview previews, or keep previews rounded with desktop rounding off.
+Rounded previews require **KWin 6.8 or newer on Wayland**. In [**Advanced settings → Performance**](docs/screenshots/performance.png), choose which views to round. You can keep the desktop rounded and switch off just Overview previews, or keep previews rounded with desktop rounding off.
+
+On KWin 6.8 Wayland, **Skip windows hidden behind previews (experimental)** can reduce rendering work when the preview covers the whole screen. It starts off and works independently of the five rounding switches. [How to test it](docs/setup.md#windows-and-overview).
 
 Try KDE’s default shortcuts.
 

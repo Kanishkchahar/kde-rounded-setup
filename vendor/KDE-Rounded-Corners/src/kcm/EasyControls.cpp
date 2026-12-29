@@ -23,35 +23,41 @@ QLabel *description(const QString &text, QVBoxLayout *layout)
     layout->addWidget(label);
     return label;
 }
-struct Page { QWidget *widget; QVBoxLayout *body; };
-Page page(Ui::Form &ui, QWidget *original, const QString &title, const QString &help)
+struct Page { QWidget *widget; QVBoxLayout *body; QVBoxLayout *other; };
+Page page(Ui::Form &ui, QWidget *original, const QString &title, Symbol icon, const QString &first, Symbol otherIcon, const QString &second)
 {
     const int index = ui.tabWidget->indexOf(original);
     auto *result = new QWidget(ui.tabWidget);
     result->setObjectName(u"easy_"_s+original->objectName());
     auto *layout = new QVBoxLayout(result);
-    layout->setContentsMargins(20,16,20,16);
-    layout->setSpacing(11);
-    auto *heading = description(title,layout);
-    heading->setProperty("secondary", false);
-    auto font = heading->font(); font.setPointSize(font.pointSize()+3); font.setBold(true); heading->setFont(font);
-    description(help,layout);
-    auto *body = new QVBoxLayout; body->setSpacing(12); layout->addLayout(body);
+    layout->setContentsMargins(0,0,0,0);
+    layout->setSpacing(14);
+    auto *groups = new SettingsPair;
+    layout->addWidget(groups);
+    auto *body = groups->addGroup(icon,first);
+    auto *other = groups->addGroup(otherIcon,second);
     auto *advanced = new QToolButton(result);
     advanced->setObjectName(u"advanced_"_s+original->objectName());
     advanced->setText(i18n("More controls"));
     advanced->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     advanced->setArrowType(Qt::RightArrow); advanced->setCheckable(true);
-    layout->addWidget(advanced,0,Qt::AlignLeft);
+    advanced->setProperty("disclosure",true);
+    advanced->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);
+    layout->addWidget(advanced);
     ui.tabWidget->removeTab(index);
-    original->setParent(result); original->hide();
-    layout->addWidget(original);
-    QObject::connect(advanced,&QToolButton::toggled,original,[original,advanced](bool open) {
-        original->setVisible(open); advanced->setArrowType(open ? Qt::DownArrow : Qt::RightArrow);
+    auto *details = new QFrame(result);
+    details->setObjectName(u"settingsGroup"_s);
+    auto *fields = new QVBoxLayout(details);
+    details->hide();
+    fields->addWidget(original);
+    original->show();
+    layout->addWidget(details);
+    QObject::connect(advanced,&QToolButton::toggled,details,[details,advanced](bool open) {
+        details->setVisible(open); advanced->setArrowType(open ? Qt::DownArrow : Qt::RightArrow);
     });
     layout->addStretch();
     ui.tabWidget->insertTab(index,result,title);
-    return {result,body};
+    return {result,body,other};
 }
 QComboBox *choice(QVBoxLayout *layout, const QString &label, const QStringList &options, const QString &name)
 {
@@ -61,10 +67,10 @@ QComboBox *choice(QVBoxLayout *layout, const QString &label, const QStringList &
     auto *box = new QComboBox; box->setObjectName(name); box->setAccessibleName(label);
     box->addItems(options); box->setMinimumHeight(34);
     box->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    box->setMinimumContentsLength(16);
+    box->setMinimumContentsLength(13);
     box->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     auto *title = new QLabel(label);
-    title->setMinimumWidth(154);
+    title->setMinimumWidth(114);
     title->setBuddy(box);
     row->setLabelAlignment(Qt::AlignLeft|Qt::AlignVCenter);
     row->addRow(title,box); layout->addLayout(row);
@@ -76,10 +82,10 @@ void blocked(QAbstractButton *box, bool checked) { QSignalBlocker guard(box); bo
 
 EasyControls::EasyControls(Ui::Form &ui, QObject *parent) : QObject(parent)
 {
-    auto corners = page(ui,ui.roundnessTab,i18n("Corners"),i18n("Choose how round your app windows should look."));
+    auto corners = page(ui,ui.roundnessTab,i18n("Corners"),Symbol::Corners,i18n("Window shape"),Symbol::Windows,i18n("Window states"));
     auto *size = choice(corners.body,i18n("Corner style"),
         {i18n("Square"),i18n("A little round"),i18n("Rounded"),i18n("Very rounded"),i18n("Custom size")},u"easyCornerStyle"_s);
-    auto *same = new SettingSwitch(i18n("Match the radius on unfocused windows"));
+    auto *same = new SettingSwitch(i18n("Match unfocused windows"));
     same->setObjectName(u"easySameCorners"_s); corners.body->addWidget(same);
     auto *states = new QFormLayout;
     states->setLabelAlignment(Qt::AlignLeft|Qt::AlignVCenter);
@@ -91,17 +97,19 @@ EasyControls::EasyControls(Ui::Form &ui, QObject *parent) : QObject(parent)
         radius->setSpecialValueText(i18n("Use window radius"));
         radius->setSuffix(i18n(" px"));
         auto *stateLabel = new QLabel(tiled ? i18n("Tiled radius") : i18n("Maximized radius"));
-        stateLabel->setMinimumWidth(154);
+        stateLabel->setMinimumWidth(114);
         stateLabel->setBuddy(radius);
         states->addRow(stateLabel, radius);
         auto *squareOnly = tiled ? ui.kcfg_DisableRoundTile : ui.kcfg_DisableRoundMaximize;
         readers.push_back([squareOnly, radius] { radius->setEnabled(!squareOnly->isChecked()); });
     }
-    corners.body->addLayout(states);
+
     auto *shape = choice(corners.body,i18n("Corner shape"),
         {i18n("Round"),i18n("Soft square"),i18n("Custom shape")},u"easyCornerShape"_s);
-    auto *square = new SettingSwitch(i18n("Keep maximized, fullscreen and tiled windows square"));
-    square->setObjectName(u"easySquareLarge"_s); corners.body->addWidget(square);
+    auto *square = new SettingSwitch(i18n("Keep tiled, maximized and fullscreen square"));
+    square->setObjectName(u"easySquareLarge"_s); corners.other->addWidget(square);
+    corners.other->addLayout(states);
+    description(i18n("Choose Use window radius to follow the window shape. More controls lets you change each state separately."),corners.other);
     connect(size,&QComboBox::activated,this,[&ui,same](int index) {
         if (index>3) return;
         const bool linked=same->isChecked();
@@ -125,15 +133,15 @@ EasyControls::EasyControls(Ui::Form &ui, QObject *parent) : QObject(parent)
         blocked(square,ui.kcfg_DisableRoundTile->isChecked() && ui.kcfg_DisableRoundMaximize->isChecked() && ui.kcfg_DisableRoundFullScreen->isChecked());
     });
 
-    auto borders=page(ui,ui.outlineTab,i18n("Borders"),i18n("Add a line around your windows to make their edges easier to see."));
+    auto borders=page(ui,ui.outlineTab,i18n("Borders"),Symbol::Borders,i18n("Border thickness"),Symbol::Looks,i18n("Border color"));
     auto *border=choice(borders.body,i18n("Border style"),
         {i18n("No border"),i18n("Thin"),i18n("Medium"),i18n("Thick"),i18n("Custom border")},u"easyBorderStyle"_s);
     auto *accent=new SettingSwitch(i18n("Use my desktop accent color")); accent->setObjectName(u"easyBorderAccent"_s);
-    borders.body->addWidget(accent);
+    description(i18n("A style sets both window borders and clears extra layers. Use More controls to edit each layer separately."),borders.body);
+    borders.other->addWidget(accent);
     auto *colorRow=new QFormLayout;
     auto *color=new KColorButton; color->setObjectName(u"easyBorderColor"_s); color->setAccessibleName(i18n("Border color"));
-    auto *colorLabel = new QLabel(i18n("Border color"));
-    colorLabel->setMinimumWidth(154);
+    auto *colorLabel = new QLabel(i18n("Custom color"));
     colorLabel->setBuddy(color);
     color->setMaximumWidth(68);
     auto *swatch = new QHBoxLayout;
@@ -145,8 +153,7 @@ EasyControls::EasyControls(Ui::Form &ui, QObject *parent) : QObject(parent)
     swatch->addStretch();
     colorRow->setLabelAlignment(Qt::AlignLeft|Qt::AlignVCenter);
     colorRow->addRow(colorLabel,swatch);
-    borders.body->addLayout(colorRow);
-    description(i18n("Open More controls to adjust individual layers and unfocused window colors."),borders.body);
+    borders.other->addLayout(colorRow);
     connect(border,&QComboBox::activated,this,[&ui](int index) {
         if(index==4) return;
         const int width=QList<int>{0,1,2,4}[index];
@@ -182,13 +189,16 @@ EasyControls::EasyControls(Ui::Form &ui, QObject *parent) : QObject(parent)
         color->setEnabled(!use && index!=0); accent->setEnabled(index!=0);
     });
 
-    auto apps=page(ui,ui.inclusionsTab,i18n("App rules"),i18n("Set a custom radius or border for an app, or keep it square."));
+    auto apps=page(ui,ui.inclusionsTab,i18n("App rules"),Symbol::Rules,i18n("Application rule"),Symbol::Windows,i18n("Square exceptions"));
     auto *picker=choice(apps.body,i18n("Choose an open app"),{},u"easyAppPicker"_s);
     auto *rules = new QLineEdit(apps.widget);
     rules->setObjectName(u"kcfg_AppRules"_s);
     rules->hide();
-    auto *ruleBox = new QGroupBox(i18n("App appearance"));
+    auto *ruleBox = new QWidget;
     auto *form = new QFormLayout(ruleBox);
+    form->setContentsMargins(0,0,0,0);
+    form->setVerticalSpacing(10);
+    form->setLabelAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     form->setRowWrapPolicy(QFormLayout::WrapLongRows);
     auto *appId = new QComboBox;
     appId->setEditable(true);
@@ -211,6 +221,7 @@ EasyControls::EasyControls(Ui::Form &ui, QObject *parent) : QObject(parent)
     form->addRow(i18n("Radius"),radius);
     form->addRow(i18n("Primary border"),width);
     auto *buttons = new QHBoxLayout;
+    buttons->setSpacing(8);
     auto *store = new QPushButton(i18n("Set rule"));
     store->setObjectName(u"setAppRule"_s);
     auto *erase = new QPushButton(i18n("Remove rule"));
@@ -253,18 +264,24 @@ EasyControls::EasyControls(Ui::Form &ui, QObject *parent) : QObject(parent)
         });
     }
     showRule();
-    description(i18n("Square exceptions override app rules. State-specific radii override the app radius."), apps.body);
-    auto *exclude=new QPushButton(i18n("Keep this app square")); exclude->setObjectName(u"easyExcludeApp"_s); apps.body->addWidget(exclude);
-    description(i18n("Apps that stay square"),apps.body);
-    auto *excluded=new QListWidget; excluded->setObjectName(u"easyExcludedApps"_s); excluded->setMaximumHeight(120); apps.body->addWidget(excluded);
+    description(i18n("Tiled and maximized radii take priority over an app’s radius."),apps.body);
+    description(i18n("Square exceptions override app rules. Choose an open app to add it here."),apps.other);
+    auto *exclude=new QPushButton(i18n("Keep this app square")); exclude->setObjectName(u"easyExcludeApp"_s); apps.other->addWidget(exclude);
+
+    auto *excluded = new QListWidget;
+    excluded->setObjectName(u"easyExcludedApps"_s);
+    excluded->setMaximumHeight(120);
+    auto *empty = description(i18n("No square exceptions yet."),apps.other);
+    apps.other->addWidget(excluded);
     auto *actions = new QHBoxLayout;
+    actions->setSpacing(8);
     auto *remove = new QPushButton(i18n("Remove exception"));
     remove->setObjectName(u"easyRemoveException"_s);
     auto *refreshApps = new QPushButton(i18n("Refresh app list"));
     actions->addWidget(remove);
     actions->addWidget(refreshApps);
     actions->addStretch();
-    apps.body->addLayout(actions);
+    apps.other->addLayout(actions);
     connect(refreshApps,&QPushButton::clicked,ui.refreshButton,&QPushButton::click);
     connect(exclude,&QPushButton::clicked,this,[&ui,picker] {
         const int row=picker->currentData().toInt();
@@ -277,7 +294,7 @@ EasyControls::EasyControls(Ui::Form &ui, QObject *parent) : QObject(parent)
     });
     connect(picker,&QComboBox::currentIndexChanged,exclude,[exclude](int index){exclude->setEnabled(index>=0);});
     connect(excluded,&QListWidget::currentRowChanged,remove,[remove](int row){remove->setEnabled(row>=0);});
-    const auto refreshLists=[&ui,picker,excluded,exclude,remove] {
+    const auto refreshLists=[&ui,picker,excluded,exclude,remove,empty] {
         const int oldRow=picker->currentData().toInt(); const bool selected=picker->currentIndex()>=0;
         QSignalBlocker guard(picker); picker->clear();
         for(int row=0;row<ui.currentWindowList->rowCount();++row) {
@@ -289,7 +306,12 @@ EasyControls::EasyControls(Ui::Form &ui, QObject *parent) : QObject(parent)
         picker->setPlaceholderText(i18n("Select an app…")); exclude->setEnabled(picker->currentIndex()>=0);
         const int old=excluded->currentRow(); excluded->clear();
         for(int i=0;i<ui.ExclusionList->count();++i) excluded->addItem(ui.ExclusionList->item(i)->text());
-        excluded->setCurrentRow(old<excluded->count()?old:-1); remove->setEnabled(excluded->currentRow()>=0);
+        excluded->setCurrentRow(old<excluded->count()?old:-1);
+        const bool hasExceptions = excluded->count()>0;
+        excluded->setVisible(hasExceptions);
+        remove->setVisible(hasExceptions);
+        empty->setVisible(!hasExceptions);
+        remove->setEnabled(excluded->currentRow()>=0);
     };
     readers.push_back(refreshLists);
     for(auto *model : {ui.currentWindowList->model(),ui.ExclusionList->model()}) {
@@ -301,39 +323,40 @@ EasyControls::EasyControls(Ui::Form &ui, QObject *parent) : QObject(parent)
 
     auto *performance=ui.tabWidget->findChild<QWidget *>(u"performancePage"_s);
     if(performance) {
-        auto speed=page(ui,performance,i18n("Performance"),i18n("Control where rounding is drawn and how windows change focus."));
+        auto speed=page(ui,performance,i18n("Performance"),Symbol::Windows,i18n("Where to apply rounding"),Symbol::Speed,i18n("Motion and rendering"));
         auto *targets = performance->findChild<QGroupBox *>(u"roundingTargets"_s);
+        targets->setTitle({});
+        targets->layout()->setContentsMargins(0,0,0,0);
+        targets->layout()->setSpacing(10);
         speed.body->addWidget(targets);
-        auto *lightweight=new QPushButton(symbol(Symbol::Speed), i18n("Use lightweight rendering"));
-        lightweight->setObjectName(u"easyLightweight"_s); speed.body->addWidget(lightweight,0,Qt::AlignLeft);
-        auto *oldLight=ui.tabWidget->findChild<QPushButton *>(u"lightweightWindows"_s);
-        connect(lightweight,&QPushButton::clicked,oldLight,&QPushButton::click);
-        lightweight->setToolTip(i18n("Keep corners and turn off extra borders and focus animations."));
-        auto *animation=choice(speed.body,i18n("Focus transition"),
+#ifdef ROUNDED_PLASMA_BLUR
+        auto *skip = performance->findChild<QCheckBox *>(u"kcfg_SkipCoveredWindows"_s);
+        speed.other->addWidget(skip);
+        description(skip->toolTip(),speed.other);
+#endif
+        speed.body->addWidget(performance->findChild<QPushButton *>(u"lightweightWindows"_s));
+        auto *animation=choice(speed.other,i18n("Focus transition"),
             {i18n("Instant"),i18n("Quick fade"),i18n("Gentle fade"),i18n("Custom timing")},u"easyFocusAnimation"_s);
         connect(animation,&QComboBox::activated,this,[&ui](int index) {
             if(index>2) return;
             ui.AnimationCheckbox->setChecked(index!=0);
             ui.kcfg_AnimationDuration->setValue(QList<int>{0,150,300}[index]);
         });
-        auto *speedAdvanced=speed.widget->findChild<QToolButton *>();
+        auto *speedAdvanced=speed.widget->findChild<QToolButton *>(u"advanced_performancePage"_s);
         connect(animation,&QComboBox::activated,speedAdvanced,[speedAdvanced](int index) {
             if(index==3) speedAdvanced->setChecked(true);
         });
         readers.push_back([&ui,animation] {
             const int index=QList<double>{0,150,300}.indexOf(ui.kcfg_AnimationDuration->value()); blocked(animation,index<0?3:index);
         });
-        auto *fast=new SettingSwitch(i18n("Make desktop animations quicker")); speed.body->addWidget(fast);
-        auto *oldFast=ui.tabWidget->findChild<QCheckBox *>(u"desktopMotion"_s);
-        connect(fast,&QCheckBox::clicked,oldFast,&QCheckBox::setChecked);
-        readers.push_back([oldFast,fast]{blocked(fast,oldFast->isChecked());});
+        speed.other->addWidget(performance->findChild<QCheckBox *>(u"desktopMotion"_s));
     }
     // Native controls remain the only persisted values. Simple controls never write during refresh.
     auto *timer=new QTimer(this); timer->setSingleShot(true);
     connect(timer,&QTimer::timeout,this,&EasyControls::refresh);
     auto schedule=[timer]{timer->start(0);};
     for(auto *field:ui.tabWidget->findChildren<QWidget *>()) {
-        if(!field->objectName().startsWith(u"kcfg_"_s) && field->objectName()!=u"desktopMotion"_s) continue;
+        if(!field->objectName().startsWith(u"kcfg_"_s) ) continue;
         if(auto *v=qobject_cast<QDoubleSpinBox *>(field)) connect(v,&QDoubleSpinBox::valueChanged,this,schedule);
         else if(auto *v=qobject_cast<KColorButton *>(field)) connect(v,&KColorButton::changed,this,schedule);
         else if(auto *v=qobject_cast<QAbstractButton *>(field)) connect(v,&QAbstractButton::toggled,this,schedule);

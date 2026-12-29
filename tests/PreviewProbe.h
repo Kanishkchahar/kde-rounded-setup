@@ -10,6 +10,7 @@
 namespace ShapeCorners::Probe
 {
 inline int redirects = 0;
+inline int clippedDraws = 0;
 inline int cards = 0;
 inline qint64 discovery = 0;
 inline qint64 creation = 0;
@@ -40,12 +41,13 @@ public:
             if (!KWin::effects->activeFullScreenEffect()) {
                 if (start.isValid()) {
                     qInfo() << "RoundedProbe" << first << discovery / 1000 << cards << redirects << frames << longest
-                            << creation / 1000 << visited << pooled << unchanged << nativeCaptures << nativeAllocations;
+                            << creation / 1000 << visited << pooled << unchanged << nativeCaptures << nativeAllocations
+                            << clippedDraws;
                     start.invalidate();
                 }
                 return;
             }
-            redirects = cards = frames = 0;
+            redirects = clippedDraws = cards = frames = 0;
             creation = visited = pooled = unchanged = nativeCaptures = nativeAllocations = 0;
             discovery = first = last = longest = 0;
             start.start();

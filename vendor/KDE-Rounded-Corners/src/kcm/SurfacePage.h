@@ -6,7 +6,8 @@
 #include <QPointer>
 class QButtonGroup;
 class QBoxLayout;
-class QGridLayout;
+class QComboBox;
+class QShortcut;
 class QScrollArea;
 class QCheckBox;
 class QSlider;
@@ -35,20 +36,22 @@ protected:
     bool eventFilter(QObject *watched,QEvent *event) override;
 Q_SIGNALS:
     void edited();
-    void advancedRequested();
+    void advancedRequested(bool showBlur);
 private:
     std::array<QJsonObject,3> saved, draft, original;
     std::array<QString,3> messages;
     std::array<bool,3> pending{};
     QCheckBox *master, *live, *maximized, *tiled, *fullscreen;
-    QLabel *masterInfo, *previewSummary, *stateTitle;
+    QLabel *masterInfo, *previewSummary, *pageTitle;
     std::array<EditHistory, 3> history;
     QPushButton *undo, *redo;
-    QFrame *controls, *card, *stateDivider;
+    QWidget *controls, *brand, *surfaceLinks;
+    QFrame *stateDivider;
     QScrollArea *scroll;
-    QBoxLayout *workspace, *column;
-    QGridLayout *cornerGrid;
-    int cornerColumns = 2;
+    QBoxLayout *workspace, *rail;
+    QComboBox *surfacePicker;
+    std::array<QShortcut *,3> compactShortcuts;
+    QPushButton *blurLink;
     bool enabled = true;
     bool switching = false;
     QString switchError;

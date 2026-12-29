@@ -69,7 +69,7 @@ Then run `bash install.sh --check` from the extracted source. The installer can 
 
 ## Plasma-only blur
 
-For an existing installation, run `bash install.sh --setup` to update the effect, then sign out and back in. In **Advanced settings → Looks**, choose which surfaces can request blur and click **Apply**. For a fresh install, the flags below select the same modes. Add `--keep-motion` to preserve your animation speed.
+For an existing installation, run `bash install.sh --setup` to update the effect, then sign out and back in. In [**Advanced settings → Blur**](screenshots/blur.png), choose which surfaces can request blur and click **Apply**. For a fresh install, the flags below select the same modes. Add `--keep-motion` to preserve your animation speed.
 
 | Blur Plasma panels and popups | Allow blur in applications | Installer flag | Renderer |
 | --- | --- | --- | --- |
@@ -110,7 +110,17 @@ For a first install, omit `--upgrade`. Sign out and back in to load the applet. 
 
 ## Advanced settings
 
-Open **Desktop Effects → Rounded Setup → Advanced settings**. Search in the wide layout or use the section picker in the [compact layout](screenshots/compact.png). Use **Preview** to show or hide the preview, or **Expand** to see it at full size. Choose **Apply** to commit appearance edits.
+Open **Desktop Effects → Rounded Setup → Advanced settings**. Choose a section across the top, search for a setting, or use the section picker in the [compact layout](screenshots/compact.png). Use **Preview** to show or hide the preview, or **Expand** to see it at full size. Choose **Apply** to save appearance edits.
+
+| Section | What you can change |
+| --- | --- |
+| [Looks](screenshots/advanced.png) | Try a preset and adjust popup corners, tooltips and highlights. |
+| Corners | Match focused and unfocused windows or set separate sizes for each state. |
+| Borders | Set a shared border style or edit individual outline layers. |
+| App rules | Set a radius or border for one app and manage square exceptions. |
+| [Performance](screenshots/performance.png) | Choose where to round windows and adjust focus timing. |
+| Saved looks | Save, import, export or schedule a look. |
+| [Blur](screenshots/blur.png) | Adjust popup transparency and choose which surfaces can request blur. You can also go directly here from **Blur settings** on the main page. |
 
 ### Windows and Overview
 
@@ -125,6 +135,10 @@ Open **Performance → Where to apply rounding** to see all five switches. All a
 | During window and preview animations | Skips rounding on transformed windows, applies focus changes immediately and waits for picker entry to settle before rounding cards. |
 
 The corresponding keys in the `[Round-Corners]` group of `kwinrc` are `RoundNormalWindows`, `RoundOverviewPreviews`, `RoundPresentWindows`, `RoundDesktopGrid` and `RoundDuringAnimations`. App rules and exclusions still apply.
+
+On KWin 6.8 Wayland with OpenGL, **Performance → Skip windows hidden behind previews (experimental)** controls `SkipCoveredWindows`. It defaults to off. When an opaque Overview, Desktop Grid or Present Windows view fills an output, the effect can skip drawing normal app windows underneath it. The previews themselves stay live. This works independently of rounding and blur.
+
+To compare, open several large windows and try each view with the switch off. Turn it on, click **Apply** and repeat with the same windows. Check opening, closing, live content and any other monitors. If you notice missing content or flickering, switch it off and click **Apply** again. After upgrading the plugin, sign out and back in once before testing.
 
 - Under **Corners**, choose circular or soft square corners, then adjust the radius. The maximized and tiled controls can inherit the normal radius or use a different one. Disable the option to keep those windows square before setting overrides.
 - Floating and tiled windows have a 3 px outline by default. Focused windows use the full app highlight. Other windows use the theme’s inactive highlight at 80% opacity. Maximized and fullscreen windows stay borderless. The effect reads the color scheme the app shares with KWin and falls back to KDE’s palette. Apps with private themes, including many terminals, may use different colors inside the window.
@@ -160,7 +174,7 @@ If a first installation stops after writing the plugin, `--diagnose` reports `se
 
 If the active style cannot be identified, the installer stops. Check `LC_ALL=C plasma-apply-desktoptheme --list-themes` from your Plasma session. Select a valid style in System Settings and retry.
 
-Open **Advanced settings → Saved looks → Advanced options → Diagnostic report** or run `bash install.sh --diagnose`. This local report includes versions, effect status and enabled helpers. It omits window titles, app names and home paths. A running effect may still be the previous build until the next login.
+Open **Advanced settings → Saved looks → Manage looks and diagnose problems → Diagnostic report** or run `bash install.sh --diagnose`. This local report includes versions, effect status and enabled helpers. It omits window titles, app names and home paths. A running effect may still be the previous build until the next login.
 
 | Symptom | What to check |
 | --- | --- |

@@ -66,6 +66,7 @@ for name, key, label, default in [
     ("roundPresentWindows", "RoundPresentWindows", "Round present windows previews", True),
     ("roundDesktopGrid", "RoundDesktopGrid", "Round desktop grid previews", True),
     ("roundDuringAnimations", "RoundDuringAnimations", "Round during window and preview animations", True),
+    ("skipCoveredWindows", "SkipCoveredWindows", "Skip windows hidden behind previews", False),
     ("markTranslucent", "MarkWindowsTranslucent", "Repaint behind rounded corners", True),
     ("includeNormal", "IncludeNormalWindows", "Round normal windows", True),
     ("includePopups", "IncludePopups", "Round menus, tooltips and notifications", False),

@@ -11,6 +11,7 @@
         <entry name="RoundPresentWindows" type="Bool"><default>true</default></entry>
         <entry name="RoundDesktopGrid" type="Bool"><default>true</default></entry>
         <entry name="RoundDuringAnimations" type="Bool"><default>true</default></entry>
+        <entry name="SkipCoveredWindows" type="Bool"><default>false</default></entry>
         <entry name="IncludePopups" type="Bool">
             <default>false</default>
         </entry>

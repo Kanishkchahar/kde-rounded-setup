@@ -80,6 +80,8 @@ namespace ShapeCorners
         void postPaintScreen() override;
 #ifdef ROUNDED_PLASMA_BLUR
         void prePaintScreen(KWin::ScreenPrePaintData &data) override;
+        bool paintScreen(const KWin::RenderTarget &target, const KWin::RenderViewport &viewport, int mask,
+                         const KWin::Region &region, KWin::LogicalOutput *screen) override;
 #endif
 
         /**
@@ -189,6 +191,9 @@ namespace ShapeCorners
 #ifdef ROUNDED_PLASMA_BLUR
         std::unique_ptr<PlasmaBlur> m_plasmaBlur;
         bool m_pickerCoversOutput = false;
+        KWin::LogicalOutput *m_pickerOutput = nullptr;
+        const KWin::RenderTarget *m_coveredTarget = nullptr;
+        const KWin::RenderViewport *m_coveredViewport = nullptr;
 #endif
         void setBreezeDecorationSuppressed(bool suppress);
     };

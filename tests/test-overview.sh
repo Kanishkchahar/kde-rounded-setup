@@ -26,6 +26,7 @@ cat > "$XDG_CONFIG_HOME/kwinrc" <<'CONFIG'
 [Round-Corners]
 Size=36
 InactiveCornerRadius=36
+SkipCoveredWindows=true
 DisableRoundFullScreen=true
 DisableOutlineFullScreen=true
 AppRules={"squaretest":{"radius":0}}
@@ -171,6 +172,9 @@ if [[ "$scale" == 1 ]]; then
     capture_view 'Grid View' overview grid-on
     set_rounding RoundDesktopGrid false
     capture_view 'Grid View' overview grid-off
+    set_rounding SkipCoveredWindows false
+    set_rounding RoundOverviewPreviews true
+    capture_view Overview overview unclipped
 fi
 SESSION
 python3 - "$work" "$scale" <<'PY'
@@ -185,7 +189,7 @@ for name, expected in [("fullscreen", (52, 189, 225)), ("after", (131, 227, 69))
 print("Fullscreen corners passed before and after window switching")
 views = ["overview1", "overview2", "current", "all", "mixed"]
 if scale == 1:
-    views += ["live", "settled", "overview-off", "present-on", "present-off", "grid-on", "grid-off"]
+    views += ["live", "settled", "overview-off", "present-on", "present-off", "grid-on", "grid-off", "unclipped"]
 for i in views:
     image = Image.open(f"{sys.argv[1]}/{i}.png").convert("RGB")
     if i not in ("current", "all") and not i.startswith(("present-", "grid-")):

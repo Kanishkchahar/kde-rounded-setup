@@ -64,13 +64,17 @@ cmake --build "$build" --parallel 3
 bash tests/profile-previews.sh "$build" 12 3
 ```
 
-The last two arguments select the number of static windows and repetitions. The default matrix runs Overview, Present Windows across desktops and Grid View with both rendering paths, desktop windows only, previews only and neither. Pass `both`, `windows`, `previews` or `neither` as a fourth argument to start a fresh session for just one mode. Alternate modes in separate runs when comparing cold starts. To test a four-desktop layout with all static windows on the initial desktop, run the following loop.
+The second and third arguments select the number of static windows and repetitions. The default matrix runs Overview, Present Windows across desktops and Grid View with both rendering paths, desktop windows only, previews only and neither. Pass `both`, `windows`, `previews` or `neither` as a fourth argument to start a fresh session for just one mode. Alternate modes in separate runs when comparing cold starts. To test a four-desktop layout with all static windows on the initial desktop, run the following loop.
 
 ```bash
 for count in 5 12 25 50; do
   ROUNDED_PROFILE_DESKTOPS=4 bash tests/profile-previews.sh "$build" "$count" 4 both
 done
 ```
+
+Run `bash tests/profile-previews.sh "$build" 5 2 compare` to check the experimental optimization with both rounding paths enabled. This cycles through off, on and off again. The test requires a positive clipped draw count for each picker only in the middle run. Use `covered` to run just the enabled case.
+
+KWin 6.8's transformed screen pass draws the underlying windows before the Quick scene overlay. For a ready, opaque picker covering the output, Rounded Setup passes an empty device region to the remaining draw callbacks for normal windows. KWin’s OpenGL renderer can then return before collecting geometry. The check is scoped to the screen’s render target and viewport. Thumbnail captures and other render targets must keep their original regions.
 
 | Column | Measurement |
 | --- | --- |
@@ -81,6 +85,7 @@ done
 | `items_visited`, `unchanged_cards` | Items visited during discovery and existing cards skipped without new property writes |
 | `native_captures`, `native_allocations` | Fractional-scale captures and texture allocation attempts |
 | `redirected_draws` | Calls to the normal window shader path while the picker is active |
+| `clipped_draws` | Normal window draws passed downstream with an empty region behind an opaque picker |
 | `frames_300ms`, `max_gap_us` | Scene frame callbacks in the first 300 ms and their longest interval, excluding initial latency |
 
 The first callback can precede the first fully laid out frame. The counters exclude GPU completion and presentation times. They cannot establish a per-frame GPU cost or a physical display refresh rate. Compare timing distributions across repeated runs, and inspect GPU passes separately in RenderDoc.
@@ -111,6 +116,19 @@ We compared `ca66619` with the mask pool and targeted heap scans on a 1280 × 80
 | Present Windows | 2.08 | 1.28 | 45.30 | 39.08 |
 
 Across all 84 updated cycles, the pool supplied 2,370 of 2,454 masks. Every cycle attached the expected number of masks. Discovery excludes idle preparation. Both builds logged missing texture warnings, and the first callback varied between runs. The median number of callbacks within 300 ms stayed at 16 across all repeat samples. These runs show less work during discovery but do not establish smoother presentation or an improvement in Overview startup.
+
+### Covered windows test on 30 December 2026
+
+On KWin 6.8.4 with the Radeon 780M, a separate timing effect observed the release build from later in the draw chain. It checked that normal window callbacks still arrived and that their device regions were empty only in the enabled case. A virtual 2560 × 1440 output simulated 165.005 Hz. We alternated the switch with five static windows, four desktops and 225 ms animations. Each size had 24 matched comparisons across the three pickers, opening and closing. Results below pool frames after excluding the first three frames of each animation. Render time spans CPU submission through the latest recorded completion, including overlapping GPU work.
+
+| Window size | Median off | Median on | Over 6.06 ms off | Over 6.06 ms on |
+| --- | ---: | ---: | ---: | ---: |
+| 400 × 250 | 3.32 ms | 3.25 ms | 1.1% | 0.4% |
+| 1280 × 800 | 4.85 ms | 3.85 ms | 7.8% | 2.9% |
+
+Median render time improved in all 24 large-window comparisons. The first completed opening frame took 39.5 ms with the switch off and 40.2 ms with it on. In a separate visual test, 94 frames rendered identically when the downstream observer restored the normal windows and repainted the same frame. All 12 settled screenshot pairs also matched.
+
+In a 1600 × 900 nested Wayland session on the physical display, the default path issued zero covered normal window draws in either mode. When the test observer required composition in the nested session, median large-window render time fell from 6.56 to 5.10 ms. The benefit depends on KWin actually drawing the windows behind the picker. Neither test establishes a native desktop frame rate.
 
 ## Package
 

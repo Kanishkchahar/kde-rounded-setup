@@ -6,6 +6,8 @@
 #include <QButtonGroup>
 #include <QApplication>
 #include <QCheckBox>
+#include <QComboBox>
+#include <QShortcut>
 #include <QSettings>
 #include <QSlider>
 #include <QSpinBox>
@@ -94,12 +96,12 @@ public:
     CornerChoice(int index, const QString &text, QWidget *owner)
         : QPushButton(text, owner), index(index)
     {
-        setMinimumHeight(82);
+        setMinimumHeight(74);
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     }
     QSize sizeHint() const override
     {
-        return QSize(fontMetrics().size(Qt::TextHideMnemonic, text()).width() + 24, 60 + fontMetrics().height());
+        return QSize(fontMetrics().size(Qt::TextHideMnemonic, text()).width() + 24, 56 + fontMetrics().height());
     }
     void paintEvent(QPaintEvent *) override
     {
@@ -146,7 +148,7 @@ QButtonGroup *segments(QLayout *layout,const QStringList &labels,const QString &
         if (auto *grid = qobject_cast<QGridLayout *>(layout))
             grid->addWidget(button, index / 2, index % 2);
         else
-            static_cast<QHBoxLayout *>(layout)->addWidget(button, 1);
+            static_cast<QBoxLayout *>(layout)->addWidget(button, 1);
     }
     return group;
 }
@@ -202,7 +204,7 @@ public:
             backdrop.fill(Qt::transparent);
             QPainter layer(&backdrop);
             layer.setRenderHint(QPainter::Antialiasing);
-            paintLandscape(layer, rect(), dark);
+            paintWallpaper(layer, rect(), dark);
         }
         p.drawPixmap(0,0,backdrop);
 
@@ -352,31 +354,52 @@ SurfacePage::SurfacePage(QWidget *parent):QWidget(parent)
     setAttribute(Qt::WA_StyledBackground);
     setStyleSheet(settingsStyle(palette()));
     qApp->installEventFilter(this);
-    auto *outer = new QVBoxLayout(this);
-    outer->setContentsMargins(22, 18, 22, 16);
-    outer->setSpacing(16);
-
-    auto *power = new QHBoxLayout;
-    auto *mark = new BrandMark(this);
+    workspace = new QHBoxLayout(this);
+    workspace->setContentsMargins(14,14,14,14);
+    workspace->setSpacing(18);
+    auto *navigation = new QFrame(this);
+    navigation->setObjectName(u"surfaceNavigation"_s);
+    workspace->addWidget(navigation);
+    rail = new QVBoxLayout(navigation);
+    rail->setSpacing(10);
+    brand = new QWidget(navigation);
+    auto *identity = new QHBoxLayout(brand);
+    identity->setContentsMargins(0,0,0,0);
+    auto *mark = new BrandMark(brand);
     mark->setFixedSize(44,44);
     mark->setObjectName(u"brandMark"_s);
-    power->addWidget(mark);
-    power->addSpacing(5);
+    identity->addWidget(mark);
+    auto titleFont = font();
+    titleFont.setPointSizeF(titleFont.pointSizeF()+5);
+    titleFont.setBold(true);
+    auto *title = new QLabel(i18n("Rounded"),brand);
+    title->setFont(titleFont);
+    identity->addWidget(title,1);
+    rail->addWidget(brand);
+    auto *power = new QHBoxLayout;
+    power->setContentsMargins(6,0,6,0);
+    rail->addLayout(power);
+
+    auto *outer = new QVBoxLayout;
+    workspace->addLayout(outer,1);
+    outer->setSpacing(12);
+    auto *tools = new QHBoxLayout;
     auto *intro = new QVBoxLayout;
     intro->setSpacing(3);
-    auto *title = new QLabel(i18n("Appearance"), this);
-    auto titleFont = font();
-    titleFont.setPointSizeF(titleFont.pointSizeF() + 6);
-    titleFont.setBold(true);
-    title->setFont(titleFont);
-    intro->addWidget(title);
+    pageTitle = new QLabel(this);
+    pageTitle->setFont(titleFont);
+    intro->addWidget(pageTitle);
+    previewSummary = new QLabel(this);
+    previewSummary->setWordWrap(true);
+    previewSummary->setProperty("secondary",true);
+    intro->addWidget(previewSummary);
+    tools->addLayout(intro,1);
+    outer->addLayout(tools);
     masterInfo = new QLabel(this);
     masterInfo->setObjectName(u"surfaceStatus"_s);
-    masterInfo->setProperty("secondary", true);
     masterInfo->setTextFormat(Qt::PlainText);
     masterInfo->setWordWrap(true);
-    intro->addWidget(masterInfo);
-    power->addLayout(intro, 1);
+    outer->addWidget(masterInfo);
     undo = new QPushButton(symbol(Symbol::Undo), QString(), this);
     redo = new QPushButton(symbol(Symbol::Redo), QString(), this);
     for (auto *button : {undo, redo}) {
@@ -392,39 +415,59 @@ SurfacePage::SurfacePage(QWidget *parent):QWidget(parent)
             draft[selected] = history[selected].step(backwards ? -1 : 1);
             edit();
         });
-        power->addWidget(button);
+        tools->addWidget(button);
     }
-    power->addSpacing(8);
-    auto *separator = new QFrame(this);
-    separator->setFixedSize(1,22);
-    separator->setObjectName(u"surfaceLine"_s);
-    power->addWidget(separator);
-    power->addSpacing(8);
+    tools->addSpacing(6);
     powerState = new QLabel(this);
     powerState->setProperty("secondary",true);
-    power->addWidget(powerState);
+    power->addWidget(powerState,1);
     master = new SettingSwitch({}, this);
     master->setFixedSize(master->sizeHint());
     master->setObjectName(u"surfaceMaster"_s);
     master->setAccessibleName(i18n("Enable Rounded Setup"));
     master->setToolTip(i18n("Turn off to restore your previous desktop appearance. Your settings are saved."));
     power->addWidget(master);
-    outer->addLayout(power);
-
-    auto *navigation = new QFrame(this);
-    navigation->setObjectName(u"surfaceNavigation"_s);
-    auto *nav = new QHBoxLayout(navigation);
-    nav->setContentsMargins(0, 0, 0, 0);
-    nav->setSpacing(0);
-    tabs = segments(nav, titles, u"surfaceTab"_s, navigation);
+    surfaceLinks = new QWidget(navigation);
+    rail->addWidget(surfaceLinks,0,Qt::AlignTop);
+    surfaceLinks->setSizePolicy(QSizePolicy::Preferred,QSizePolicy::Maximum);
+    auto *links = new QVBoxLayout(surfaceLinks);
+    links->setContentsMargins(0,14,0,0);
+    links->setSpacing(5);
+    auto *caption = new QLabel(i18n("Appearance"), surfaceLinks);
+    caption->setProperty("eyebrow",true);
+    caption->setMargin(6);
+    links->addWidget(caption);
+    auto *nav = new QVBoxLayout;
+    links->addLayout(nav);
+    tabs = segments(nav, titles, u"surfaceTab"_s, surfaceLinks);
+    surfacePicker = new QComboBox(navigation);
+    surfacePicker->setObjectName(u"compactSurface"_s);
+    surfacePicker->setAccessibleName(i18n("Appearance"));
+    rail->addWidget(surfacePicker);
+    connect(surfacePicker,&QComboBox::activated,this,[this](int id){ tabs->button(id)->click(); });
     const std::array icons{Symbol::Windows, Symbol::Notification, Symbol::Menu};
     for (auto *button : tabs->buttons()) {
         button->setProperty("section", true);
         button->setIcon(symbol(icons[tabs->id(button)]));
         button->setIconSize(QSize(19,19));
-        button->setMinimumHeight(44);
+        button->setFixedHeight(44);
+        surfacePicker->addItem(button->icon(),titles[tabs->id(button)]);
+        auto *shortcut = new QShortcut(QKeySequence(QStringLiteral("Alt+%1").arg(tabs->id(button)+1)),this);
+        shortcut->setContext(Qt::WidgetWithChildrenShortcut);
+        compactShortcuts[tabs->id(button)] = shortcut;
+        connect(shortcut,&QShortcut::activated,button,&QAbstractButton::click);
     }
-    outer->addWidget(navigation);
+    rail->addStretch();
+    blurLink = new QPushButton(symbol(Symbol::Blur),i18n("Blur settings"),navigation);
+    blurLink->setObjectName(u"surfaceBlur"_s);
+    blurLink->setToolTip(i18n("Blur and transparency for Plasma and applications"));
+    connect(blurLink,&QPushButton::clicked,this,[this]{Q_EMIT advancedRequested(true);});
+    rail->addWidget(blurLink);
+    more = new QPushButton(symbol(Symbol::Adjust),i18n("Advanced settings"),navigation);
+    more->setObjectName(u"surfaceMore"_s);
+    more->setToolTip(i18n("Presets, borders, app rules, performance and saved looks"));
+    connect(more,&QPushButton::clicked,this,[this]{Q_EMIT advancedRequested(false);});
+    rail->addWidget(more);
     for (int i = 0; i < tabs->buttons().size(); ++i) {
         auto *button = tabs->button(i);
         button->setToolTip(i18n("%1 (%2)", titles[i], QKeySequence(QStringLiteral("Alt+%1").arg(i + 1)).toString(QKeySequence::NativeText)));
@@ -437,39 +480,34 @@ SurfacePage::SurfacePage(QWidget *parent):QWidget(parent)
     auto *body = new QWidget;
     body->setObjectName(u"surfaceBody"_s);
     body->setAttribute(Qt::WA_StyledBackground);
-    column = new QVBoxLayout(body);
+    auto *column = new QVBoxLayout(body);
     column->setContentsMargins(0, 0, 0, 0);
     column->setSpacing(12);
     scroll->setWidget(body);
     scroll->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
     scroll->setMinimumWidth(295);
 
-    workspace = new QHBoxLayout;
-    workspace->setSpacing(14);
-    outer->addLayout(workspace, 1);
-    workspace->addWidget(scroll, 4);
+    outer->addWidget(scroll,1);
+    auto *card = new QFrame(body);
+    card->setObjectName(u"previewCard"_s);
+    auto *previewLayout = new QVBoxLayout(card);
+    previewLayout->setContentsMargins(0,0,0,0);
+    preview = new SurfacePreview(card);
+    previewLayout->addWidget(preview);
+    column->addWidget(card,1);
 
-    controls = new QFrame(body);
-    controls->setObjectName(u"controlCard"_s);
-    controls->setMinimumWidth(285);
-    auto *rows = new QVBoxLayout(controls);
-    rows->setContentsMargins(20, 18, 20, 18);
-    rows->setSpacing(9);
-    QFont bold = font();
-    bold.setBold(true);
-    auto *cornerLabel = new QLabel(i18n("Corner style"), controls);
-    auto subheading = bold;
-    subheading.setPointSizeF(font().pointSizeF()+2);
-    cornerLabel->setFont(subheading);
-    auto *cornerHeader = new QHBoxLayout;
-    cornerHeader->addWidget(cornerLabel, 1);
+    auto *pair = new SettingsPair(body);
+    controls = pair;
+    pair->setObjectName(u"controlCard"_s);
+    QHBoxLayout *cornerHeader;
+    auto *styles = pair->addGroup(Symbol::Corners,i18n("Corner style"), &cornerHeader);
     auto *defaultsButton = new QPushButton(i18n("Defaults"), controls);
     defaultsButton->setObjectName(u"surfaceDefaults"_s);
     defaultsButton->setToolTip(i18n("Use the recommended settings for this tab"));
     connect(defaultsButton, &QPushButton::clicked, this, &SurfacePage::defaults);
     cornerHeader->addWidget(defaultsButton);
-    rows->addLayout(cornerHeader);
-    cornerGrid = new QGridLayout;
+    styles->setAlignment({});
+    auto *cornerGrid = new QGridLayout;
     cornerGrid->setColumnStretch(0, 1);
     cornerGrid->setColumnStretch(1, 1);
     corners = segments(cornerGrid, windowCorners, u"surfaceCorner"_s, controls);
@@ -477,12 +515,10 @@ SurfacePage::SurfacePage(QWidget *parent):QWidget(parent)
         button->setProperty("cornerChoice", true);
     }
     cornerGrid->setSpacing(9);
-    rows->addLayout(cornerGrid);
-    auto *line = new QFrame(controls);
-    line->setObjectName(u"surfaceLine"_s);
-    line->setFixedHeight(1);
-    rows->addWidget(line);
-
+    styles->addLayout(cornerGrid,1);
+    auto *rows = pair->addGroup(Symbol::Adjust,i18n("Details"));
+    QFont bold = font();
+    bold.setBold(true);
     auto *finishLabel = new QLabel(i18n("Background"), controls);
     finishLabel->setObjectName(u"surfaceFinishLabel"_s);
     finishLabel->setFont(bold);
@@ -512,74 +548,49 @@ SurfacePage::SurfacePage(QWidget *parent):QWidget(parent)
     stateDivider = new QFrame(controls);
     stateDivider->setObjectName(u"surfaceLine"_s);
     stateDivider->setFixedHeight(1);
-    stateTitle = new QLabel(i18n("Window states"), controls);
-    stateTitle->setFont(bold);
     rows->addWidget(stateDivider);
-    rows->addWidget(stateTitle);
     rows->addWidget(maximized);
     rows->addWidget(tiled);
     fullscreen = new SettingSwitch(i18n("Fullscreen windows"), controls);
     fullscreen->setObjectName(u"surfaceFullscreen"_s);
     fullscreen->setToolTip(i18n("Leave this off for edge-to-edge video and games."));
     rows->addWidget(fullscreen);
+    auto *hint = new QLabel(controls);
+    hint->setObjectName(u"materialHint"_s);
+    hint->setWordWrap(true);
+    hint->setProperty("secondary",true);
+    rows->addWidget(hint);
     custom = new QLabel(controls);
     custom->setWordWrap(true);
     custom->setProperty("secondary", true);
-    cornerHeader->insertWidget(1,custom);
+    cornerHeader->insertWidget(2,custom);
+    column->addWidget(pair);
     changes = new QLabel(controls);
     changes->setObjectName(u"surfaceChanges"_s);
     changes->setWordWrap(true);
     changes->setTextFormat(Qt::PlainText);
     changes->setProperty("secondary", true);
-    rows->addWidget(changes);
+    column->addWidget(changes);
     repair = new QPushButton(controls);
     repair->setObjectName(u"surfaceRepair"_s);
     repair->setIcon(QIcon::fromTheme(u"view-refresh"_s));
     repair->setToolTip(i18n("Activate Default Rounded Popups and turn off its blur. KWin blur stays unchanged."));
-    rows->addWidget(repair);
-    rows->addStretch();
-    more = new QPushButton(i18n("Advanced settings"), controls);
-    more->setObjectName(u"surfaceMore"_s);
-    more->setMinimumHeight(38);
-    more->setIcon(symbol(Symbol::Adjust));
-    more->setIconSize(QSize(18,18));
-    more->setToolTip(i18n("Outlines, app rules, saved looks and desktop settings"));
-    connect(more, &QPushButton::clicked, this, &SurfacePage::advancedRequested);
-    rows->addWidget(more);
-    column->addWidget(controls,1);
-
-    card = new QFrame(this);
-    card->setObjectName(u"previewCard"_s);
-    auto *previewLayout = new QVBoxLayout(card);
-    previewLayout->setContentsMargins(16, 14, 16, 14);
-    previewLayout->setSpacing(12);
-    auto *previewHeader = new QHBoxLayout;
-    auto *previewTitle = new QLabel(i18n("Preview"), card);
-    previewTitle->setFont(subheading);
-    previewHeader->addWidget(previewTitle, 1);
-    auto *compare = new QFrame(card);
+    column->addWidget(repair);
+    auto *compare = new QFrame(this);
     compare->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     compare->setObjectName(u"comparison"_s);
     auto *choiceRow = new QHBoxLayout(compare);
     choiceRow->setContentsMargins(3,3,3,3);
     choiceRow->setSpacing(2);
-    previewHeader->addWidget(compare);
+    tools->addWidget(compare);
     comparison = segments(choiceRow, {i18n("Before"), i18n("After")}, u"surfaceCompare"_s, compare);
     for (auto *button : comparison->buttons())
         button->setMinimumSize(76,28);
-    previewLayout->addLayout(previewHeader);
-    preview = new SurfacePreview(card);
-    previewLayout->addWidget(preview, 1);
-    previewSummary = new QLabel(card);
-    previewSummary->setWordWrap(true);
-    previewSummary->setProperty("secondary", true);
-    previewLayout->addWidget(previewSummary);
-    workspace->addWidget(card, 6);
 
     auto *actionBar = new QFrame(this);
     actionBar->setObjectName(u"surfaceFooter"_s);
     auto *footer = new QHBoxLayout(actionBar);
-    footer->setContentsMargins(0, 0, 0, 0);
+    footer->setContentsMargins(0, 10, 0, 0);
     footer->setSpacing(12);
     live = new SettingSwitch(i18n("Apply live"), actionBar);
     live->setSizePolicy(QSizePolicy::Fixed,QSizePolicy::Fixed);
@@ -776,37 +787,19 @@ void SurfacePage::completed(bool success, const QString &message)
 void SurfacePage::resizeEvent(QResizeEvent *event)
 {
     QWidget::resizeEvent(event);
-    const bool stacked = width() < 730;
-    const bool shortPanel = height() < 540;
-    const int margin = stacked || shortPanel ? 12 : 22;
-    layout()->setContentsMargins(margin, shortPanel ? 8 : 16, margin, shortPanel ? 8 : 14);
-    layout()->setSpacing(shortPanel ? 6 : 14);
-    // Keep the preview anchored alongside the scrollable controls. A narrow
-    // host shares one scroll area, with the preview above its controls.
-    if (stacked != (column->indexOf(card) >= 0)) {
-        if (stacked) {
-            workspace->removeWidget(card);
-            column->insertWidget(0, card);
-        } else {
-            column->removeWidget(card);
-            workspace->addWidget(card, 6);
-        }
-        card->show();
-        scroll->verticalScrollBar()->setValue(0);
-    }
-    preview->setMinimumHeight(stacked ? 175 : 95);
-    int widest = 0;
-    for (auto *button : corners->buttons()) widest = qMax(widest, button->sizeHint().width());
-    const int columns = stacked && width() >= 4*widest + 110 ? 4 : 2;
-    if (columns != cornerColumns) {
-        cornerColumns = columns;
-        for (int i=0; i<4; ++i) {
-            auto *button = corners->button(i);
-            cornerGrid->removeWidget(button);
-            cornerGrid->addWidget(button,i/columns,i%columns);
-            cornerGrid->setColumnStretch(i,i<columns ? 1 : 0);
-        }
-    }
+    const bool compact = width() < 895 || height() < 490;
+    workspace->setDirection(compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+    workspace->setContentsMargins(12,12,12,12);
+    workspace->setSpacing(compact ? 10 : 18);
+    rail->setDirection(compact ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
+    rail->setContentsMargins(10,compact ? 6 : 14,10,compact ? 6 : 14);
+    brand->setVisible(!compact);
+    surfaceLinks->setVisible(!compact);
+    surfacePicker->setVisible(compact);
+    for (auto *shortcut : compactShortcuts) shortcut->setEnabled(compact);
+    blurLink->setText(compact ? i18n("Blur") : i18n("Blur settings"));
+    more->setText(compact ? i18n("Advanced") : i18n("Advanced settings"));
+    preview->setMinimumHeight(height() < 630 ? 158 : 208);
 }
 
 void SurfacePage::showEvent(QShowEvent *event)
@@ -935,8 +928,11 @@ void SurfacePage::refresh()
     masterInfo->setText(switching ? i18n("Switching appearance…") :
         !switchError.isEmpty() ? switchError :
         enabled && needsRelogin ? i18n("Sign out and back in to update window previews in Overview and Present Windows.") :
-        enabled ? i18n("Customize window corners and Plasma popups.") :
+        enabled ? QString() :
                   i18n("Your previous appearance is active. Your settings are saved."));
+    masterInfo->setVisible(!masterInfo->text().isEmpty());
+    pageTitle->setText(titles[selected]);
+    surfacePicker->setCurrentIndex(selected);
     controls->setEnabled(enabled && !switching);
     undo->setEnabled(enabled && !busy() && history[selected].canUndo());
     redo->setEnabled(enabled && !busy() && history[selected].canRedo());
@@ -957,6 +953,11 @@ void SurfacePage::refresh()
         button->setVisible(backgrounds);
     select(finish, v.value(u"glass"_s).toBool() ? 1 : 0);
     const bool adjust = !backgrounds || v.value(u"glass"_s).toBool();
+    auto *hint = findChild<QLabel *>(u"materialHint"_s);
+    hint->setVisible(backgrounds);
+    if (backgrounds)
+        hint->setText(adjust ? i18n("Use Blur settings to soften the desktop behind glass.")
+                             : i18n("Solid backgrounds are opaque. Choose Glass to adjust transparency."));
     amountLabel->setText(backgrounds ? i18n("Transparency") : i18n("Corner radius"));
     amountLabel->setVisible(adjust);
     slider->setVisible(adjust);
@@ -968,7 +969,6 @@ void SurfacePage::refresh()
     const int value = backgrounds ? v.value(u"transparency"_s).toInt(16) : v.value(u"activeRadius"_s).toInt();
     slider->setValue(value);
     amount->setValue(value);
-    stateTitle->setVisible(!backgrounds);
     stateDivider->setVisible(!backgrounds);
     maximized->setVisible(!backgrounds);
     tiled->setVisible(!backgrounds);
@@ -1022,9 +1022,11 @@ void SurfacePage::refresh()
     reset->setEnabled(enabled && (saveLive ? v != original[selected] : dirty) && !busy());
     live->setEnabled(!readOnly && !busy());
     more->setEnabled(enabled && !busy());
+    blurLink->setEnabled(more->isEnabled());
     for (int i = 0; i < 3; ++i) {
         const bool unsaved = draft[i] != saved[i] && !(shared && i == 1);
         const QString title = shared && i == 1 ? i18n("Notifications (shared)") : titles[i];
+        surfacePicker->setItemText(i,title + (unsaved ? u" •"_s : QString()));
         tabs->button(i)->setText(QString(title).replace(u"&"_s, u"&&"_s) + (unsaved ? u" •"_s : QString()));
         tabs->button(i)->setShortcut(QKeySequence(QStringLiteral("Alt+%1").arg(i + 1)));
     }

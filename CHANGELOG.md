@@ -2,15 +2,16 @@
 
 ## Unreleased
 
+- Add an experimental Performance switch to skip drawing app windows hidden behind full-screen previews on KWin 6.8 Wayland. It defaults to off.
 - Reuse detached corner masks across Overview, Grid View and Present Windows. Update changed window groups and avoid repeating layout scans when the opening animation settles.
 - Limit intermediate Plasma blur draws to the sampled area behind the damaged part of a panel or popup.
 
-- Redesign the main settings and all six advanced sections with palette-aware icons, visual presets and responsive previews. Keep the five rounding switches visible on the Performance page.
+- Redesign the main page with a surface sidebar, a larger preview and responsive controls. Reorganize all seven advanced sections, add a direct Blur shortcut and put custom focus timing under Performance.
 
 - Sample KWin’s existing window thumbnails with a single corner shader. Skip desktop rounding behind opaque window pickers on KWin 6.8 Wayland.
 - Add separate controls for desktop windows, Overview, Present Windows, Desktop Grid and animations under **Advanced settings → Performance**.
 
-- Add opt-in Plasma-only blur for KWin 6.8 Wayland with OpenGL. Use `--plasma-blur` or choose panels and popups without application blur in Looks. Saved looks and schedules retain the choice.
+- Add opt-in Plasma-only blur for KWin 6.8 Wayland with OpenGL. Use `--plasma-blur` or choose panels and popups without application blur under **Blur**. Saved looks and schedules retain the choice.
 
 ## 1.1.0 · 2026-12-29
 

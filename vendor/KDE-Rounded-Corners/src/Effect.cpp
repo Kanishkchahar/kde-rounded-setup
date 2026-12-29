@@ -37,7 +37,11 @@
 #ifdef ROUNDED_PLASMA_BLUR
 #include "PlasmaBlur.h"
 #include <effect/quickeffect.h>
+#include <scene/scene.h>
 #include <KConfigGroup>
+#include <QQuickRenderTarget>
+#include <QQuickWindow>
+#include <QScopedValueRollback>
 #endif
 #ifdef ROUNDED_PROFILE_PREVIEWS
 #include "PreviewProbe.h"
@@ -268,23 +272,57 @@ void ShapeCorners::Effect::prePaintWindow(KWin::EffectWindow *kwindow, KWin::Win
 }
 
 #ifdef ROUNDED_PLASMA_BLUR
+static KWin::QuickSceneView *opaquePicker(KWin::LogicalOutput *screen)
+{
+    auto *picker = qobject_cast<KWin::QuickSceneEffect *>(KWin::effects->activeFullScreenEffect());
+    if (!screen || !picker || (picker != KWin::effects->findEffect(QStringLiteral("overview")) &&
+                               picker != KWin::effects->findEffect(QStringLiteral("windowview"))))
+        return nullptr;
+    auto *view = picker->viewForScreen(screen);
+    if (!view || !view->isVisible() || view->hasAlphaChannel() ||
+        view->opacity() != 1 || view->geometry() != screen->geometry())
+        return nullptr;
+    return view;
+}
+
 void ShapeCorners::Effect::prePaintScreen(KWin::ScreenPrePaintData &data)
 {
-    m_pickerCoversOutput = false;
-    if (auto *picker = qobject_cast<KWin::QuickSceneEffect *>(KWin::effects->activeFullScreenEffect());
-        data.screen && picker && (picker == KWin::effects->findEffect(QStringLiteral("overview")) ||
-                   picker == KWin::effects->findEffect(QStringLiteral("windowview")))) {
-        auto *view = picker->viewForScreen(data.screen);
-        m_pickerCoversOutput = view && view->isVisible() && !view->hasAlphaChannel() &&
-                               view->opacity() == 1 && view->geometry() == data.screen->geometry();
-    }
+    m_pickerCoversOutput = opaquePicker(data.screen) != nullptr;
+    // Offscreen views (including captures) may share the output geometry.
+    m_pickerOutput = m_pickerCoversOutput && Config::skipCoveredWindows() && data.frame &&
+                     data.view && data.view->backendOutput() && data.view->layer() ? data.screen : nullptr;
     if (m_plasmaBlur) m_plasmaBlur->beginFrame(data.view);
     KWin::effects->prePaintScreen(data);
+}
+
+bool ShapeCorners::Effect::paintScreen(const KWin::RenderTarget &target, const KWin::RenderViewport &viewport,
+                                       int mask, const KWin::Region &region, KWin::LogicalOutput *screen)
+{
+    // QuickSceneEffect updates its buffer during pre-paint. Recheck coverage
+    // now, including scene graph readiness and the current target scale.
+    bool covered = false;
+    if (screen && screen == m_pickerOutput && (mask & PAINT_SCREEN_TRANSFORMED) &&
+        viewport.renderRect() == KWin::RectF(screen->geometry()) && !KWin::effects->isScreenLocked()) {
+        if (auto *view = opaquePicker(screen); view && view->rootItem() && view->window()) {
+            const auto buffer = view->window()->renderTarget();
+            covered = view->window()->isSceneGraphInitialized() && !buffer.isNull() &&
+                      view->size() * buffer.devicePixelRatio() == viewport.deviceSize();
+        }
+    }
+    // Restrict the empty clip to this pass, even when another effect renders
+    // a window into a separate target while painting the same output.
+    QScopedValueRollback targetGuard(m_coveredTarget, covered ? &target : nullptr);
+    QScopedValueRollback viewportGuard(m_coveredViewport, covered ? &viewport : nullptr);
+    return KWin::effects->paintScreen(target, viewport, mask, region, screen);
 }
 #endif
 
 void ShapeCorners::Effect::postPaintScreen()
 {
+#ifdef ROUNDED_PLASMA_BLUR
+    m_pickerOutput = nullptr;
+    m_pickerCoversOutput = false;
+#endif
     KWin::effects->postPaintScreen();
     // Queue damage once after painting, only for ongoing focus transitions.
     for (const auto &window : std::as_const(m_transitionRepaints)) {
@@ -325,8 +363,18 @@ void ShapeCorners::Effect::drawWindow(
 #ifdef ROUNDED_PLASMA_BLUR
     // KWin already has the thumbnail texture, and this opaque view covers
     // the desktop. Keep existing redirects warm without drawing them.
-    if (m_pickerCoversOutput)
+    if (m_pickerCoversOutput) {
+        if (m_coveredTarget == &renderTarget && m_coveredViewport == &viewport &&
+            (mask & PAINT_SCREEN_TRANSFORMED) && kwindow->isNormalWindow()) {
+            // Preserve downstream effect callbacks. KWin's OpenGL renderer
+            // returns before collecting geometry for an empty device region.
+#ifdef ROUNDED_PROFILE_PREVIEWS
+            ++Probe::clippedDraws;
+#endif
+            return KWin::effects->drawWindow(renderTarget, viewport, kwindow, mask, KWin::Region{}, data);
+        }
         return KWin::effects->drawWindow(renderTarget, viewport, kwindow, mask, region, data);
+    }
     // Plasma panels aren't managed app windows. Paint their backdrop first.
     if (m_plasmaBlur) m_plasmaBlur->paint(renderTarget, viewport, kwindow, mask, region, data);
 #endif

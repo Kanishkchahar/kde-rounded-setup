@@ -77,6 +77,7 @@
     "roundPresentWindows": true,
     "roundDesktopGrid": true,
     "roundDuringAnimations": true,
+    "skipCoveredWindows": false,
     "markTranslucent": true,
     "includeNormal": true,
     "includePopups": false,
