@@ -4,6 +4,7 @@
 #include <QIconEngine>
 #include <QPainter>
 #include <QPainterPath>
+#include <QStyle>
 #include <cmath>
 
 namespace ShapeCorners {
@@ -197,8 +198,8 @@ SettingSwitch::SettingSwitch(const QString &label, QWidget *parent)
 
 QSize SettingSwitch::sizeHint() const
 {
-    return QSize(
-        fontMetrics().horizontalAdvance(text()) + (text().isEmpty() ? 40 : 54), qMax(26, fontMetrics().height() + 8));
+    const int labelWidth = fontMetrics().size(Qt::TextShowMnemonic | Qt::TextSingleLine, text()).width();
+    return QSize(text().isEmpty() ? 40 : labelWidth + 54, qMax(26, fontMetrics().height() + 8));
 }
 
 void SettingSwitch::paintEvent(QPaintEvent *)
@@ -219,7 +220,12 @@ void SettingSwitch::paintEvent(QPaintEvent *)
     p.setBrush(isChecked() && color.lightness() > 175 ? QColor("#252532") : Qt::white);
     p.drawEllipse(track.center() + QPointF(isChecked() != rtl ? 7.5 : -7.5, 0), 7, 7);
     p.setPen(ink);
-    p.drawText(rect().adjusted(rtl ? 46 : 0, 0, rtl ? 0 : -46, 0), Qt::AlignVCenter | Qt::AlignLeading, text());
+    // KDE inserts accelerator markers after the page is constructed.
+    int flags = Qt::AlignVCenter | Qt::AlignLeading;
+    flags |= Qt::TextShowMnemonic | Qt::TextSingleLine;
+    if (!style()->styleHint(QStyle::SH_UnderlineShortcut, nullptr, this))
+        flags |= Qt::TextHideMnemonic;
+    p.drawText(rect().adjusted(rtl ? 46 : 0, 0, rtl ? 0 : -46, 0), flags, text());
     if (hasFocus()) {
         p.setBrush(Qt::NoBrush);
         p.setPen(accentInk(palette()));

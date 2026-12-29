@@ -1,4 +1,6 @@
 #include "SurfacePage.h"
+#include "SettingsStyle.h"
+#include <QProxyStyle>
 #include <QApplication>
 #include <QCheckBox>
 #include <QSpinBox>
@@ -27,6 +29,25 @@ int main(int argc,char **argv)
     if (!QFile::link(QString::fromUtf8(ROUNDED_SETUP_ROOT), home.filePath(u"kde-rounded-setup/runtime"_s)))
         return 99;
     QApplication app(argc, argv);
+    // KDE assigns shortcuts dynamically. Hidden mnemonics must leave both
+    // the switch layout and its painted label unchanged.
+    {
+        struct HideShortcuts : QProxyStyle {
+            int styleHint(StyleHint hint, const QStyleOption *option, const QWidget *widget,
+                          QStyleHintReturn *data) const override
+            {
+                return hint == SH_UnderlineShortcut ? 0 : QProxyStyle::styleHint(hint, option, widget, data);
+            }
+        } style;
+        ShapeCorners::SettingSwitch toggle(u"Blur Plasma panels and popups"_s);
+        toggle.setStyle(&style);
+        const auto size = toggle.sizeHint();
+        toggle.resize(size);
+        const auto label = toggle.grab().toImage();
+        toggle.setText(u"B&lur Plasma panels and popups"_s);
+        if (toggle.shortcut().isEmpty() || toggle.sizeHint() != size || toggle.grab().toImage() != label)
+            return 103;
+    }
     if(qEnvironmentVariableIsSet("ROUNDED_TEST_DARK")) {
         QIcon::setThemeName(u"breeze-dark"_s);
         QPalette p;p.setColor(QPalette::Window,QColor("#23232b"));p.setColor(QPalette::WindowText,QColor("#eeeeef"));p.setColor(QPalette::Base,QColor("#292932"));p.setColor(QPalette::AlternateBase,QColor("#30303b"));p.setColor(QPalette::Text,QColor("#eeeeef"));p.setColor(QPalette::Button,QColor("#30303b"));p.setColor(QPalette::ButtonText,QColor("#eeeeef"));p.setColor(QPalette::Mid,QColor("#5c5968"));p.setColor(QPalette::Highlight,QColor("#b49cdd"));p.setColor(QPalette::HighlightedText,QColor("#21182e"));app.setPalette(p);
