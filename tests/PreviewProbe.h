@@ -5,6 +5,7 @@
 #include <scene/workspacescene.h>
 #include <QElapsedTimer>
 #include <QDebug>
+#include <chrono>
 
 // Opt-in test build only. Times compositor callbacks, not GPU completion or scanout.
 namespace ShapeCorners::Probe
@@ -40,6 +41,7 @@ public:
         connect(KWin::effects, &KWin::EffectsHandler::activeFullScreenEffectChanged, this, [this] {
             if (!KWin::effects->activeFullScreenEffect()) {
                 if (start.isValid()) {
+                    deactivated = monotonicUs();
                     qInfo() << "RoundedProbe" << first << discovery / 1000 << cards << redirects << frames << longest
                             << creation / 1000 << visited << pooled << unchanged << nativeCaptures << nativeAllocations
                             << clippedDraws;
@@ -50,10 +52,19 @@ public:
             redirects = clippedDraws = cards = frames = 0;
             creation = visited = pooled = unchanged = nativeCaptures = nativeAllocations = 0;
             discovery = first = last = longest = 0;
+            activated = monotonicUs();
+            deactivated = 0;
             start.start();
         });
         connect(KWin::effects->scene(), &KWin::WorkspaceScene::frameRendered, this, [this] {
-            if (!start.isValid()) return;
+            if (!start.isValid()) {
+                if (deactivated) {
+                    const auto resumed = monotonicUs();
+                    qInfo() << "RoundedTiming" << activated << deactivated << resumed;
+                    deactivated = 0;
+                }
+                return;
+            }
             const auto us = start.nsecsElapsed() / 1000;
             if (!first) first = us;
             if (us <= 300000) {
@@ -64,6 +75,13 @@ public:
         });
     }
 private:
+    // Same Linux monotonic clock as the shortcut sender in picker-latency.py.
+    static qint64 monotonicUs()
+    {
+        using namespace std::chrono;
+        return duration_cast<microseconds>(steady_clock::now().time_since_epoch()).count();
+    }
+    qint64 activated = 0, deactivated = 0;
     QElapsedTimer start;
     int frames = 0;
     qint64 first = 0, last = 0, longest = 0;

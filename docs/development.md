@@ -90,6 +90,41 @@ KWin 6.8's transformed screen pass draws the underlying windows before the Quick
 
 The first callback can precede the first fully laid out frame. The counters exclude GPU completion and presentation times. They cannot establish a per-frame GPU cost or a physical display refresh rate. Compare timing distributions across repeated runs, and inspect GPU passes separately in RenderDoc.
 
+### Measure opening and closing latency
+
+Rebuild the profiling target above after changing `tests/PreviewProbe.h`. The `latency` mode uses PySide6 with QtDBus and QtQml, plus the `org.kde.layershell` QML module for a desktop surface. It runs a private KWin instance with one virtual 2560 × 1440 output and four desktops. Run the sessions sequentially to avoid overlapping workloads.
+
+```bash
+for size in 1280x800 400x250; do
+  for first in on off; do
+    ROUNDED_PROFILE_FIRST="$first" ROUNDED_PROFILE_SIZE="$size" \
+      bash tests/profile-previews.sh "$build" 5 6 latency
+  done
+done
+```
+
+Each session opens Overview, Desktop Grid and Present Windows across all desktops. Trial zero warms up all three and is excluded from the medians. Only Overview runs first in a fresh compositor. Each subsequent trial measures both states of **Skip windows hidden behind previews** and reverses their order on the next trial. The default window size is 1280 × 800. The test fails if the preview mask count differs from the window count, the clipped draws disagree with the switch, a texture is missing or the event order is invalid.
+
+The sender timestamps each shortcut on the same Linux monotonic clock used by the test plugin. Times are in microseconds.
+
+| Column | Interval |
+| --- | --- |
+| `activation_us` | Opening shortcut to KWin activating the picker |
+| `first_us` | Activation to the first scene callback |
+| `open_us` | Opening shortcut to that first callback |
+| `deactivate_us` | Closing shortcut to KWin deactivating the picker |
+| `return_us` | Closing shortcut to the first scene callback after deactivation, including the closing animation |
+
+Use the same endpoint when comparing switch settings. The opening measurement captures initial response. The return measurement includes the entire close transition. Both stop at compositor callbacks, before physical presentation.
+
+### Test preview stability during capture
+
+Run `bash tests/test-preview-stability.sh "$build"` with the profiling build above. The test needs KWin 6.8 with OpenGL, Spectacle with WebM recording, PipeWire tools, WirePlumber, FFmpeg, NumPy and Pillow. The C++ helper also needs Qt 6 Widgets, KWaylandClient, LayerShellQt, KPipeWire with DMA-BUF support and PipeWire development files.
+
+The script starts a private Wayland session with two 960 × 640 virtual outputs, four desktops, a temporary home and separate D-Bus and PipeWire instances. Each output shows a distinct window with a moving yellow stripe. Spectacle records each screen and then one window. A second local PipeWire reader samples 100 frames from each stream while the optimization is enabled. The script removes the synthetic recordings on exit.
+
+For each target the test opens and closes Overview, Grid View and both scopes of Present Windows with `SkipCoveredWindows` off and on. It expects two preview masks per cycle and clipped draws only when enabled. It compares window coverage in settled snapshots, checks every decoded frame for missing or misplaced content and fails on recording gaps or a stationary stripe lasting at least half a second. Brief flicker between captured frames can escape detection. Physical outputs and screen sharing through a desktop portal need separate testing.
+
 ### Local observations on 29 December 2026
 
 On KWin 6.8.4 and Qt 6.12.1, the 12-window probe counted 12 rounded cards per Overview opening. The original effect made 300–480 normal window shader draws during each repeat open and close cycle. The updated effect made zero while the opaque picker covered the virtual output. This count excludes KWin’s own scene rendering.
@@ -129,6 +164,22 @@ On KWin 6.8.4 with the Radeon 780M, a separate timing effect observed the releas
 Median render time improved in all 24 large-window comparisons. The first completed opening frame took 39.5 ms with the switch off and 40.2 ms with it on. In a separate visual test, 94 frames rendered identically when the downstream observer restored the normal windows and repainted the same frame. All 12 settled screenshot pairs also matched.
 
 In a 1600 × 900 nested Wayland session on the physical display, the default path issued zero covered normal window draws in either mode. When the test observer required composition in the nested session, median large-window render time fell from 6.56 to 5.10 ms. The benefit depends on KWin actually drawing the windows behind the picker. Neither test establishes a native desktop frame rate.
+
+### Shortcut timings on 1 January 2027
+
+On Arch with KWin 6.8.4 and Qt 6.12.1, two [latency sessions](#measure-opening-and-closing-latency) used five 1280 × 800 windows and opposite starting settings for **Skip windows hidden behind previews**. The first Overview request reached a scene callback in 153.5 ms with the switch off and 145.5 ms with it on. Each setting had only one first opening. Preview discovery and attachment over those entire cycles took 0.51 and 0.54 ms respectively. The source of the remaining delay is unresolved.
+
+The table summarizes 12 matched repeat trials per picker. Each delta is the median of individual on minus off differences. A negative value means a shorter interval with the switch on.
+
+| View | Median open off | Median open on | Paired open delta | Paired return delta | Faster returns with switch on |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Overview | 28.33 ms | 28.74 ms | +0.29 ms | −2.93 ms | 6 of 12 |
+| Desktop Grid | 27.91 ms | 27.54 ms | −0.18 ms | +2.93 ms | 5 of 12 |
+| Present Windows | 14.58 ms | 14.21 ms | +0.49 ms | −5.81 ms | 7 of 12 |
+
+Two more sessions repeated the same design with five 400 × 250 windows. Enabling the switch delayed the first callback in 9 of 12 Overview pairs (median change +2.50 ms) and 8 of 12 Desktop Grid pairs (+2.11 ms). Present Windows changed by +0.58 ms. The small-window results warrant checking on a physical display before changing the default.
+
+Return times include the closing animation and varied in both directions by over 30 ms in individual pairs. This test found no consistent reduction in shortcut latency. It measures a different interval from the render time of frames during motion.
 
 ## Package
 

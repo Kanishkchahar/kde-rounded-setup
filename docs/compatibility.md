@@ -22,6 +22,12 @@ The Fedora and Ubuntu checks used clean containers and package manager dry runs.
 
 At 100%, the Kitty test also verifies palette outline color, width and tile override removal. Tests used isolated displays. Real multi-monitor hardware, the optional notification applet and other GPU drivers remain separate checks.
 
+## Preview stability during capture
+
+On 1 January 2027, the [capture test](development.md#test-preview-stability-during-capture) passed on Arch with KWin 6.8.4 and Qt 6.12.1. It ran 24 open and close cycles across two virtual outputs at 100% scale. Both preview masks appeared in every cycle. KWin clipped underlying window draws only in the 12 cycles with **Skip windows hidden behind previews** enabled.
+
+The final run checked 31 snapshots, 1,161 recorded frames and 300 frames from a second local PipeWire reader. The expected windows stayed visible and the moving stripe passed the half-second motion check. The longest interval between recorded frames was 100 ms, so shorter flicker could go undetected. Portal-based screen sharing and physical multi-monitor setups remain unverified.
+
 ## Plasma-only blur
 
 On Arch with KWin 6.8.4, the virtual Wayland pixel test passed at 100%, 125%, 150%, 175% and 200%. It used a real Kitty window requesting blur and test surfaces with Plasma panel, applet popup and notification roles. Only pixels inside the requested Plasma masks blurred. At 100% the test also toggled the filter off and back on with the surfaces open. GPU timings remain unmeasured.

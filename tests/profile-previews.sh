@@ -9,15 +9,25 @@ if [[ -n ${4:-} ]]; then
     case "$4" in
         both|windows|previews|neither|covered) modes=$4 ;;
         compare) modes="both covered both" ;;
-        *) echo 'Expected both, windows, previews, neither, covered or compare.' >&2; exit 2 ;;
+        latency) modes=latency ;;
+        *) echo 'Expected both, windows, previews, neither, covered, compare or latency.' >&2; exit 2 ;;
     esac
 fi
 [[ $count =~ ^[1-9][0-9]?$ && $repeats =~ ^[1-9][0-9]?$ ]] || exit 2
 desktops=${ROUNDED_PROFILE_DESKTOPS:-1}
+export width=1280 height=800 sampleSize=640x420
+if [[ $modes == latency ]]; then
+    desktops=${ROUNDED_PROFILE_DESKTOPS:-4}
+    width=2560
+    height=1440
+    export sampleSize=${ROUNDED_PROFILE_SIZE:-1280x800}
+    [[ $sampleSize =~ ^(1280x800|400x250)$ ]] || exit 2
+    export latencyScript="$(realpath "$(dirname -- "$0")/picker-latency.py")"
+fi
 [[ $desktops =~ ^[1-9][0-9]?$ ]] || exit 2
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
-unset WAYLAND_DISPLAY DISPLAY DBUS_SESSION_BUS_ADDRESS
+unset WAYLAND_DISPLAY WAYLAND_SOCKET DISPLAY DBUS_SESSION_BUS_ADDRESS
 export HOME="$work" XDG_RUNTIME_DIR="$work/run" QT_PLUGIN_PATH="$build/bin"
 export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_CACHE_HOME="$HOME/.cache" XDG_STATE_HOME="$HOME/.local/state"
 export QT_NO_XDG_DESKTOP_PORTAL=1 QT_QPA_PLATFORMTHEME=generic QSG_RHI_BACKEND=opengl
@@ -41,18 +51,36 @@ import os
 from PySide6.QtWidgets import QApplication, QLabel
 from PySide6.QtCore import Qt
 app = QApplication([])
+if os.environ["modes"] == "latency":
+    from PySide6.QtQml import QQmlApplicationEngine
+    engine = QQmlApplicationEngine()
+    engine.loadData(b"""
+        import QtQuick
+        import org.kde.layershell as Layer
+        Window {
+            width: 2560
+            height: 1440
+            color: "#261947"
+            Layer.Window.layer: Layer.Window.LayerBackground
+            Layer.Window.scope: "desktop"
+            Layer.Window.keyboardInteractivity: Layer.Window.KeyboardInteractivityNone
+            visible: true
+        }
+    """)
+    if not engine.rootObjects():
+        raise SystemExit("Failed to create the desktop surface")
 windows = []
 for i in range(int(os.environ['count'])):
     window = QLabel(f"Window {i}")
     window.setWindowFlags(Qt.Window | Qt.FramelessWindowHint)
-    window.resize(640, 420)
+    window.resize(*map(int, os.environ['sampleSize'].split('x')))
     window.show()
     windows.append(window)
 app.exec()
 PY
 export readyCheck="$(realpath "$(dirname -- "$0")/wait-for-kwin.sh")"
 dbus-run-session --config-file="$(dirname -- "$0")/virtual-session.conf" -- bash -eu <<'SESSION'
-QT_FORCE_STDERR_LOGGING=1 kwin_wayland --virtual --width 1280 --height 800 --no-lockscreen --socket preview-bench >"$HOME/log" 2>&1 &
+QT_FORCE_STDERR_LOGGING=1 kwin_wayland --virtual --width "$width" --height "$height" --no-lockscreen --socket preview-bench >"$HOME/log" 2>&1 &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
 export WAYLAND_DISPLAY=preview-bench QT_QPA_PLATFORM=wayland
@@ -60,7 +88,13 @@ export WAYLAND_DISPLAY=preview-bench QT_QPA_PLATFORM=wayland
 sleep 2
 source "$readyCheck"
 python3 "$HOME/samples.py" &
+samples=$!
 sleep 1
+kill -0 "$samples"
+if [[ $modes == latency ]]; then
+    python3 "$latencyScript" "$count" "$repeats"
+    exit
+fi
 echo 'mode shortcut trial first_us discovery_us cards redirected_draws frames_300ms max_gap_us attach_us items_visited pooled_cards unchanged_cards native_captures native_allocations clipped_draws'
 n=0
 for mode in $modes; do
